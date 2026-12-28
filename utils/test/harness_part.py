@@ -1,5 +1,5 @@
 # Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
-# SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception OR LicenseRef-Commercial OR LicenseRef-Educational
+# SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial OR LicenseRef-Educational
 """The logic of a state machine taken out into modules in one move. The records and the state changes stay in its file.
 
     harness.py source part FILE --plan PLAN [--names] [--write]

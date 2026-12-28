@@ -1,5 +1,5 @@
 # verto - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
-# SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception OR LicenseRef-Commercial OR LicenseRef-Educational
+# SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial OR LicenseRef-Educational
 """harness.py reddo2d: the checks of the sprite engine and its demo. The source group gains the checks of a change.
 
     `harness.py reddo2d check [name...]`  each *_test.c under utils/test/src/includes/reddo/reddo2d, or those named.

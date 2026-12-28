@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # verto - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
-# SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception OR LicenseRef-Commercial OR LicenseRef-Educational
+# SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial OR LicenseRef-Educational
 """Where the root of verto is, for the scripts under utils/test/ and utils/tools/.
 
 Searches upward from this file for `utils` and `repotools.toml`. This file sits two folders below the root: the
