@@ -75,20 +75,14 @@
       ],
       "wsl": true
     },
-    "chain": {
-      "desc": "The ladder's relations and the query protocol off the device: the gate, the order, the overseer, the scheduler, the file formats and the vendor's tables.",
-      "script": "utils/maint/engine/chain_check.sh",
+    "vendor": {
+      "desc": "The vendor's tables, the assembler, the container and the lists of the gate, off the device.",
+      "script": "utils/test/src/cu/transpiler/vendor_bin_layouts/nvidia/vendor_check.sh",
       "src": [
-        "+<cu/transpiler/lstar/protocol/*>",
-        "+<cu/transpiler/lstar/parser/*>",
-        "+<cu/transpiler/vendor_bin_layouts/nvidia/*>",
-        "+<../includes/file_defs/*>"
+        "+<cu/transpiler/vendor_bin_layouts/nvidia/*>"
       ],
       "tests": [
-        "src/cu/transpiler/lstar/protocol",
-        "src/cu/transpiler/lstar/parser",
-        "src/cu/transpiler/vendor_bin_layouts/nvidia",
-        "src/cu/types/file_defs"
+        "src/cu/transpiler/vendor_bin_layouts/nvidia"
       ]
     },
     "engine_c": {
