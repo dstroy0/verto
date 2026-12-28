@@ -98,5 +98,6 @@ extra:
 
 nav:
   - Home: index.md
+  - g and gsm: gnascor.md
   - The conditions of use: condition_of_use.md
   - Licensing: licensing.md

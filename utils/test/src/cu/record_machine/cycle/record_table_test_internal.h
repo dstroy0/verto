@@ -1,0 +1,77 @@
+// verto - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
+// SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial OR LicenseRef-Educational
+// What the record_table_test_*.cu pieces share: its includes, types and the functions one piece calls in another
+#ifndef RECORD_TABLE_TEST_INTERNAL_H
+#define RECORD_TABLE_TEST_INTERNAL_H
+
+//
+// The lookup table (ENGINE_RECORD_TABLE) proved against the ordinary record operations. A program of ordinary ops fills
+// every table over its whole alphabet. The ops are the oracle. A table step must then reproduce those ops lane for
+// lane, on the device and on the host. A chain of table steps must compose as a read of one table through another does.
+// The register reuse of the scheduler makes the file of a long program smaller, and the test proves that the output
+// does not change. The test is one job on the device's tessera daemon, submitted before its first device work.
+#include "../../../../../../src/cu/record_machine/cycle/cycle.h"
+#include "../../../../../../src/cu/record_machine/key_schedule/key_schedule.h"
+#include "../../../../../../src/cu/record_machine/keymath/keymath.h"
+#include "sim.h"
+#include "verba_scribo/verba_linea.h"
+
+#define TABLE_TEST_LINE 8192ULL
+
+#define TABLE_TEST_ALPHABET 65536u
+
+#define TABLE_TEST_LANES 4096u
+
+#define TABLE_TEST_STEPS 64u
+
+// The widest output record any program here writes, in 32-bit words.
+#define ORIOR_RECORD_OUT_WORDS 4u
+
+typedef struct
+{
+    unsigned long long checks;
+    unsigned long long failures;
+    VerbaLinea line;
+} TableResults;
+
+typedef struct
+{
+    EngineRecordStep steps[TABLE_TEST_STEPS];
+    unsigned int count;
+    unsigned int field_bits[4];
+    unsigned int field_offset[4];
+    unsigned int fields;
+    unsigned int members;
+    unsigned int in_limbs[ENGINE_RECORD_MEMBERS_MAX];
+    unsigned int outputs[4];
+    unsigned int output_count;
+    EngineRecordTable tables[4];
+    unsigned int table_count;
+    int reuse;
+} TableProgram;
+
+unsigned int table_random(void);
+
+// Sets the count pass of the test, and starts the draws of the atoms again. In the count pass the loads and the runs on
+// the device take no cell. The test declares table_counted, the most bytes that one of them would hold at once
+void table_counting_set(int counting);
+
+unsigned long long table_counted(void);
+
+void table_check(TableResults *results, int passed, const char *what);
+
+void table_program_init(TableProgram *program);
+
+void table_step(TableProgram *program, EngineRecordOperation operation, unsigned int left, unsigned int right);
+
+int table_run_host(TableProgram *program, const unsigned int *atoms, unsigned long long count, unsigned int *out,
+                   unsigned int *out_limbs);
+
+int table_run_device(TableProgram *program, const unsigned int *atoms, unsigned long long count, unsigned int *out,
+                     unsigned int *out_limbs);
+
+int table_fill_from_ops(TableProgram *oracle, unsigned int value_bits, unsigned int *values);
+
+void table_case(TableResults *results, const char *name, TableProgram *oracle, unsigned int value_bits);
+
+#endif

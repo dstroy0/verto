@@ -1,0 +1,113 @@
+// verto - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
+// SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial OR LicenseRef-Educational
+// engine_config_platform.h: targets, the double's fields and helpers. The error codes and the error frame come from
+// includes/base/error_frame (engine_config.h includes the parts in order)
+#ifndef ENGINE_CONFIG_PLATFORM_H
+#define ENGINE_CONFIG_PLATFORM_H
+
+#include "base/error_frame/error_frame.h"
+#include "platform/platform.h"
+#include "embed_types.h"
+
+#ifdef __cplusplus
+extern "C"
+{
+#endif
+
+#define ENGINE_AXES 3u
+
+#if defined(__has_builtin)
+#define ENGINE_HAS_BUILTIN(builtin_) __has_builtin(builtin_)
+#else
+#define ENGINE_HAS_BUILTIN(builtin_) 0
+#endif
+
+#if defined(__x86_64__) || defined(_M_X64)
+#define ENGINE_TARGET_X86_64 1
+#else
+#define ENGINE_TARGET_X86_64 0
+#endif
+
+#if defined(__aarch64__) || defined(_M_ARM64)
+#define ENGINE_TARGET_AARCH64 1
+#else
+#define ENGINE_TARGET_AARCH64 0
+#endif
+
+    static inline unsigned long long engine_clock_microseconds(void)
+    {
+        return platform_epoch_microseconds();
+    }
+
+    // the largest unit both counts are whole multiples of, by Euclid's remainders; 0 where both are 0
+    static inline unsigned long long engine_common_unit(unsigned long long first, unsigned long long second)
+    {
+        unsigned long long larger = first;
+        unsigned long long smaller = second;
+        while (smaller != 0ULL)
+        {
+            const unsigned long long rest = larger % smaller;
+            larger = smaller;
+            smaller = rest;
+        }
+        return larger;
+    }
+
+    static inline int engine_leaf_of_peak(const unsigned int *peaks, unsigned int count, unsigned int peak)
+    {
+        unsigned int low = 0u;
+        unsigned int high = count;
+        while (low < high)
+        {
+            const unsigned int middle = low + (high - low) / 2u;
+            if (peaks[middle] < peak)
+            {
+                low = middle + 1u;
+            }
+            else
+            {
+                high = middle;
+            }
+        }
+        return ((low < count) && (peaks[low] == peak)) ? (int)low : -1;
+    }
+
+    static inline unsigned int engine_find_root(unsigned int *parent, unsigned int member)
+    {
+        while (parent[member] != member)
+        {
+            parent[member] = parent[parent[member]];
+            member = parent[member];
+        }
+        return member;
+    }
+
+    static inline unsigned int engine_packed_unsigned(const unsigned int *record, unsigned int offset,
+                                                      unsigned int bits)
+    {
+        unsigned int value = 0u;
+        for (unsigned int bit = 0u; bit < bits; bit += 1u)
+        {
+            const unsigned int at = offset + bit;
+            value |= ((record[at / 32u] >> (at % 32u)) & 1u) << bit;
+        }
+        return value;
+    }
+
+    static inline int engine_packed_signed(const unsigned int *record, unsigned int offset, unsigned int bits)
+    {
+        unsigned int value = 0u;
+        for (unsigned int bit = 0u; bit < bits; bit += 1u)
+        {
+            const unsigned int at = offset + bit;
+            value |= ((record[at / 32u] >> (at % 32u)) & 1u) << bit;
+        }
+        const unsigned int top = 1u << (bits - 1u);
+        return ((value & top) != 0u) ? ((int)value - (int)(top << 1u)) : (int)value;
+    }
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

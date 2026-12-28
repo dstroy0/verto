@@ -263,7 +263,7 @@ def write_matrix_rows():
 
 
 HOL = os.path.join(TABLES, "gnascor_hol_lng.tsv")
-GSM_FILES = os.path.join(ROOT, "src", "cu", "transpiler", "lstar", "protocol", "table")
+GSM_FILES = os.path.join(ROOT, "src", "cu", "transpiler", "table")
 
 
 def tsv_rows(path):
