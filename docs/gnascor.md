@@ -2,7 +2,7 @@
 
 The goal is to compile a program written in gnascor into any language, even one that nobody saw before. The goal is also a proof that it is the same program everywhere. When the target language is unknown, the engine works it out with questions to it.
 
-- [gnascor.md](https://github.com/dstroy0/orior/blob/main/src/cu/transpiler/gnascor.md) describes the language part by part.
+- [gnascor.md](https://github.com/dstroy0/verto/blob/main/src/cu/transpiler/gnascor.md) describes the language part by part.
 - [engine_plan.md](https://github.com/dstroy0/orior/blob/main/src/engine_plan.md) lists the work still open.
 
 There are two pieces:
@@ -26,7 +26,7 @@ Each question of the engine takes the same form, and the work-out of a language 
 - **The qualifier** is a yes or no question asked at that address. It always asks the target to confirm a state and never asks it for data.
 - **The cost bound** is the max the target may spend to answer. Nobody writes this field by hand. A question asked with no bound gets back the cost instead of a bit. The spread of those costs becomes the baseline, and each later bound rests on it.
 
-**Gate first, then rank. Never one combined score.** A relation either holds or it doesn't, and that answer has no noise in it. A cost is a measurement, and each measured cost has noise. The gate decides which candidates pass, and the rank puts the survivors in order. The two are never added together. [query_protocol_table.md](https://github.com/dstroy0/orior/blob/main/theory/workbooks/Lstar_protocol/query_protocol_table.md) walks through the protocol step by step.
+**Gate first, then rank. Never one combined score.** A relation either holds or it doesn't, and that answer has no noise in it. A cost is a measurement, and each measured cost has noise. The gate decides which candidates pass, and the rank puts the survivors in order. The two are never added together. [query_protocol_table.md](https://github.com/dstroy0/LStar/blob/main/theory/workbooks/Lstar_protocol/query_protocol_table.md) walks through the protocol step by step.
 
 Two branches combine into a pair, and each pair has a four-character name:
 
@@ -51,13 +51,13 @@ The code generator writes each program's lane from a ruleset, with one `.krs` fi
 
 | directory                                                                                                  | what it holds                                                                                                                                                       |
 | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`src/cu/transpiler/lstar/protocol/`](https://github.com/dstroy0/orior/tree/main/src/cu/transpiler/lstar/protocol)     | the query protocol on the host: one ask (`query_put`), every arrangement of primitives that produces a relation (`chain_build`), and the order of asks (`ask_order`) |
+| [`src/cu/transpiler/lstar/protocol/`](https://github.com/dstroy0/LStar/tree/main/src/cu/transpiler/lstar/protocol)     | the query protocol on the host: one ask (`query_put`), every arrangement of primitives that produces a relation (`chain_build`), and the order of asks (`ask_order`) |
 | [`deps/orior/src/cu/transpiler/rmc/`](https://github.com/dstroy0/orior/tree/main/src/cu/transpiler/rmc) | the code generator the record machine writes a program's lane with, from the rulesets |
-| [`includes/text/parsers/`](https://github.com/dstroy0/orior/tree/main/includes/text/parsers) | the line reader, the folders of the tree, and the who table |
-| [`deps/base/includes/file_defs/table/`](https://github.com/dstroy0/orior/tree/main/src/cu/transpiler/table) | the rulesets, one `.krs` file per language, each language's `.klm`, the bridge `Lstar.klq`, and each part's `.kdm` and `.ksc` |
-| [`src/cu/transpiler/vendor_bin_layouts/nvidia/`](https://github.com/dstroy0/orior/tree/main/src/cu/transpiler/vendor_bin_layouts/nvidia) | one line of SASS turned into the sixteen bytes the part runs, and a cubin written from a kernel's machine code |
-| [`src/cu/transpiler/vendor_bin_layouts/`](https://github.com/dstroy0/orior/tree/main/src/cu/transpiler/vendor_bin_layouts) | one emitter, every container: it reads a layout file and writes what that layout describes |
-| [`src/cu/transpiler/lstar/interface/`](https://github.com/dstroy0/orior/tree/main/src/cu/transpiler/lstar/interface)     | the cell, a probe runner: a probe asks the target one question in a child process the cell can lose                                                                 |
+| [`deps/base/includes/text/parsers/`](https://github.com/dstroy0/base/tree/main/includes/text/parsers) | the folders of the tree, and the who table |
+| [`deps/base/includes/file_defs/table/`](https://github.com/dstroy0/base/tree/main/includes/file_defs/table) | the rulesets, one `.krs` file per language, each language's `.klm`, the bridge `Lstar.klq`, and each part's `.kdm` and `.ksc` |
+| [`src/cu/transpiler/vendor_bin_layouts/nvidia/`](https://github.com/dstroy0/verto/tree/main/src/cu/transpiler/vendor_bin_layouts/nvidia) | one line of SASS turned into the sixteen bytes the part runs, and a cubin written from a kernel's machine code |
+| [`src/cu/transpiler/vendor_bin_layouts/`](https://github.com/dstroy0/verto/tree/main/src/cu/transpiler/vendor_bin_layouts) | one emitter, every container: it reads a layout file and writes what that layout describes |
+| [`src/cu/transpiler/lstar/interface/`](https://github.com/dstroy0/LStar/tree/main/src/cu/transpiler/lstar/interface)     | the cell, a probe runner: a probe asks the target one question in a child process the cell can lose                                                                 |
 | [`examples/qasm/`](https://github.com/dstroy0/orior/tree/main/examples/qasm)                                         | exact qubit states, read from OpenQASM                                                                                                                              |
 
 The method works like this. Write C source, read the SASS that it compiles to, and compare that with the output of NVIDIA's compiler for the same program (Q17). A question to the part checks each field that a `.krs` file fills in by hand, as the question of `loop_back_if` to sm_86 does (Q16).

@@ -17,7 +17,7 @@
 // operand, and those runs are the fields of the form. A match of an operand to a field by the value of the base there
 // is not enough. A field that the operation does not use holds 0, and a register or predicate numbered 0 matches it.
 //
-// The own file of a part is <part>.khw beside its rulesets (includes/file_defs/khw). Its first line is `forms 2`, then
+// The own file of a part is <part>.khw beside its rulesets (includes/file_defs/table of base). Its first line is `forms 2`, then
 // `part <name>`, then one line for each form:
 //
 //     form <operation> <type><mark>,... <low> <high> <operand>:<first>-<last>:<place>;... <relation> <signed>

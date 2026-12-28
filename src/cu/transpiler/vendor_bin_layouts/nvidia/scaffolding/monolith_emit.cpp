@@ -592,7 +592,7 @@ static EmitName s_descriptor;
 // the folder of the probe records the emitter reads, from the tree's top
 #define EMIT_SCAFFOLDING "src/cu/transpiler/vendor_bin_layouts/nvidia/scaffolding/"
 
-// the part's answers on the bits the disassembler does not print, written by interface_sass_unprinted.sh
+// the part's answers on the bits the disassembler does not print, written by interface_sass_unprinted.sh of LStar
 #define EMIT_UNREAD_PATH EMIT_SCAFFOLDING "interface_sass_unprinted.md"
 
 // A field of a form that the part does not read. Each value of it, written into a question's instruction, answered as
@@ -729,6 +729,7 @@ static void emit_unread_read(const char *path, const SassMachine *machine)
 }
 
 // the part's answers on every form's unprinted operands, written by interface_sass_unprinted.sh --forms
+// of LStar
 #define EMIT_UNREAD_FORMS_PATH EMIT_SCAFFOLDING "interface_sass_unprinted_forms.md"
 // the widest run that record probes at every value
 #define EMIT_UNREAD_FORMS_WIDEST 6u

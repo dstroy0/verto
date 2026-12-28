@@ -136,7 +136,7 @@ The text witnesses that two names are one operation, and only the part witnesses
 
 We know of no whole set of entries, and a reading of a part of one takes three values. A relation with a witness that holds reads 1 in each set with the part. A given name reads 0 against its absence in each such set. The rest is gray, no answer. A map from one language to another goes through the bridge, `cu.klm` to `Lstar.klq` to `sass.klm`. Each language maps once, to the bridge, and never to each other language.
 
-The own table of the query protocol holds each step above, its status and the run behind it: [query_protocol_table.md](https://github.com/dstroy0/orior/blob/main/theory/workbooks/Lstar_protocol/query_protocol_table.md).
+The own table of the query protocol holds each step above, its status and the run behind it: [query_protocol_table.md](https://github.com/dstroy0/LStar/blob/main/theory/workbooks/Lstar_protocol/query_protocol_table.md).
 
 The method does not get more complicated than this at any layer. Ask, and remember the answer. The baseline is asks in memory. The profile is asks in memory at each cut. The best path is the comparison of two sets of asks in memory. There is no model and no prediction.
 
