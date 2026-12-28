@@ -55,7 +55,7 @@ for source in "$KEYMATH_CU/keymath.cu" "$KEY_SCHEDULE_CU/key_schedule.cu" "$CODE
     "$FILE_DEFS_CXX" "${FILE_DEFS_LTO_CC[@]}" "${PLATFORM_LINUX_WORDS[@]+"${PLATFORM_LINUX_WORDS[@]}"}" -std=c++20 -O2 -Wall "${INCLUDES[@]}" -DPLATFORM_DEVICE_ABSENT -x c++ -c "$source" -o "$object" || exit 1
     OBJECTS+=("$object")
 done
-"$FILE_DEFS_CXX" "${FILE_DEFS_LTO_CC[@]}" "${PLATFORM_LINUX_WORDS[@]+"${PLATFORM_LINUX_WORDS[@]}"}" -o "$OUT/sass_lane_needs" "${OBJECTS[@]}" -lpthread || exit 1
+"$FILE_DEFS_CXX" "${FILE_DEFS_LTO_CC[@]}" "${PLATFORM_LINUX_WORDS[@]+"${PLATFORM_LINUX_WORDS[@]}"}" -o "$OUT/sass_lane_needs" "${OBJECTS[@]}" -lpthread "${EXACT_TYPES_LIBRARIES[@]}" || exit 1
 
 # the path of the ruleset starts at the top of the tree, which is where the generator reads it from
 cd "$TOP" || exit 1
