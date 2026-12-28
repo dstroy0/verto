@@ -9,7 +9,7 @@
 // every form that the core decides. A form that the lane never decides is not a blocker, whatever the ruleset tells
 // about it. A form that it decides and the ruleset leaves empty is between here and a lane. There is no device and no
 // toolchain, and the program writes nothing: the call decide() only reports which forms make a lane.
-#include "../../../../../../utils/test/deps/orior/src/cu/engine/analysis/cycle/record_programs.h"
+#include "deps/orior/utils/test/src/cu/engine/analysis/cycle/record_programs.h"
 
 // the cubin writer is C, and its headers carry no guard of their own. This file names the linkage here
 extern "C"

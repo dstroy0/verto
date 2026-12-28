@@ -8,9 +8,9 @@ if [ -z "${VERTO_BUILD_TOP:-}" ]; then
     VERTO_BUILD_TOP="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
     # the objects go into the build folder of verto, and the cache of the objects follows its headers
     SHARED_OBJECTS_TOP="$VERTO_BUILD_TOP"
-    FILE_DEFS_OWN=("$VERTO_BUILD_TOP/includes/file_defs/kfile_lines/kfile_lines.c"
-        "$VERTO_BUILD_TOP"/includes/file_defs/{ksc/ksc,krf/krf}.c)
-    FILE_DEFS_OWN_FOLDERS=(-I "$VERTO_BUILD_TOP/includes" -I "$VERTO_BUILD_TOP/src/cu"
+    FILE_DEFS_OWN=("$VERTO_BUILD_TOP/deps/base/includes/file_defs/kfile_lines/kfile_lines.c"
+        "$VERTO_BUILD_TOP"/deps/base/includes/file_defs/{ksc/ksc,krf/krf}.c)
+    FILE_DEFS_OWN_FOLDERS=(-I "$VERTO_BUILD_TOP/includes" -I "$VERTO_BUILD_TOP/src/cu" -I "$VERTO_BUILD_TOP/deps/orior/src/cu"
         -I "$VERTO_BUILD_TOP/deps/tessera/includes")
     source "$VERTO_BUILD_TOP/deps/base/includes/base/exact_types/exact_types.sh"
     source "$VERTO_BUILD_TOP/deps/tessera/includes/compute/tessera/tessera_sources.sh"

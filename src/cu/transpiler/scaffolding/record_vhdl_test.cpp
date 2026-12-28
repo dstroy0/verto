@@ -25,7 +25,7 @@
 #include "file_defs/krep/krep.h"
 #include "file_defs/qry/writer/qry_member.h"
 #include "platform/platform.h"
-#include "../../../../utils/test/deps/orior/src/cu/engine/analysis/cycle/record_image.h"
+#include "deps/orior/utils/test/src/cu/engine/analysis/cycle/record_image.h"
 #include "cellularum_laboro/cellularum_laboro.h"
 #include "memoria_operor/memoria_operor.h"
 #include "vhdl_target.h"
