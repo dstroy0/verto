@@ -15,13 +15,18 @@
 #
 # The seal reaches the tables of MMgr in each pass of nvcc. It compiles with -rdc=true, and the daemon and tessera_run
 # link with the device link.
-TESSERA_INCLUDES=(-I "$ENGINE/../../sims/cu" -I "$ENGINE/../../../deps/tessera/includes/compute/tessera"
-                  -I "$ENGINE/../../../deps/base/includes/codecs/obsignatio")
+# The deps are those of the repository of this file. HELPER_TOP is its top, TESSERA_FOLDER the sources of tessera and
+# TESSERA_BASE the includes of base
+HELPER_TOP="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+TESSERA_FOLDER="$HELPER_TOP/deps/tessera/includes/compute/tessera"
+TESSERA_BASE="$HELPER_TOP/deps/base/includes"
+TESSERA_LONG_PATHS="$HELPER_TOP/deps/export/utils/test/support/long_paths.manifest"
+TESSERA_INCLUDES=(-I "$TESSERA_FOLDER" -I "$TESSERA_BASE/codecs/obsignatio" -I "$HELPER_TOP/deps/orior/src/sims/cu")
 # the daemon and tessera_run are programs of the platform, as every program is. They link its process stage, its pool
 # and system calls, and the carcer of the pool. TESSERA_PLATFORM holds the stage, the pool and the system calls, which
 # tessera_build compiles. The carcer comes with the line of the caller
-source "$ENGINE/../../../utils/tools/toolchain_where.sh"
-source "$ENGINE/../../../includes/build_sources.sh"
+source "$HELPER_TOP/utils/tools/toolchain_where.sh"
+source "$HELPER_TOP/includes/build_sources.sh"
 
 # the words that compile a C source of the daemon or of tessera_run, in the array that $1 names
 tessera_words()
@@ -39,7 +44,7 @@ tessera_words()
 tessera_build()
 {
     local linea_objects=("$@")
-    local daemon_directory="$ENGINE/../../../deps/tessera/includes/compute/tessera"
+    local daemon_directory="$TESSERA_FOLDER"
     local includes=("${INCLUDES[@]}" "${TESSERA_INCLUDES[@]}")
     local daemon_objects=()
     local long_paths=()
@@ -47,7 +52,7 @@ tessera_build()
     local daemon_libraries=()
     case "$(uname -s)" in
         MINGW*|MSYS*|CYGWIN*)
-            long_paths=(-Xlinker /MANIFEST:EMBED -Xlinker "/MANIFESTINPUT:$(cygpath -m "$ENGINE/../../cu/long_paths.manifest")")
+            long_paths=(-Xlinker /MANIFEST:EMBED -Xlinker "/MANIFESTINPUT:$(cygpath -m "$TESSERA_LONG_PATHS")")
             daemon="$OUT/tessera_daemon.exe"
             daemon_libraries=(-lpdh)
             ;;
@@ -80,7 +85,7 @@ tessera_build()
     TESSERA_OBJECTS+=("${SHARED_OBJECTS[@]}")
     # the seal's device objects link with the line's, and so they take the caller's EXACT_TYPES_DEVICE_EXTRA too
     local seal_words=(nvcc "${PLATFORM_LINUX_NVCC_WORDS[@]+"${PLATFORM_LINUX_NVCC_WORDS[@]}"}" "${HOST_FLAGS[@]}" -std=c++20 -O2 -rdc=true "${EXACT_TYPES_DEVICE_EXTRA[@]+"${EXACT_TYPES_DEVICE_EXTRA[@]}"}" "${GENCODE[@]}" "${includes[@]}")
-    exact_types_split_built seal_words "$ENGINE/../../../deps/base/includes/codecs/obsignatio/obsignatio_hash.cu" "$ENGINE/../../../deps/tessera/includes/compute/tessera/obsignatio_seal.cu" || return 1
+    exact_types_split_built seal_words "$TESSERA_BASE/codecs/obsignatio/obsignatio_hash.cu" "$TESSERA_FOLDER/obsignatio_seal.cu" || return 1
     TESSERA_SEAL=("${SHARED_OBJECTS[@]}")
     # the caller's objects stay as the caller compiled them
     local caller_objects=("${EXACT_TYPES_OBJECTS[@]+"${EXACT_TYPES_OBJECTS[@]}"}")
@@ -103,7 +108,7 @@ tessera_run_build()
     local run_libraries=()
     case "$(uname -s)" in
         MINGW*|MSYS*|CYGWIN*)
-            long_paths=(-Xlinker /MANIFEST:EMBED -Xlinker "/MANIFESTINPUT:$(cygpath -m "$ENGINE/../../cu/long_paths.manifest")")
+            long_paths=(-Xlinker /MANIFEST:EMBED -Xlinker "/MANIFESTINPUT:$(cygpath -m "$TESSERA_LONG_PATHS")")
             run="$OUT/tessera_run.exe"
             ;;
         *)
@@ -114,7 +119,7 @@ tessera_run_build()
     rm -f "$run"
     local words
     tessera_words words
-    shared_objects_built words "$ENGINE/../../../deps/tessera/includes/compute/tessera"/tessera_run_{common,child,main}.c \
+    shared_objects_built words "$TESSERA_FOLDER"/tessera_run_{common,child,main}.c \
         "${PLATFORM_TESSERA_RUN_OWN[@]}" || return 1
     EXACT_TYPES_PROGRAM_FLAGS=()
     exact_types_split_link "$run" "${long_paths[@]}" "${SHARED_OBJECTS[@]}" "${TESSERA_OBJECTS[@]}" "${linea_objects[@]}" "${TESSERA_PLATFORM[@]}" "${TESSERA_SEAL[@]}" "${run_libraries[@]}" "${EXACT_TYPES_LIBRARIES[@]}"

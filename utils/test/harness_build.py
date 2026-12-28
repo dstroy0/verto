@@ -139,7 +139,7 @@ def cmd_build_cli(a):
 
 def cmd_build_tessera(a):
     """tessera's host programs, the system's daemon and tessera_run, built and published to build/tessera_host
-    (includes/compute/tessera/build.sh). Under WSL the same command builds and publishes the Linux programs."""
+    (deps/tessera/includes/compute/tessera/build.sh). Under WSL the same command builds and publishes the Linux programs."""
     import harness_cli
 
     out = os.path.join(BUILD, "tessera_host_build")
@@ -147,7 +147,7 @@ def cmd_build_tessera(a):
     env = dict(os.environ)
     env["BUILD_OUT"] = out.replace("\\", "/")
     log = os.path.join(BUILD, "tessera_build.log")
-    words = [harness_cli.bash(), os.path.join(ROOT, "includes", "compute", "tessera", "build.sh")]
+    words = [harness_cli.bash(), os.path.join(ROOT, "deps", "tessera", "includes", "compute", "tessera", "build.sh")]
     with open(log, "wb") as written:
         built = subprocess.run(words, cwd=ROOT, env=env, stdout=written, stderr=subprocess.STDOUT)
     if built.returncode != 0:
