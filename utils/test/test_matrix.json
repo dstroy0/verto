@@ -84,17 +84,6 @@
       "tests": [
         "src/cu/transpiler/vendor_bin_layouts/nvidia"
       ]
-    },
-    "engine_c": {
-      "desc": "The C engine through its CMake, then its graders (test_steer, test_adversarial, test_arm_agreement and the benches) on what it built.",
-      "script": "utils/maint/engine/build_engine.sh",
-      "src": [],
-      "tests": [
-        "maint/engine",
-        "deps/orior/deps/arto/includes/compute/period",
-        "deps/orior/src/cu/engine/analysis/period",
-        "deps/orior/src/cu/engine/analysis"
-      ]
     }
   }
 }

@@ -456,13 +456,13 @@ A declaration takes the bank it declares: `declare_file`, `declare_signs`, `decl
 
    The situation of the reading decides a label, and never once for each situation. Two names for one pair are two candidates. The asks that read the transition choose between them as the gate chooses an arrangement. A bit excludes what does not hold, and a magnitude ranks the survivors. A choice that survives one situation is no answer for another.
 
-   The protocol already carries what separates them. A side that reads 0 carries why (QueryType in `src/cu/transpiler/lstar/protocol/query/query_put.h`). It is past its bound, not satisfied, or ended.
+   The protocol already carries what separates them. A side that reads 0 carries why (QueryType in `src/cu/transpiler/lstar/protocol/query/query_put.h` of LStar). It is past its bound, not satisfied, or ended.
 
    The transition dual to lead is tilt where the right side came in past its bound by a fraction of a cycle. That is the decay that this document describes. It is drop where the side did not answer at all. It is also drop where the side came in past the bound by the measure of a timeout.
 
    The transition dual to void reads the same way between fuse and drop. Both sides go at once with no decay, against a collapse through a timeout. A measure against the baseline in `.knf` sets where the line falls between a fraction and a timeout. Nobody writes it in.
 
-   core and surv stay apart only where the side of the reading leaves a mark, and only the part can say. `utils/test/src/cu/transpiler/lstar/protocol/branch_side_check.c` puts two branches with the same work through the known order. The branch asked first changes each trial. The check solves each pass of each branch on its own, in exact integers. It compares the two at each link by a cross-multiplication of their exact costs. A trial counts once, by which branch is dearer in more of its comparisons.
+   core and surv stay apart only where the side of the reading leaves a mark, and only the part can say. `utils/test/src/cu/transpiler/lstar/protocol/branch_side_check.c` of LStar puts two branches with the same work through the known order. The branch asked first changes each trial. The check solves each pass of each branch on its own, in exact integers. It compares the two at each link by a cross-multiplication of their exact costs. A trial counts once, by which branch is dearer in more of its comparisons.
 
    On the host, the branch asked first reads dearer in 12 of 29 trials that are not even, with no lean past twice the spread. Make one branch 512 reads dearer at each link. The cheaper then reads cheaper in 46 to 58 of 64 comparisons at each link, from both sides alike. On the host, a steady lead and a steady rite are one state seen from two sides. That holds for the host. A part whose side leaves a mark reads core and surv apart.
 
@@ -501,7 +501,7 @@ A declaration takes the bank it declares: `declare_file`, `declare_signs`, `decl
 
    The loop runs on real asks. `utils/maint/engine/gnascor_trace.c` puts the sides of a scenario to the host through `query_put`. Each side is a run of asks between two reads of the clock that the protocol finds with asks. A side ends satisfied, unsatisfied, late, or not asked. Sixteen unbound satisfied runs give the bound: the largest, plus their spread, plus one step of the clock. A late side goes again until its run passes it.
 
-   `gnascor_read.py --scenario` then holds every state read off the trace to the one its sides imply. `utils/maint/engine/gnascor_scenario.txt` runs drop, pass, join, a sync passage into wait, loss, fuzz and fizz through gray, fuse and sprk on the host, every state as implied (`utils/maint/engine/chain_check.sh`).
+   `gnascor_read.py --scenario` then holds every state read off the trace to the one its sides imply. `utils/maint/engine/gnascor_scenario.txt` runs drop, pass, join, a sync passage into wait, loss, fuzz and fizz through gray, fuse and sprk on the host. Every state is as implied (`utils/maint/engine/chain_check.sh` of LStar).
 
    Nobody started the syntax for a query loop yet.
 
