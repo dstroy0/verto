@@ -17,7 +17,7 @@ and by that the caller tells a refused encoding from a decoded one.
 import struct
 import sys
 
-# the part's NOP, as the cell's probe read it back (src/cu/transpiler/table/sm_86.khw)
+# the part's NOP, as the cell's probe read it back (deps/base/includes/file_defs/table/sm_86.khw)
 NOP_LOW = 0x0000000000007918
 NOP_HIGH = 0x000FC00000000000
 

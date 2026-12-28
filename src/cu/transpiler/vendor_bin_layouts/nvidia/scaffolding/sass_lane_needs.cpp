@@ -9,7 +9,7 @@
 // every form that the core decides. A form that the lane never decides is not a blocker, whatever the ruleset tells
 // about it. A form that it decides and the ruleset leaves empty is between here and a lane. There is no device and no
 // toolchain, and the program writes nothing: the call decide() only reports which forms make a lane.
-#include "../../../../../../utils/test/src/cu/record_machine/cycle/record_programs.h"
+#include "../../../../../../utils/test/deps/orior/src/cu/engine/analysis/cycle/record_programs.h"
 
 // the cubin writer is C, and its headers carry no guard of their own. This file names the linkage here
 extern "C"
@@ -18,8 +18,8 @@ extern "C"
 #include "../sass_machine.h"
 }
 
-#include "../../../../../../includes/file_defs/krs/ruleset_core_words.h"
-#include "../../../../../../includes/file_defs/krs/ruleset_reader.h"
+#include "file_defs/krs/ruleset_core_words.h"
+#include "file_defs/krs/ruleset_reader.h"
 #include "file_defs/qry/writer/qry_member.h"
 #include "platform/platform.h"
 #include "cellularum_laboro/cellularum_laboro.h"
@@ -224,7 +224,7 @@ int program_main(int argc, char **argv)
     {
         return 1;
     }
-    s_machine_read = sass_machine_read(&s_machine, "src/cu/transpiler/table/sm_86.khw");
+    s_machine_read = sass_machine_read(&s_machine, "deps/base/includes/file_defs/table/sm_86.khw");
     {
         VerbaLinea *const output_line = platform_line_out();
         mmgr_line_put(output_line, "machine ");

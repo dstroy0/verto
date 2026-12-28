@@ -275,7 +275,7 @@ def device_folders(source):
     period and tessera that holds a tracked header. An example gets its own folders too."""
     if not (source.endswith(".cu") or source.startswith(("src/cu/", "examples/"))):
         return []
-    tops = ["src/cu/engine", "src/sims/cu", "includes/codecs", "includes/file_defs/dicom", "includes/formats/dicom", "includes/compute/period", "includes/compute/tessera"]
+    tops = ["src/cu/engine", "deps/orior/src/sims/cu", "includes/codecs", "includes/file_defs/dicom", "includes/formats/dicom", "includes/compute/period", "includes/compute/tessera"]
     parts = source.split("/")
     if parts[0] == "examples":
         tops.append("/".join(parts[:3]) if len(parts) > 3 else "/".join(parts[:2]))

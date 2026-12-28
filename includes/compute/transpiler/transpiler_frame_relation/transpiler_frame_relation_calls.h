@@ -4,7 +4,7 @@
 // includes/ use. The engine includes it too
 #ifndef TRANSPILER_FRAME_RELATION_CALLS_H
 #define TRANSPILER_FRAME_RELATION_CALLS_H
-#include "../../../file_defs/kernel_blob/kernel_blob.h"
+#include "file_defs/kernel_blob/kernel_blob.h"
 
 #ifdef __cplusplus
 extern "C"

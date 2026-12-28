@@ -23,7 +23,7 @@
 // sorts it once. A text that passes its bound ends the run with its reason
 #ifndef LNG_H
 #define LNG_H
-#include "../../includes/file_defs/kfile_lines/kfile_lines.h"
+#include "file_defs/kfile_lines/kfile_lines.h"
 #include "platform/platform.h"
 #include "embed_types.h"
 #ifdef __cplusplus
@@ -241,7 +241,7 @@ extern "C"
     // paths over the two trees, takes each set's cell at its count, and walks the two trees again to fill them
     void lng_files_ending(const char *const *suffixes, unsigned int count, LngPaths *found);
     // The target of the file at `path`: its name without its folders and its extension, into `target`. The target of
-    // src/cu/transpiler/table/openqasm2_0.krs is `openqasm2_0`. `capacity` bytes include its end
+    // deps/base/includes/file_defs/table/openqasm2_0.krs is `openqasm2_0`. `capacity` bytes include its end
     void lng_target_of(const char *path, char *target, embed_word capacity);
     // Defects of the words of one file, put into `defects`. Each word of `used` for the file at `path` is a defect
     // where no row of `table` contains it for that file. A row with an empty `target` contains its word for every file.

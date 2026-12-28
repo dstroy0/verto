@@ -4,7 +4,7 @@
 // test call
 #ifndef LNG_INTERNAL_H
 #define LNG_INTERNAL_H
-#include "../../includes/file_defs/klang/klang.h"
+#include "file_defs/klang/klang.h"
 #include "platform/platform.h"
 #include "text/parsers/who.h"
 #include "cellularum_laboro/cellularum_laboro.h"

@@ -10,7 +10,7 @@ set -u
 
 TOP="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../../../.." && pwd)"
 ARCH="${1:-SM86}"
-MACHINE="$TOP/src/cu/transpiler/table/sm_86.khw"
+MACHINE="$TOP/deps/base/includes/file_defs/table/sm_86.khw"
 OUT="$TOP/build/sass_widen_all"
 mkdir -p "$OUT"
 

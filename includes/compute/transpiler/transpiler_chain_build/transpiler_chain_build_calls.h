@@ -5,8 +5,8 @@
 #ifndef TRANSPILER_CHAIN_BUILD_CALLS_H
 #define TRANSPILER_CHAIN_BUILD_CALLS_H
 #include "../transpiler_ladder/transpiler_ladder_calls.h"
-#include "../transpiler_precept_value/transpiler_precept_value_calls.h"
-#include "../transpiler_precepts/transpiler_precepts_calls.h"
+#include "compute/transpiler/transpiler_precept_value/transpiler_precept_value_calls.h"
+#include "compute/transpiler/transpiler_precepts/transpiler_precepts_calls.h"
 
 #ifdef __cplusplus
 extern "C"

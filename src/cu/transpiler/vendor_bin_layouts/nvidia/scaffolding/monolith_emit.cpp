@@ -33,7 +33,7 @@ extern "C"
 
 #include "file_defs/qry/writer/qry_member.h"
 #include "platform/platform.h"
-#include "../../../rmc/word_web.h"
+#include "transpiler/rmc/word_web.h"
 #include "sass_target.h"
 #include "target.h"
 
@@ -1771,7 +1771,7 @@ int program_main(int count, char **arguments)
     }
     const int machine_at = all ? 4 : 3;
     const char *const path =
-        (count > machine_at) ? arguments[machine_at] : "src/cu/transpiler/table/sm_86.khw";
+        (count > machine_at) ? arguments[machine_at] : "deps/base/includes/file_defs/table/sm_86.khw";
     static SassMachine machine;
     if (!sass_machine_read(&machine, path))
     {

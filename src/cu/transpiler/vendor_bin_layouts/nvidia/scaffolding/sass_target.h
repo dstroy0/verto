@@ -11,7 +11,7 @@
 // route writes a program with this generator. The probes of the cell read it, to write their questions in the own
 // code of the machine
 
-#include "../../../rmc/code_generator.h"
+#include "transpiler/rmc/code_generator.h"
 
 class SassTarget : public CodeGenerator
 {

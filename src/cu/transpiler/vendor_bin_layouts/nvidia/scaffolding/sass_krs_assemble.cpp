@@ -28,7 +28,7 @@ extern "C"
 #include "../sass_machine.h"
 }
 
-#include "../../../../../../includes/file_defs/krs/ruleset_flat.h"
+#include "file_defs/krs/ruleset_flat.h"
 #include "file_defs/qry/writer/qry_member.h"
 #include "platform/platform.h"
 #include "cellularum_laboro/cellularum_laboro.h"
@@ -359,8 +359,8 @@ static void krs_text_begun(PlatformText *text)
 
 int program_main(int count, char **arguments)
 {
-    const char *const ruleset = (count > 1) ? arguments[1] : "src/cu/transpiler/table/sass.krs";
-    const char *const path = (count > 2) ? arguments[2] : "src/cu/transpiler/table/sm_86.khw";
+    const char *const ruleset = (count > 1) ? arguments[1] : "deps/base/includes/file_defs/table/sass.krs";
+    const char *const path = (count > 2) ? arguments[2] : "deps/base/includes/file_defs/table/sm_86.khw";
     // The writing of every form that assembled, kept where a third argument names a file for it. The text grows over
     // every form, thus it is on the movable tier. It goes whole to the run's writer at the end
     PlatformText output;

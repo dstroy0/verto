@@ -27,7 +27,7 @@ for folder in includes src ui; do
         SOURCES+=("$source")
     done < <(find "$TOP/$folder" -name '*.c' | sort)
 done
-FOLDERS=(-I includes -I src/cu -I .)
+FOLDERS=(-I includes -I src/cu -I deps/orior/src/cu -I .)
 for dep in "$TOP"/deps/*/includes; do
     FOLDERS+=(-I "${dep#"$TOP/"}")
 done

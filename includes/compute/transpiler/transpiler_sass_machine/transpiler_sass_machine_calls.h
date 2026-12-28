@@ -4,7 +4,7 @@
 // use. The engine includes it too
 #ifndef TRANSPILER_SASS_MACHINE_CALLS_H
 #define TRANSPILER_SASS_MACHINE_CALLS_H
-#include "../../../file_defs/ksc/ksc.h"
+#include "file_defs/ksc/ksc.h"
 #include "embed_types.h"
 
 #ifdef __cplusplus

@@ -2,11 +2,11 @@
 # verto - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial OR LicenseRef-Educational
 
-# The folder of the record machine, found from this file's own place. A build in verto and a project that takes verto as
+# The folder of the engine, found from this file's own place. A build in verto and a project that takes verto as
 # a submodule and sources this file read the same one. Without it the build fails here, before anything compiles
-ENGINE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)/src/cu/record_machine"
-if [ ! -f "$ENGINE/engine_config_program.h" ]; then
-    echo "  build failed: no record machine at $ENGINE"
+ENGINE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)/deps/orior/src/cu/engine"
+if [ ! -f "$ENGINE/engine_config.h" ]; then
+    echo "  build failed: no engine at $ENGINE"
     exit 1
 fi
 

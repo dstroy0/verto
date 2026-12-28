@@ -18,3 +18,6 @@
 	path = deps/tessera
 	url = https://github.com/dstroy0/tessera.git
 	branch = main
+[submodule "deps/orior"]
+	path = deps/orior
+	url = https://github.com/dstroy0/orior.git

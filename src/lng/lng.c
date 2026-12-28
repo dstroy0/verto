@@ -7,7 +7,7 @@
 // finds the run of one key as question_exact_run finds one. A walk counts each cell that it fills first, as
 // zarr_shard.c counts its parts, and takes the cell once at that count.
 #include "lng.h"
-#include "../../includes/file_defs/klang/klang.h"
+#include "file_defs/klang/klang.h"
 #include "lng_internal.h"
 #include "platform/platform.h"
 #include "text/parsers/who.h"

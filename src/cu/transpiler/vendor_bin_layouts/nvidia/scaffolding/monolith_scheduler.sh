@@ -25,7 +25,7 @@ if [ -z "$ARCH" ]; then
     CAP="$(nvidia-smi --query-gpu=compute_cap --format=csv,noheader 2>/dev/null | head -1 | tr -d ' .')"
     ARCH="sm_${CAP:-86}"
 fi
-MACHINE="$TOP/src/cu/transpiler/table/$ARCH.khw"
+MACHINE="$TOP/deps/base/includes/file_defs/table/$ARCH.khw"
 [ -f "$MACHINE" ] || { echo "  no machine file for $ARCH"; exit 1; }
 
 HOST_FLAGS=()
@@ -49,7 +49,7 @@ while IFS= read -r source; do
     name="$(printf '%s' "${source#"$TOP"/}" | tr '/' '_')"
     cubin="$OUT/cubins/${name%.cu}.cubin"
     if [ ! -f "$cubin" ] || [ "$source" -nt "$cubin" ]; then
-        if ! nvcc "${PLATFORM_LINUX_NVCC_WORDS[@]+"${PLATFORM_LINUX_NVCC_WORDS[@]}"}" "${HOST_FLAGS[@]}" -cubin -arch="$ARCH" -O3 -I "$TOP/src/cu/record_machine" -I "$TOP/src/cu/record_machine" \
+        if ! nvcc "${PLATFORM_LINUX_NVCC_WORDS[@]+"${PLATFORM_LINUX_NVCC_WORDS[@]}"}" "${HOST_FLAGS[@]}" -cubin -arch="$ARCH" -O3 -I "$TOP/deps/orior/src/cu/engine/analysis" -I "$TOP/deps/orior/src/cu/engine/analysis" \
             -I "$(dirname "$source")" -o "$cubin" "$source" > /dev/null 2>&1; then
             rm -f "$cubin"
             passed=$(( passed + 1 ))
@@ -60,7 +60,7 @@ while IFS= read -r source; do
     CUBINS+=("$cubin")
 done < <(find "$TOP/src/cu" -name '*.cu' | sort)
 
-cc -std=c11 "${FILE_DEFS_LTO_CC[@]}" "${PLATFORM_LINUX_WORDS[@]+"${PLATFORM_LINUX_WORDS[@]}"}" -O1 -Wall -I "$TOP/src/cu/record_machine" -I "$TOP/src/cu/record_machine" -I "$CUBIN_EXPORT" -I "$CUBIN" -I "$KRS_C_EXPORT" -I "$KRS_C" -I "$INT" \
+cc -std=c11 "${FILE_DEFS_LTO_CC[@]}" "${PLATFORM_LINUX_WORDS[@]+"${PLATFORM_LINUX_WORDS[@]}"}" -O1 -Wall -I "$TOP/deps/orior/src/cu/engine/analysis" -I "$TOP/deps/orior/src/cu/engine/analysis" -I "$CUBIN_EXPORT" -I "$CUBIN" -I "$KRS_C_EXPORT" -I "$KRS_C" -I "$INT" \
     -o "$OUT/monolith_scheduler" "$TOP/src/cu/transpiler/vendor_bin_layouts/nvidia/scaffolding/monolith_scheduler.c" "$TOP"/src/cu/transpiler/vendor_bin_layouts/nvidia/sass_assemble/*.c "$TOP"/src/cu/transpiler/vendor_bin_layouts/nvidia/sass_machine/*.c "${FILE_DEFS_FORMATS[@]}" \
     "$INT/lstar_interface.c" "${PLATFORM_PROBE[@]}" "$INT/interface_names.c" "${EXACT_TYPES_PLATFORM_PROGRAM[@]}" || exit 1
 

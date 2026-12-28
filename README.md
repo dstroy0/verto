@@ -30,7 +30,7 @@ utils/test/compile_alone.sh         # each C source, with its submodules alone
 utils/test/compile_cu_alone.sh      # each CUDA source, with its submodules alone
 ```
 
-The submodules are MMgr, embedded_types, export, base and tessera.
+The submodules are MMgr, embedded_types, export, base, tessera and orior.
 
 ## Licensing
 
