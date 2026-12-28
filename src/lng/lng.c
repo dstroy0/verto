@@ -2720,7 +2720,9 @@ static int lng_path_order(const void *left, const void *right)
 
 void lng_files_ending(const char *const *suffixes, unsigned int count, LngPaths *found)
 {
-    static const char *const s_searched[2] = {"src", "utils"};
+    // the folders of verto, then the engine and the k-files that its words are also for
+    static const char *const s_searched[] = {"src", "utils", "deps/orior/src", "deps/base/includes/file_defs"};
+    const unsigned int searched = EMBED_SIZEOF(s_searched) / EMBED_SIZEOF(s_searched[0]);
     // the rooms of the sets, a count of suffixes at most that the caller's array holds
     unsigned long long room[8] = {0ULL};
     if (count > 8u)
@@ -2733,7 +2735,7 @@ void lng_files_ending(const char *const *suffixes, unsigned int count, LngPaths 
         found[at].path = EMBED_NULL;
         found[at].count = 0ULL;
     }
-    for (unsigned int at = 0u; at < 2u; at += 1u)
+    for (unsigned int at = 0u; at < searched; at += 1u)
     {
         lng_files_under(s_searched[at], &walk);
     }
@@ -2747,7 +2749,7 @@ void lng_files_ending(const char *const *suffixes, unsigned int count, LngPaths 
         found[at].count = 0ULL;
     }
     walk.filling = 1;
-    for (unsigned int at = 0u; at < 2u; at += 1u)
+    for (unsigned int at = 0u; at < searched; at += 1u)
     {
         lng_files_under(s_searched[at], &walk);
     }
