@@ -2062,3 +2062,5 @@ number	source
 0x080d	examples/functions/functions_back.c
 0x080e	examples/arrays/arrays.c
 0x080f	examples/arrays/arrays_back.c
+0x0810	deps/base/utils/test/includes/codecs/deflate/deflate_libdeflate_check.c
+0x0811	deps/export/includes/codecs/deflate/deflate_libdeflate.c
