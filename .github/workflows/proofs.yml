@@ -102,7 +102,11 @@ jobs:
       - name: The math of the examples, from C to Python to C
         run: python utils/test/harness.py lng round examples/math/math.c python
 
+      - name: The functions of the examples, from C to Python to C
+        run: python utils/test/harness.py lng round examples/functions/functions.c python
+
       - name: Random programs, from each language to the other and back
         run: |
           python utils/test/harness.py moves fuzz --count 200
           python utils/test/harness.py moves fuzzpy --count 200
+          python utils/test/harness.py moves fuzzint --count 200

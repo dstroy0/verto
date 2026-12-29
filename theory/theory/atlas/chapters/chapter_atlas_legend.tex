@@ -147,16 +147,26 @@ program.
 Let $T_{L,M}(s) = t$. Then $T_{M,L}(t) = c$ for a source $c$, and $T_{L,M}(c) = t$.
 \end{theorem}
 
-C holds a variable as a word, and Python holds it as an integer. A run of a program ends with its outputs, or it has
-no value, or it has no steps left.
+C holds a value as a word, and its type tells how an operator reads it: with no sign, or signed. Python holds a value
+as an integer in the range of its type. A program can hold functions, and a function can call itself. A run ends with
+its outputs, or it has no value, or it has no steps left.
 
-\begin{theorem}[\texttt{meaning}, \texttt{translated\_meaning}]
-Let $T_{L,M}(s) = t$. The program of $s$ and $t$ has the same outputs in C and in Python, for each input and each
-count of steps. It has no value in C exactly where it has none in Python.
+\begin{theorem}[\texttt{same\_outputs}, \texttt{translated\_outputs}]
+Let $T_{L,M}(s) = t$. The program of $s$ and $t$ has the same outputs in C and in Python, for each count of steps. It
+has no value in C exactly where it has none in Python.
 \end{theorem}
 
-The theorem needs one condition, and the translation checks it: the count of each shift is below 32 for every input.
-C gives no value to another count, and Python gives one.
+The theorem needs a program whose types agree and whose shifts take counts below 32, and the translation checks both.
+
+\begin{theorem}[\texttt{signed\_c}]
+Each signed operator of a program is the relation $R^{\mathrm{s}}_a$ of its anchor $a$.
+\end{theorem}
+
+The signed relations wrap. C gives no value to a signed sum that leaves its type, and there the program gives the sum
+that wraps. The two agree at each point where C gives a value.
+
+A semantics reads each operand of a form once. The translation therefore refuses a form that holds an operand twice,
+since a call in that operand would run twice.
 
 \section{The lift that runs}
 

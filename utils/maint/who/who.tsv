@@ -2058,3 +2058,5 @@ number	source
 0x0809	deps/export/utils/test/includes/formats/ac3/test_ac3/unity_runner.c
 0x080a	examples/math/math.c
 0x080b	examples/math/math_back.c
+0x080c	examples/functions/functions.c
+0x080d	examples/functions/functions_back.c

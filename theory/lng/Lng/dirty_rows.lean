@@ -10,24 +10,26 @@ structure DirtyRow where
 def rows : List DirtyRow := [
   ⟨"c", "#include <inttypes.h>", "main"⟩,
   ⟨"c", "#include <stdlib.h>", "main"⟩,
+  ⟨"c", "#include <string.h>", "main"⟩,
+  ⟨"c", "#include <math.h>", "main"⟩,
+  ⟨"c", "#include <limits.h>", "main"⟩,
   ⟨"c", "int main()", "main"⟩,
   ⟨"c", "int main(int argc, char **argv)", "main"⟩,
   ⟨"c", "int main(int argc, char *argv[])", "main"⟩,
+  ⟨"c", "unsigned int", "uint32_t"⟩,
+  ⟨"c", "unsigned", "uint32_t"⟩,
+  ⟨"c", "int", "int32_t"⟩,
+  ⟨"c", "signed int", "int32_t"⟩,
+  ⟨"c", "signed", "int32_t"⟩,
   ⟨"c", "printf(\"text\");", "stdout"⟩,
   ⟨"c", "puts(\"text\");", "stdout"⟩,
   ⟨"c", "fprintf(stdout, \"text\");", "stdout"⟩,
-  ⟨"c", "printf(\"%u\\n\", (unsigned)right);", "stdout"⟩,
-  ⟨"c", "unsigned int", "uint32_t"⟩,
-  ⟨"c", "unsigned answer", "uint32_t"⟩,
-  ⟨"c", "const uint32_t", "uint32_t"⟩,
-  ⟨"c", "uint32_t answer = right,", "uint32_t"⟩,
-  ⟨"c", "uint32_t answer,", "uint32_t"⟩,
+  ⟨"c", "printf(\"%i\\n\", right);", "stdout"⟩,
   ⟨"c", "left++;", "+="⟩,
   ⟨"c", "++left;", "+="⟩,
   ⟨"c", "left--;", "-="⟩,
   ⟨"c", "--left;", "-="⟩,
-  ⟨"python", "print(\"text\")", "sys.stdout"⟩,
-  ⟨"python", "print(int(right))", "sys.stdout"⟩
+  ⟨"python", "print(\"text\")", "sys.stdout"⟩
 ]
 
 def probes : List (String × String) := [
@@ -73,6 +75,7 @@ def probes : List (String × String) := [
   ("c", "fputs(\"text\", stdout);"),
   ("c", "if (1) { printf(\"1\"); }"),
   ("c", "while (1) { printf(\"0\"); break; }"),
+  ("c", "printf(\"1\"); return 0;"),
   ("python", "import ctypes; print(ctypes.sizeof(ctypes.c_int8) * 8, int(ctypes.c_int8(-1).value < 0))"),
   ("python", "import ctypes; print(ctypes.sizeof(ctypes.c_uint8) * 8, int(ctypes.c_uint8(-1).value < 0))"),
   ("python", "import ctypes; print(ctypes.sizeof(ctypes.c_int16) * 8, int(ctypes.c_int16(-1).value < 0))"),
@@ -114,7 +117,8 @@ def probes : List (String × String) := [
   ("python", "print(int(__name__ == \"__main__\"))"),
   ("python", "print(\"text\", end=\"\")"),
   ("python", "if True: print(\"1\")"),
-  ("python", "while True: print(\"0\"); break")
+  ("python", "while True: print(\"0\"); break"),
+  ("python", "print((lambda: 1)())")
 ]
 
 end Lng.DirtyRows

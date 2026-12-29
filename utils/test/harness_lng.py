@@ -209,6 +209,77 @@ def witness(name, path):
     return 0
 
 
+# the words that break an operator on signed words, past the cases of the ladder
+SIGNED_EDGES = (0, 1, 2, 7, 31, 0x7fffffff, 0x80000000, 0x80000001, 0xfffffff9, 0xfffffffe, 0xffffffff)
+SIGNED_CASE = {
+    "c": '{ int32_t left = (int32_t)%du; int32_t right = (int32_t)%du; int32_t answer = 0; %s printf("%%u\\n", (unsigned)answer); }',
+    "python": "import ctypes, math; left = %d; right = %d; %s; print(int(answer) & 0xffffffff)"}
+
+
+def signed(word):
+    """The int of a word of 32 places, read signed."""
+    return word - (1 << 32) if word & 0x80000000 else word
+
+
+def signed_answer(anchor, a, b):
+    """The answer of the anchor on two words read signed, as Lng/relation.lean gives it, or None where it has none. A
+    predicate gives 1 or 0."""
+    x, y, count = signed(a), signed(b), b % 32
+    if anchor in ("quotient", "remainder"):
+        if y == 0:
+            return None
+        cut = abs(x) // abs(y) * (-1 if (x < 0) != (y < 0) else 1)
+        return (cut if anchor == "quotient" else x - cut * y) & 0xffffffff
+    return {"add": x + y, "take": x - y, "product": x * y, "both": a & b, "either": a | b, "differ": a ^ b, "up": a << count,
+            "down": x >> count, "negate": -x, "invert": ~a, "less": x < y, "at_max": x <= y, "more": x > y,
+            "at_least": x >= y, "same": x == y, "apart": x != y, "zero": x == 0}[anchor] & 0xffffffff
+
+
+def witness_signed(name):
+    """The probes of src/lng/<name>_signed.tsv run, and its witness cells written. Each probe must give the signed answer
+    of its anchor. It runs on the cases of the ladder and on SIGNED_EDGES."""
+    tool, output = RUNNERS[name]
+    text = tool()
+    path = os.path.join(TABLES, name + "_signed.tsv")
+    if text is None or not os.path.isfile(path):
+        return 2
+    cases, anchor_of = ladder(), anchors()
+    with open(path, encoding="utf-8", newline="") as handle:
+        lines = handle.read().split("\n")
+    at = {column: place for place, column in enumerate(lines[0].split("\t"))}
+    folder = os.path.join(OUT, name)
+    os.makedirs(folder, exist_ok=True)
+    rows = witnessed = 0
+    for number, line in enumerate(lines[1:], start=1):
+        if line == "":
+            continue
+        cells = line.split("\t")
+        anchor = anchor_of[cells[at["transpiler"]]]
+        pairs = [(words[0], words[1] if len(words) > 1 else 0) for words, _ in cases.get(anchor, [])]
+        pairs += [(a, b) for a in SIGNED_EDGES for b in SIGNED_EDGES]
+        # a shift takes a count below 32
+        pairs = [(a, b) for a, b in pairs if signed_answer(anchor, a, b) is not None and (anchor not in ("up", "down") or b < 32)]
+        probe = cells[at["probe"]]
+        if name == "c":
+            body = " ".join(SIGNED_CASE[name] % (a, b, probe) for a, b in pairs)
+        else:
+            body = "\n".join(SIGNED_CASE[name] % (signed(a), signed(b), probe) for a, b in pairs)
+        got = output(body, folder, "signed_%d" % number)
+        want = [str(signed_answer(anchor, a, b)) for a, b in pairs]
+        passed = got is not None and got.split() == want
+        if got is not None and not passed:
+            wrong = next((pair, g, w) for pair, g, w in zip(pairs, got.split(), want) if g != w)
+            print("  %s signed %s: %s answers %s, and the relation answers %s" % (name, cells[0], wrong[0], wrong[1], wrong[2]))
+        cells[at["witness"]] = text if passed else ""
+        lines[number] = "\t".join(cells)
+        rows += 1
+        witnessed += 1 if passed else 0
+    with open(path, "w", encoding="utf-8", newline="") as handle:
+        handle.write("\n".join(lines))
+    print("lng witness: %s signed, %d rows, %d witnessed by %s" % (name, rows, witnessed, text))
+    return 0
+
+
 def cmd_witness(a):
     """The probes of each table the command names run, or of every table where it names none."""
     known = tables()
@@ -223,7 +294,7 @@ def cmd_witness(a):
             print("lng witness: %s has no runner, and its witnesses stay as written" % name)
             code = 2
             continue
-        code = max(code, witness(name, path))
+        code = max(code, witness(name, path), witness_signed(name))
     return code
 
 

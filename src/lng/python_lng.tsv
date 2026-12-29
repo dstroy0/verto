@@ -41,3 +41,4 @@ __main__	type	the program, which starts in this module	print(int(__name__ == "__
 sys.stdout	type	the output of the program, a stream of text	print("text", end="")	text	python 3.15.3							out																																																			
 if	type	the statement that runs a block where a condition is true	if True: print("1")	1	python 3.15.3					1	0	predicate																																																			
 while	type	the statement that runs a block again while a condition is true	while True: print("0"); break	0	python 3.15.3							loop																																																			
+return	type	the statement that ends a function with its answer	print((lambda: 1)())	1	python 3.15.3							unit																																																			

@@ -1,19 +1,22 @@
 defect	symbol	form	refuses
 #include <inttypes.h>	main		
 #include <stdlib.h>	main		
+#include <string.h>	main		
+#include <math.h>	main		
+#include <limits.h>	main		
 int main()	main		
 int main(int argc, char **argv)	main		
 int main(int argc, char *argv[])	main		
+unsigned int	uint32_t	uint32_t	
+unsigned	uint32_t	uint32_t	
+int	int32_t	int32_t	
+signed int	int32_t	int32_t	
+signed	int32_t	int32_t	
 printf("text");	stdout	fputs("text", stdout);	%
 puts("text");	stdout	fputs("text\n", stdout);	
 fprintf(stdout, "text");	stdout	fputs("text", stdout);	%
-printf("%u\n", (unsigned)right);	stdout	printf("%u\n", right);	
-unsigned int	uint32_t	uint32_t	
-unsigned answer	uint32_t	uint32_t answer	
-const uint32_t	uint32_t	uint32_t	
-uint32_t answer = right,	uint32_t	uint32_t answer = right; uint32_t	
-uint32_t answer,	uint32_t	uint32_t answer; uint32_t	
-left++;	+=	left += 1u;	
-++left;	+=	left += 1u;	
-left--;	-=	left -= 1u;	
---left;	-=	left -= 1u;	
+printf("%i\n", right);	stdout	printf("%d\n", right);	
+left++;	+=	left += 1;	
+++left;	+=	left += 1;	
+left--;	-=	left -= 1;	
+--left;	-=	left -= 1;	

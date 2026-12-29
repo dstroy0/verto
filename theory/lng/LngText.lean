@@ -112,22 +112,22 @@ structure Placed where
   place : Nat
   deriving Inhabited
 
-/-- How a language holds its statements. A `block` language takes its blocks from the margin of each line. -/
+/-- How a language holds its statements. A `block` language takes its blocks from the margin of each line. The names
+`left` and `right` in a form are its gaps. -/
 structure Layout where
   block : Bool
   head : String
-  declare : String
-  assign : String
-  truth : String
-  show_ : String
-  number : String
+  showWord : String
+  showInt : String
+  toWord : String
+  toInt : String
   deriving Inhabited
 
-/-- The layout of each language that this module reads and writes. The names in a form are its gaps. -/
+/-- The layout of each language that this module reads and writes. -/
 def layoutOf : String → Option Layout
-  | "c" => some ⟨false, "int main(void)", "uint32_t answer = right;", "answer = right;", "answer = right;",
-      "printf(\"%u\\n\", right);", "u"⟩
-  | "python" => some ⟨true, "", "answer = right", "answer = right", "answer = int(right)", "print(right)", ""⟩
+  | "c" => some ⟨false, "int main(void)", "printf(\"%u\\n\", right);", "printf(\"%d\\n\", right);", "(uint32_t)left",
+      "(int32_t)left"⟩
+  | "python" => some ⟨true, "", "print(right)", "print(right)", "left & 0xffffffff", "ctypes.c_int32(left).value"⟩
   | _ => none
 
 def inName (c : Char) : Bool := c.isAlphanum || c == '_'
@@ -175,7 +175,7 @@ partial def tokensFrom (block : Bool) (place : Nat) (source : List Char) : List 
       | some word => ⟨.mark (String.ofList word), place⟩ :: next place (source.drop word.length)
       | none => ⟨.mark (String.singleton c), place⟩ :: next place rest
 
-def tokensOf (layout : Layout) (source : String) : List Placed := tokensFrom layout.block 1 source.toList
+def tokensOf (block : Bool) (source : String) : List Placed := tokensFrom block 1 source.toList
 
 def bare (placed : List Placed) : List Token := placed.map (·.token)
 
@@ -198,9 +198,11 @@ structure Defect where
   refuses : String
   deriving Inhabited
 
+/-- A language: its canonical table, the table of its operators on signed words, its dirty table and its layout. -/
 structure Language where
   name : String
   rows : List Row
+  signed : List Row
   dirty : List Defect
   layout : Layout
   deriving Inhabited
@@ -226,15 +228,19 @@ def crossingsOf (text : String) : List LngLift.Crossing :=
   (tableOf text).map fun cell => ⟨cell "word", cell "type", cell "anchor", cell "target"⟩
 
 /-- The row that bridges to `word`. -/
-def rowOf (language : Language) (word : String) : Row :=
-  (language.rows.find? (·.side.transpiler == word)).getD default
+def rowIn (rows : List Row) (word : String) : Row := (rows.find? (·.side.transpiler == word)).getD default
+
+def rowOf (language : Language) (word : String) : Row := rowIn language.rows word
+
+/-- The word of a language for a type. -/
+def typeWord (language : Language) (t : Ty) : String := (rowOf language t.word_).side.word
 
 /-- The faults of a dirty table against its canonical table: the three laws of a defect legend. -/
 def faults (language : Language) : List String :=
-  let symbols := language.rows.map (·.side.word)
-  let form := fun text => bare (tokensOf language.layout text)
-  let canonical := [language.layout.head, language.layout.declare, language.layout.assign, language.layout.show_].map form
-    ++ language.rows.map (fun r => form r.probe)
+  let symbols := (language.rows ++ language.signed).map (·.side.word)
+  let form := fun text => bare (tokensOf language.layout.block text)
+  let canonical := [language.layout.head, language.layout.showWord, language.layout.showInt].map form
+    ++ (language.rows ++ language.signed).map (fun r => form r.probe)
   let defects := language.dirty.map (fun d => form d.defect)
   language.dirty.filterMap fun d =>
     if canonical.contains (form d.defect) then some s!"{language.name}'s defect {d.defect} is canonical"
@@ -245,12 +251,30 @@ def faults (language : Language) : List String :=
 
 /-! ## Expressions as a source holds them -/
 
-/-- An expression by its marks. A number has its value, 1 where C reads it as unsigned, and its text. -/
+/-- What the reader of expressions knows of a language: its blocks, and the words of each type, the longest first. -/
+structure Syntax_ where
+  block : Bool
+  types : List (List Token × Ty)
+  deriving Inhabited
+
+def syntaxOf (language : Language) : Syntax_ :=
+  let form := fun text => bare (tokensOf language.layout.block text)
+  let words := [Ty.word, Ty.int].flatMap fun t =>
+    let word := typeWord language t
+    (form word, t) :: (language.dirty.filter (fun d => d.symbol == word && d.form == word)).map fun d => (form d.defect, t)
+  ⟨language.layout.block, words.mergeSort (fun a b => b.1.length ≤ a.1.length)⟩
+
+/-- An expression by its marks. A number has its value, 1 where C reads it as unsigned, and its text. A call holds its
+arguments as one `arg` after another up to `none`. -/
 inductive Raw
   | name (word : String)
   | num (value : Nat) (unsigned : Bool) (shown : String)
   | bin (mark : String) (left right : Raw)
   | un (mark : String) (left : Raw)
+  | pick (block : Bool) (test yes no : Raw)
+  | call (name : String) (args : Raw)
+  | arg (first rest : Raw)
+  | none
   deriving Inhabited, DecidableEq
 
 def hexDigit (c : Char) : Option Nat :=
@@ -265,20 +289,21 @@ def digits (base : Nat) (word : List Char) : Option Nat :=
     | _, _ => none) (some 0)
 
 /-- The value of a number. A number that starts with 0 and has more digits is octal in C, and has no reading here. -/
-def numberOf (layout : Layout) (shown : String) : Option Raw :=
+def numberOf (block : Bool) (shown : String) : Option Raw :=
   let word := shown.toList
-  let suffixed := !layout.block && (word.getLast? == some 'u' || word.getLast? == some 'U')
+  let suffixed := !block && (word.getLast? == some 'u' || word.getLast? == some 'U')
   let body := if suffixed then word.dropLast else word
-  let value := match body with
-    | '0' :: 'x' :: rest | '0' :: 'X' :: rest => digits 16 rest
-    | ['0'] => some 0
-    | '0' :: _ => none
-    | _ => digits 10 body
+  let (hex, value) := match body with
+    | '0' :: 'x' :: rest | '0' :: 'X' :: rest => (true, digits 16 rest)
+    | ['0'] => (false, some 0)
+    | '0' :: _ => (false, none)
+    | _ => (false, digits 10 body)
   match value with
   | some n =>
-    -- a number of C with no suffix is an int up to 2^31, and a wider type past it
-    if n < (if suffixed || layout.block then 4294967296 else 2147483648) then some (.num n (suffixed || layout.block) shown)
-    else none
+    -- C 6.4.4.1: with no suffix, a number is an int up to 2^31. Past it, one of base 16 has no sign, and one of
+    -- base 10 is wider than a word
+    if block || suffixed || (hex && 2147483648 ≤ n) then if n < 4294967296 then some (.num n true shown) else none
+    else if n < 2147483648 then some (.num n false shown) else none
   | none => none
 
 /-- How tight each mark holds its two sides, the tightest highest. The two languages differ. -/
@@ -286,97 +311,192 @@ def tight (block : Bool) (mark : String) : Option Nat :=
   let level := fun (groups : List (List String)) =>
     (groups.zipIdx 1).findSome? fun (group, at_) => if group.contains mark then some at_ else none
   if block then
-    level [["<", "<=", ">", ">=", "==", "!="], ["|"], ["^"], ["&"], ["<<", ">>"], ["+", "-"], ["*", "//", "%"]]
-  else level [["|"], ["^"], ["&"], ["==", "!="], ["<", "<=", ">", ">="], ["<<", ">>"], ["+", "-"], ["*", "/", "%"]]
+    level [["or"], ["and"], [], ["<", "<=", ">", ">=", "==", "!="], ["|"], ["^"], ["&"], ["<<", ">>"], ["+", "-"],
+      ["*", "//", "%", "/"]]
+  else level [["||"], ["&&"], ["|"], ["^"], ["&"], ["==", "!="], ["<", "<=", ">", ">="], ["<<", ">>"], ["+", "-"],
+      ["*", "/", "%"]]
+
+/-- The type that `placed` starts with, and the tokens after it. -/
+def typeAt (types : List (List Token × Ty)) (placed : List Placed) : Option (Ty × List Placed) :=
+  types.findSome? fun (form, t) =>
+    if !form.isEmpty && bare (placed.take form.length) == form then some (t, placed.drop form.length) else none
+
+def markOf : Token → Option String
+  | .mark word => some word
+  | .name "and" => some "and"
+  | .name "or" => some "or"
+  | _ => none
 
 mutual
 
-/-- An operand: a name, a number, an operand under a mark, or an expression in parentheses. -/
-partial def operand (layout : Layout) (given_ : List Placed) : Option (Raw × List Placed) :=
-  match given_ with
+/-- An operand: a name, a number, a call, an operand under a mark, or an expression in parentheses. -/
+partial def operand (syntax_ : Syntax_) (source : List Placed) : Option (Raw × List Placed) :=
+  match source with
   | ⟨.name "not", _⟩ :: rest =>
     -- Python's not holds less than a comparison, and so it takes a whole comparison
-    if layout.block then (expression layout 1 rest).map fun (raw, after) => (.un "not" raw, after)
-    else some (.name "not", rest)
-  | ⟨.name word, _⟩ :: rest => some (.name word, rest)
-  | ⟨.num shown, _⟩ :: rest => (numberOf layout shown).map (·, rest)
-  | ⟨.mark "(", _⟩ :: rest =>
-    match expression layout 1 rest with
-    | some (raw, ⟨.mark ")", _⟩ :: after) => some (raw, after)
+    if syntax_.block then (binary syntax_ 4 rest).map fun (raw, after) => (.un "not" raw, after) else none
+  | ⟨.name "ctypes", _⟩ :: ⟨.mark ".", _⟩ :: ⟨.name "c_int32", _⟩ :: ⟨.mark "(", _⟩ :: rest =>
+    match expression syntax_ rest with
+    | some (raw, ⟨.mark ")", _⟩ :: ⟨.mark ".", _⟩ :: ⟨.name "value", _⟩ :: after) =>
+      if syntax_.block then some (.un "ctypes.c_int32" raw, after) else none
     | _ => none
+  | ⟨.name "math", _⟩ :: ⟨.mark ".", _⟩ :: ⟨.name "fmod", _⟩ :: ⟨.mark "(", _⟩ :: rest =>
+    if syntax_.block then (arguments syntax_ rest).map fun (args, after) => (.call "math.fmod" args, after) else none
+  | ⟨.name word, _⟩ :: ⟨.mark "(", _⟩ :: rest =>
+    (arguments syntax_ rest).map fun (args, after) =>
+      match syntax_.block, word, args with
+      | true, "abs", .arg only .none => (.un "abs" only, after)
+      | true, "int", .arg only .none => (.un "int" only, after)
+      | _, _, _ => (.call word args, after)
+  | ⟨.name word, _⟩ :: rest => some (.name word, rest)
+  | ⟨.num shown, _⟩ :: rest => (numberOf syntax_.block shown).map (·, rest)
+  | ⟨.mark "(", _⟩ :: ⟨.name "int64_t", _⟩ :: ⟨.mark ")", _⟩ :: rest =>
+    if syntax_.block then none else (operand syntax_ rest).map fun (raw, after) => (.un "(int64_t)" raw, after)
+  | ⟨.mark "(", _⟩ :: rest =>
+    match if syntax_.block then none else typeAt syntax_.types rest with
+    | some (t, ⟨.mark ")", _⟩ :: after) =>
+      (operand syntax_ after).map fun (raw, after) => (.un (if t == .word then "(uint32_t)" else "(int32_t)") raw, after)
+    | some _ => none
+    | none =>
+      match expression syntax_ rest with
+      | some (raw, ⟨.mark ")", _⟩ :: after) => some (raw, after)
+      | _ => none
   | ⟨.mark mark, _⟩ :: rest =>
-    if mark == "-" || mark == "~" || (mark == "!" && !layout.block) then
-      (operand layout rest).map fun (raw, after) => (.un mark raw, after)
+    if mark == "-" || mark == "~" || (mark == "!" && !syntax_.block) then
+      (operand syntax_ rest).map fun (raw, after) => (.un mark raw, after)
     else none
   | _ => none
 
+/-- The arguments up to the parenthesis that closes them. -/
+partial def arguments (syntax_ : Syntax_) (source : List Placed) : Option (Raw × List Placed) :=
+  match source with
+  | ⟨.mark ")", _⟩ :: after => some (.none, after)
+  | _ =>
+    match expression syntax_ source with
+    | some (raw, ⟨.mark ")", _⟩ :: after) => some (.arg raw .none, after)
+    | some (raw, ⟨.mark ",", _⟩ :: rest) => (arguments syntax_ rest).map fun (more, after) => (.arg raw more, after)
+    | _ => none
+
 /-- The expression whose marks hold at `floor` or tighter. -/
-partial def expression (layout : Layout) (floor : Nat) (given_ : List Placed) : Option (Raw × List Placed) :=
-  (operand layout given_).bind fun (left, rest) => tail layout floor left rest
+partial def binary (syntax_ : Syntax_) (floor : Nat) (source : List Placed) : Option (Raw × List Placed) :=
+  (operand syntax_ source).bind fun (left, rest) => tail syntax_ floor left rest
 
 /-- The marks and operands after `left`. Python joins two comparisons in a row, which C does not. -/
-partial def tail (layout : Layout) (floor : Nat) (left : Raw) (given_ : List Placed) : Option (Raw × List Placed) :=
-  match given_ with
-  | ⟨.mark mark, _⟩ :: rest =>
-    match tight layout.block mark with
-    | none => some (left, given_)
-    | some level =>
-      if level < floor then some (left, given_)
+partial def tail (syntax_ : Syntax_) (floor : Nat) (left : Raw) (source : List Placed) : Option (Raw × List Placed) :=
+  match source with
+  | p :: rest =>
+    match (markOf p.token).bind fun mark => (tight syntax_.block mark).map (mark, ·) with
+    | none => some (left, source)
+    | some (mark, level) =>
+      if level < floor then some (left, source)
       else
-        (expression layout (level + 1) rest).bind fun (right, after) =>
-          let chained := layout.block && level == 1 && (match after with
-            | ⟨.mark more, _⟩ :: _ => tight true more == some 1
-            | _ => false)
-          if chained then none else tail layout floor (.bin mark left right) after
-  | _ => some (left, given_)
+        (binary syntax_ (level + 1) rest).bind fun (right, after) =>
+          let chained := syntax_.block && level == 4 && ((after.head?.bind (markOf ·.token)).bind (tight true)) == some 4
+          if chained then none else tail syntax_ floor (.bin mark left right) after
+  | _ => some (left, source)
+
+/-- A whole expression, with the choice of two values. -/
+partial def expression (syntax_ : Syntax_) (source : List Placed) : Option (Raw × List Placed) :=
+  (binary syntax_ 1 source).bind fun (first, rest) =>
+    match rest with
+    | ⟨.mark "?", _⟩ :: rest =>
+      if syntax_.block then none
+      else match expression syntax_ rest with
+        | some (yes, ⟨.mark ":", _⟩ :: rest) => (expression syntax_ rest).map fun (no, after) => (.pick false first yes no, after)
+        | _ => none
+    | ⟨.name "if", _⟩ :: rest =>
+      if !syntax_.block then some (first, ⟨.name "if", 0⟩ :: rest)
+      else match binary syntax_ 1 rest with
+        | some (test, ⟨.name "else", _⟩ :: rest) => (expression syntax_ rest).map fun (no, after) => (.pick true test first no, after)
+        | _ => none
+    | _ => some (first, rest)
 
 end
 
-/-- The expression as a source holds it. Each operand that is no name and no number has its parentheses. -/
-def Raw.shown : Raw → String
+mutual
+
+/-- The expression as a source holds it. A name, a number and a call have no parentheses there, and
+each other operand has them. -/
+partial def Raw.shown : Raw → String
   | .name word => word
   | .num _ _ shown => shown
-  | .bin mark left right => side left ++ " " ++ mark ++ " " ++ side right
-  | .un mark left => mark ++ (if mark == "not" then " " else "") ++ side left
-where
-  side : Raw → String
-    | .name word => word
-    | .num _ _ shown => shown
-    | .bin mark left right => "(" ++ side left ++ " " ++ mark ++ " " ++ side right ++ ")"
-    | .un mark left => "(" ++ mark ++ (if mark == "not" then " " else "") ++ side left ++ ")"
+  | .bin mark left right => left.side ++ " " ++ mark ++ " " ++ right.side
+  | .un "abs" left => "abs(" ++ left.shown ++ ")"
+  | .un "int" left => "int(" ++ left.shown ++ ")"
+  | .un "ctypes.c_int32" left => "ctypes.c_int32(" ++ left.shown ++ ").value"
+  | .un mark left => mark ++ (if mark == "not" then " " else "") ++ left.side
+  | .pick false test yes no => test.side ++ " ? " ++ yes.side ++ " : " ++ no.side
+  | .pick true test yes no => yes.side ++ " if " ++ test.side ++ " else " ++ no.side
+  | .call f args => f ++ "(" ++ ", ".intercalate args.list ++ ")"
+  | .arg first _ => first.shown
+  | .none => ""
+
+partial def Raw.side : Raw → String
+  | .bin mark left right => "(" ++ (Raw.bin mark left right).shown ++ ")"
+  | .pick block test yes no => "(" ++ (Raw.pick block test yes no).shown ++ ")"
+  | .un mark left =>
+    if mark == "abs" || mark == "int" || mark == "ctypes.c_int32" then (Raw.un mark left).shown
+    else "(" ++ (Raw.un mark left).shown ++ ")"
+  | raw => raw.shown
+
+partial def Raw.list : Raw → List String
+  | .arg first rest => first.shown :: rest.list
+  | _ => []
+
+end
 
 /-- `raw` read against the form `form`, whose names `left` and `right` are gaps. -/
 def Raw.against : Raw → Raw → List (String × Raw) → Option (List (String × Raw))
   | .name word, raw, held =>
     match held.lookup word with
-    | some before => if before == raw then some held else none
-    | none => some ((word, raw) :: held)
-  | .num n _ _, .num m _ _, held => if n == m then some held else none
-  | .bin f l r, .bin g l' r', held => if f == g then (l.against l' held).bind (r.against r') else none
-  | .un f l, .un g l', held => if f == g then l.against l' held else none
-  | _, _, _ => none
+    | some before => if before == raw then some held else Option.none
+    | Option.none => some ((word, raw) :: held)
+  | .num n _ _, .num m _ _, held => if n == m then some held else Option.none
+  | .bin f l r, .bin g l' r', held => if f == g then (l.against l' held).bind (r.against r') else Option.none
+  | .un f l, .un g l', held => if f == g then l.against l' held else Option.none
+  | .pick b t y n, .pick b' t' y' n', held =>
+    if b == b' then ((t.against t' held).bind (y.against y')).bind (n.against n') else Option.none
+  | .call f a, .call g a', held => if f == g then a.against a' held else Option.none
+  | .arg f r, .arg f' r', held => (f.against f' held).bind (r.against r')
+  | .none, .none, held => some held
+  | _, _, _ => Option.none
 
 /-- The form with an expression in each gap. -/
 def Raw.fill (gaps : String → Raw) : Raw → Raw
   | .name word => gaps word
-  | .num n u shown => .num n u shown
   | .bin mark left right => .bin mark (left.fill gaps) (right.fill gaps)
   | .un mark left => .un mark (left.fill gaps)
+  | .pick block test yes no => .pick block (test.fill gaps) (yes.fill gaps) (no.fill gaps)
+  | .call f args => .call f (args.fill gaps)
+  | .arg first rest => .arg (first.fill gaps) (rest.fill gaps)
+  | raw => raw
+
+/-- How many times a form holds a gap. -/
+def Raw.holds (gap : String) : Raw → Nat
+  | .name word => if word == gap then 1 else 0
+  | .bin _ l r | .arg l r => l.holds gap + r.holds gap
+  | .un _ l | .call _ l => l.holds gap
+  | .pick _ t a b => t.holds gap + a.holds gap + b.holds gap
+  | _ => 0
 
 /-- The forms of a language, each read once from the probe of its row. -/
 structure Forms where
+  syntax_ : Syntax_
   bins : List (Bin × Raw)
   uns : List (Un × Raw)
   cmps : List (Cmp × Raw)
   zero : Raw
+  binsInt : List (Bin × Raw)
+  unsInt : List (Un × Raw)
   updates : List (Bin × String)
-  word : String
+  toWord : Raw
+  toInt : Raw
   deriving Inhabited
 
 /-- What the probe of the row for `word` gives `answer`. -/
-def formOf (language : Language) (word : String) : Raw :=
-  match tokensOf language.layout (rowOf language word).probe with
-  | _ :: _ :: rest => ((expression language.layout 1 rest).map (·.1)).getD (.name "")
+def formIn (syntax_ : Syntax_) (rows : List Row) (word : String) : Raw :=
+  match tokensOf syntax_.block (rowIn rows word).probe with
+  | _ :: _ :: rest => ((expression syntax_ rest).map (·.1)).getD (.name "")
   | _ => .name ""
 
 /-- The probe of a compound assignment up to the part that reads its answer. -/
@@ -386,67 +506,287 @@ def updateOf (language : Language) (word : String) : String :=
   | [] => probe
   | first :: _ => String.ofList ((first.toList.reverse.dropWhile (fun c => c == ' ' || (c == ';' && language.layout.block))).reverse)
 
-def formsOf (language : Language) : Forms where
-  bins := Bin.all.map fun op => (op, formOf language op.word)
-  uns := Un.all.map fun op => (op, formOf language op.word)
-  cmps := Cmp.all.map fun op => (op, formOf language op.word)
-  zero := formOf language "unless"
-  updates := Bin.all.map fun op => (op, updateOf language op.assign)
-  word := (rowOf language "word").side.word
+def formsOf (language : Language) : Forms :=
+  let syntax_ := syntaxOf language
+  let read := fun text => ((expression syntax_ (tokensOf syntax_.block text)).map (·.1)).getD (.name "")
+  { syntax_ := syntax_
+    bins := Bin.all.map fun op => (op, formIn syntax_ language.rows op.word)
+    uns := Un.all.map fun op => (op, formIn syntax_ language.rows op.word)
+    cmps := Cmp.all.map fun op => (op, formIn syntax_ language.rows op.word)
+    zero := formIn syntax_ language.rows "unless"
+    binsInt := Bin.all.map fun op => (op, formIn syntax_ language.signed op.word)
+    unsInt := Un.all.map fun op => (op, formIn syntax_ language.signed op.word)
+    updates := Bin.all.map fun op => (op, updateOf language op.assign)
+    toWord := read language.layout.toWord
+    toInt := read language.layout.toInt }
 
 /-! ## An expression to the program -/
 
-/-- The expression of the program, and 1 where C reads its value as unsigned. An operator on two signed numbers has
-no reading, since the bridge words are operators on unsigned words. -/
-partial def exprOf (forms : Forms) (raw : Raw) : Option (Expr × Bool) :=
-  match raw with
-  | .name word => some (.var word, true)
-  | .num n unsigned _ => some (.num n, unsigned)
-  | _ =>
-    let two := forms.bins.findSome? fun (op, form) => (form.against raw []).bind fun held =>
-      match (held.lookup "left").bind (exprOf forms), (held.lookup "right").bind (exprOf forms) with
-      | some (l, ul), some (r, ur) =>
-        if ul || (ur && op != .shl && op != .shr) then some (Expr.bin op l r, true) else none
-      | _, _ => none
-    two.orElse fun _ => forms.uns.findSome? fun (op, form) => (form.against raw []).bind fun held =>
-      match (held.lookup "left").bind (exprOf forms) with
-      | some (l, true) => some (Expr.un op l, true)
-      | _ => none
+/-- What the reader knows of the names in an expression. -/
+structure Names where
+  types : List (String × Ty)
+  functions : List Function
+  deriving Inhabited
+
+/-- An expression, and 1 where its place gives its type: a number of Python, or a comparison there. The error is a
+question, and it is empty where the tables do not hold the expression. -/
+abbrev Made := Except String (Expr × Bool)
+
+def condition : Expr → Bool
+  | .cmp .. | .unless _ | .both .. | .either .. => true
+  | _ => false
+
+def wrapInt (n : Int) : Int := n.bmod 4294967296
+
+/-- The expression in the type `t`. The two languages write some values of one type in the same way, and each such
+value takes one form here. -/
+def castTo (t : Ty) (e : Expr) : Expr :=
+  if e.type == t then e
+  else match t, e with
+    | .word, .num _ n => .num .word (n.emod 4294967296)
+    | .int, .num _ n => .num .int (wrapInt n)
+    | .int, .cast .word e => if e.type == .int then e else .cast .int (.cast .word e)
+    | .word, .cast .int e => if e.type == .word then e else .cast .word (.cast .int e)
+    | .int, .bin op .word (.cast .word a) (.cast .word b) =>
+      if a.type == .int && b.type == .int && (op == .add || op == .sub || op == .mul) then .bin op .int a b
+      else .cast .int e
+    | .int, .bin .sub .word (.num _ 0) (.cast .word a) => if a.type == .int then .un .neg .int a else .cast .int e
+    | .int, .un .neg .word (.cast .word a) => if a.type == .int then .un .neg .int a else .cast .int e
+    | .int, .bin .shl .word (.cast .word a) n => if a.type == .int then .bin .shl .int a n else .cast .int e
+    | _, _ => .cast t e
 
 def other : Cmp → Cmp
   | .lt => .ge | .ge => .lt | .gt => .le | .le => .gt | .eq => .ne | .ne => .eq
 
-/-- The condition of the program that a comparison gives. -/
-partial def condOf (forms : Forms) (raw : Raw) : Option Cond :=
-  let two := forms.cmps.findSome? fun (op, form) => (form.against raw []).bind fun held =>
-    match (held.lookup "left").bind (exprOf forms), (held.lookup "right").bind (exprOf forms) with
-    | some (l, ul), some (r, ur) => if ul || ur then some (Cond.cmp op l r) else none
-    | _, _ => none
-  two.orElse fun _ => (forms.zero.against raw []).bind fun held => (held.lookup "left").bind fun inner =>
-    match exprOf forms inner with
-    | some (l, true) => some (.unless l)
-    | some (_, false) => none
-    | none =>
-      -- a comparison under the mark is the other comparison
-      match condOf forms inner with
-      | some (.cmp op l r) => some (.cmp (other op) l r)
-      | _ => none
+/-- The expression as a condition. A value there is true where it is not 0, in C and in Python. -/
+def tested (e : Expr) : Expr :=
+  if condition e then e
+  else match e with
+    | .num _ n => if 0 ≤ n then .cmp .ne .word (.num .word n) (.num .word 0) else .cmp .ne .int e (.num .int 0)
+    | _ => .cmp .ne e.type e (.num e.type 0)
 
-/-- The condition of a branch. A value there is true where it is not 0, in C and in Python. -/
-def testOf (forms : Forms) (raw : Raw) : Option Cond :=
-  (condOf forms raw).orElse fun _ => match exprOf forms raw with
-    | some (e, true) => some (.cmp .ne e (.num 0))
-    | _ => none
+def negated : Expr → Expr
+  | .cmp op t l r => .cmp (other op) t l r
+  | e => .unless e
 
+/-- The count of a shift that is below 32 for every input. C gives a value only there, and the relations of the ladder
+read a count modulo 32. -/
+def counted (e : Expr) : Expr :=
+  let e := match e with | .num _ n => .num .word (n.emod 4294967296) | e => e
+  if below e then e else .bin .bitand e.type e (.num e.type 31)
+
+/-- An operator of C on two values, after the conversions of C11 6.3.1.8. -/
+def joined (op : Bin) (l r : Expr) : Expr :=
+  if op.shifts then .bin op l.type l (counted r)
+  else if l.type == .int && r.type == .int then .bin op .int l r
+  else .bin op .word (castTo .word l) (castTo .word r)
+
+def argumentsOf : Expr → List Expr
+  | .arg first rest => first :: argumentsOf rest
+  | _ => []
+
+def argumentChain : List Expr → Expr
+  | [] => .none
+  | first :: rest => .arg first (argumentChain rest)
+
+partial def rawArguments : Raw → List Raw
+  | .arg first rest => first :: rawArguments rest
+  | _ => []
+
+/-- A call with its arguments, where `convert` takes an argument to the type of its parameter. -/
+def callOf (names : Names) (convert : Ty → Expr × Bool → Except String Expr) (name : String) (args : List (Expr × Bool)) :
+    Except String (Function × Expr) :=
+  match called names.functions name with
+  | none => .error s!"the function {name}"
+  | some f =>
+    if f.parameters.length != args.length then .error s!"{name} with {args.length} arguments"
+    else do
+      let made ← (f.parameters.zip args).mapM fun (p, a) => convert p.2 a
+      return (f, argumentChain made)
+
+/-- An expression of C. Each value there has one type. -/
+partial def exprC (forms : Forms) (names : Names) (raw : Raw) : Except String Expr := do
+  -- the forms on signed words come first, since they hold the others in them
+  for (op, form) in forms.binsInt do
+    if let some held := form.against raw [] then
+      if let (some l, some r) := (held.lookup "left", held.lookup "right") then
+        if let (.ok l, .ok r) := (exprC forms names l, exprC forms names r) then
+          if l.type == .int && (op.shifts || r.type == .int) then
+            return .bin op .int l (if op.shifts then counted r else r)
+  for (op, form) in forms.unsInt do
+    if let some held := form.against raw [] then
+      if let some l := held.lookup "left" then
+        if let .ok l := exprC forms names l then
+          if l.type == .int then return minus op l
+  match raw with
+  | .name x => return .var ((names.types.lookup x).getD .word) x
+  | .num n unsigned _ => return .num (if unsigned then .word else .int) n
+  | .un "(uint32_t)" l => return castTo .word (← exprC forms names l)
+  | .un "(int32_t)" l => return castTo .int (← exprC forms names l)
+  | .un "!" l => return negated (← exprC forms names l)
+  | .bin "&&" l r => return .both (tested (← exprC forms names l)) (tested (← exprC forms names r))
+  | .bin "||" l r => return .either (tested (← exprC forms names l)) (tested (← exprC forms names r))
+  | .pick _ t a b =>
+    let (t, a, b) := (tested (← exprC forms names t), ← exprC forms names a, ← exprC forms names b)
+    let type := if a.type == .int && b.type == .int then Ty.int else .word
+    return .pick type t (castTo type a) (castTo type b)
+  | .call f args =>
+    let args ← (rawArguments args).mapM fun a => do return (← exprC forms names a, false)
+    let (f, chain) ← callOf names (fun t a => .ok (castTo t a.1)) f args
+    match f.answer with
+    | some t => return .call t f.name chain
+    | none => .error s!"the answer of {f.name}, which gives none"
+  | _ =>
+    for (op, form) in forms.bins do
+      if let some held := form.against raw [] then
+        if let (some l, some r) := (held.lookup "left", held.lookup "right") then
+          return joined op (← exprC forms names l) (← exprC forms names r)
+    for (op, form) in forms.cmps do
+      if let some held := form.against raw [] then
+        if let (some l, some r) := (held.lookup "left", held.lookup "right") then
+          let (l, r) := (← exprC forms names l, ← exprC forms names r)
+          let type := if l.type == .int && r.type == .int then Ty.int else .word
+          return .cmp op type (castTo type l) (castTo type r)
+    for (op, form) in forms.uns do
+      if let some held := form.against raw [] then
+        if let some l := held.lookup "left" then return minus op (← exprC forms names l)
+    .error ""
+where
+  /-- A minus before a number of the source is a part of the number. -/
+  minus (op : Un) (l : Expr) : Expr :=
+    match op, l with
+    | .neg, .num .int n => if 0 ≤ n then .num .int (-n) else .un .neg .int l
+    | _, _ => .un op l.type l
+
+/-- A value of Python in the type `t`, where its place can give it that type. -/
+def typed (t : Ty) : Expr × Bool → Except String Expr
+  | (e, loose) =>
+    if e.type == t then .ok e
+    else if !loose then .error s!"a value of {if t == .word then "a signed word where one with no sign" else "a word with no sign where a signed one"} belongs"
+    else match e with
+      | .num _ n => if inRange t n then .ok (.num t n) else .error s!"{n}, which is past the values of its type"
+      | _ => if t == .word then .ok (.cast .word e) else .ok e
+
+/-- The type of a value of Python that nothing around it gives. -/
+def usual (e : Expr) : Ty := match e with
+  | .num _ n => if n < 0 then .int else .word
+  | _ => e.type
+
+def usualOf (l r : Expr) : Ty := if usual l == .int || usual r == .int then .int else .word
+
+/-- Two values of Python in one type. -/
+def paired (l r : Expr × Bool) : Except String (Ty × Expr × Expr) := do
+  let t := match l.2, r.2 with
+    | false, _ => l.1.type
+    | true, false => r.1.type
+    | true, true => usualOf l.1 r.1
+  return (t, ← typed t l, ← typed t r)
+
+/-- 1 where Python shows the value as True or False. -/
+def truth : Raw → Bool
+  | .bin mark _ _ => ["<", "<=", ">", ">=", "==", "!=", "and", "or"].contains mark
+  | .un "not" _ => true
+  | _ => false
+
+mutual
+
+/-- A value of Python. A comparison is no value without `int`, since Python shows it as True or False. -/
+partial def exprPython (forms : Forms) (names : Names) (raw : Raw) : Made := do
+  match raw with
+  | .name x => return (.var ((names.types.lookup x).getD .word) x, false)
+  | .num n _ _ => return (.num .word n, true)
+  | .un "-" (.num n _ _) =>
+    if n ≤ 2147483648 then return (if n == 0 then .num .word 0 else .num .int (-n), true) else .error ""
+  | .un "int" l => if truth l then return (← testPython forms names l, true)
+  | .pick _ t a b =>
+    let test ← testPython forms names t
+    if let .ok pair := (do paired (← exprPython forms names a) (← exprPython forms names b) : Except String (Ty × Expr × Expr)) then
+      return (.pick pair.1 test pair.2.1 pair.2.2, false)
+  | .call f args =>
+    let args ← (rawArguments args).mapM (exprPython forms names)
+    let (f, chain) ← callOf names typed f args
+    match f.answer with
+    | some t => return (.call t f.name chain, false)
+    | none => .error s!"the answer of {f.name}, which gives none"
+  | _ => pure ()
+  -- the low 32 places of a signed word, or of a comparison
+  if let some held := forms.toWord.against raw [] then
+    if let some l := held.lookup "left" then
+      if let .ok (l, loose) := exprPython forms names l then
+        if l.type == .int && (!loose || condition l) then return (castTo .word l, false)
+  let mut question := ""
+  for ((op, form), (_, formInt)) in forms.bins.zip forms.binsInt do
+    let shared := form == formInt
+    for (type, form) in if shared then [(none, form)] else [(some Ty.word, form), (some Ty.int, formInt)] do
+      if let some held := form.against raw [] then
+        if let (some l, some r) := (held.lookup "left", held.lookup "right") then
+          match exprPython forms names l, exprPython forms names r with
+          | .ok l, .ok r =>
+            if op.shifts then
+              let t := type.getD (if l.2 then usual l.1 else l.1.type)
+              let count := if r.2 then (match r.1 with | .num _ n => .num .word n | e => e) else r.1
+              match typed t l with
+              | .ok l =>
+                if below count then return (.bin op t l count, false)
+                else question := "a shift whose count is not below 32 for every input"
+              | .error q => question := q
+            else
+              match (match type with
+                | some t => do return (t, ← typed t l, ← typed t r)
+                | none => paired l r : Except String (Ty × Expr × Expr)) with
+              | .ok (t, l, r) => return (.bin op t l r, false)
+              | .error q => question := q
+          | .error q, _ | _, .error q => if question == "" then question := q
+  for (t, forms_) in [(Ty.word, forms.uns), (Ty.int, forms.unsInt)] do
+    for (op, form) in forms_ do
+      if let some held := form.against raw [] then
+        if let some l := held.lookup "left" then
+          match (do typed t (← exprPython forms names l) : Except String Expr) with
+          -- a minus before a number is a part of the number
+          | .ok (.num .int n) => return (if op == .neg && 0 ≤ n then .num .int (-n) else .un op .int (.num .int n), false)
+          | .ok l => return (.un op t l, false)
+          | .error q => if question == "" then question := q
+  if let some held := forms.toInt.against raw [] then
+    if let some l := held.lookup "left" then
+      let (l, _) ← exprPython forms names l
+      return (castTo .int l, false)
+  match raw with
+  | .un "int" l => exprPython forms names l
+  | _ => .error question
+
+/-- A condition of Python. -/
+partial def testPython (forms : Forms) (names : Names) (raw : Raw) : Except String Expr := do
+  match raw with
+  | .bin "and" l r => return .both (← testPython forms names l) (← testPython forms names r)
+  | .bin "or" l r => return .either (← testPython forms names l) (← testPython forms names r)
+  | .un "not" l => return negated (← (match l with
+    | .bin .. | .un "not" _ => do
+      match testPython forms names l with
+      | .ok e => if truth l then return e else exprOnly l
+      | .error q => .error q
+    | _ => exprOnly l))
+  | _ =>
+    for (op, form) in forms.cmps do
+      if let some held := form.against raw [] then
+        if let (some l, some r) := (held.lookup "left", held.lookup "right") then
+          let (t, l, r) ← paired (← exprPython forms names l) (← exprPython forms names r)
+          return .cmp op t l r
+    return tested (← exprOnly raw)
+where
+  exprOnly (raw : Raw) : Except String Expr := do
+    let (e, loose) ← exprPython forms names raw
+    if loose then typed (usual e) (e, loose) else return e
+
+end
+
+/-- The variables of an expression. -/
 def Expr.names : Expr → List String
-  | .var x => [x]
-  | .num _ => []
-  | .bin _ l r => Expr.names l ++ Expr.names r
-  | .un _ l => Expr.names l
-
-def Cond.names : Cond → List String
-  | .cmp _ l r => Expr.names l ++ Expr.names r
-  | .unless l => Expr.names l
+  | .var _ x => [x]
+  | .num .. | .none => []
+  | .bin _ _ l r | .cmp _ _ l r | .both l r | .either l r | .arg l r => Expr.names l ++ Expr.names r
+  | .un _ _ l | .cast _ l | .unless l => Expr.names l
+  | .pick _ t a b => Expr.names t ++ Expr.names a ++ Expr.names b
+  | .call _ _ args => Expr.names args
 
 /-! ## The read -/
 
@@ -469,28 +809,43 @@ def reserved : List String :=
    "static", "struct", "switch", "typedef", "union", "unsigned", "void", "volatile", "while", "and", "as", "assert",
    "async", "await", "class", "def", "del", "elif", "except", "finally", "from", "global", "import", "in", "is",
    "lambda", "nonlocal", "not", "or", "pass", "raise", "try", "with", "yield", "match", "type", "print", "printf",
-   "fputs", "puts", "fprintf", "putchar", "main", "stdin", "stdout", "stderr", "uint32_t", "asm", "typeof", "unix",
-   "linux", "range", "answer", "left", "right", "text", "None", "True", "False", "EOF", "NULL", "BUFSIZ"]
+   "fputs", "puts", "fprintf", "putchar", "main", "stdin", "stdout", "stderr", "uint32_t", "int32_t", "asm", "typeof",
+   "unix", "linux", "range", "answer", "left", "right", "text", "None", "True", "False", "EOF", "NULL", "BUFSIZ",
+   "ctypes", "math", "abs", "exit", "abort", "int64_t"]
+
+/-- The functions of the headers that a source of C can hold, and those that gcc knows with no header. -/
+def library : List String :=
+  ["remove", "rename", "tmpfile", "tmpnam", "fclose", "fflush", "fopen", "freopen", "setbuf", "setvbuf", "fscanf",
+   "scanf", "snprintf", "sprintf", "sscanf", "vprintf", "fgetc", "fgets", "fputc", "getc", "getchar", "gets", "putc",
+   "ungetc", "fread", "fwrite", "fgetpos", "fseek", "fsetpos", "ftell", "rewind", "clearerr", "feof", "ferror",
+   "perror", "getline", "malloc", "calloc", "realloc", "free", "rand", "srand", "atoi", "labs", "div", "pow", "sqrt",
+   "exp", "log", "sin", "cos", "tan", "floor", "ceil", "round", "fabs", "index", "signal", "raise", "strlen",
+   "memcpy", "memset", "memcmp", "strcmp", "gamma", "y0", "y1", "yn", "j0", "j1", "jn", "ffs"]
 
 /-- The starts of the names that the headers of C define. -/
 def headed : List String :=
-  ["INT", "UINT", "SEEK_", "L_", "TMP_", "FILE", "FOPEN_", "PTRDIFF_", "SIZE_", "WCHAR_", "WINT_", "SIG_", "PRI", "SCN", "EXIT_",
-   "RAND_", "MB_"]
+  ["INT", "UINT", "SEEK_", "L_", "TMP_", "FILE", "FOPEN_", "PTRDIFF_", "SIZE_", "WCHAR_", "WINT_", "SIG_", "PRI", "SCN",
+   "EXIT_", "RAND_", "MB_"]
 
 /-- A name that is a variable in each language. -/
 def fair (word : String) : Bool :=
   (match word.toList with | c :: rest => c.isAlpha && rest.all inName | [] => false) && !reserved.contains word &&
     !headed.any (fun start => word.startsWith start)
 
-/-- What the reader knows at a statement. `known` holds each variable of the program, and `sure` each one with a value
-for every input. `seen` holds each one whose scope is open. `lifted` holds those that a block declares first. -/
+/-- What the reader knows at a statement. `known` holds each variable of the function with its type, and `sure` each
+one with a value for every input. `seen` holds each one whose scope is open. `lifted` holds those that a block declares
+first. `step` holds what a turn of a `for` ends with, and it is none outside a loop. -/
 structure State where
-  rest : List Placed
-  known : List String := []
+  rest : List Placed := []
+  known : List (String × Ty) := []
   sure : List String := []
   seen : List String := []
-  lifted : List String := []
+  lifted : List (String × Ty) := []
   holes : List Hole := []
+  functions : List Function := []
+  answer : Option Ty := none
+  inside : Bool := false
+  step : Option Program := none
   deriving Inhabited
 
 abbrev Read := StateM State
@@ -498,6 +853,8 @@ abbrev Read := StateM State
 def askAt (place : Nat) (symbol : String) : Read Unit := modify fun s => { s with holes := s.holes ++ [⟨place, symbol⟩] }
 
 def wordsOf (placed : List Placed) : String := " ".intercalate ((bare placed).map Token.shown)
+
+def placeOf (placed : List Placed) : Nat := (placed.head?.map (·.place)).getD 1
 
 /-- The tokens up to the end of a statement of C, and those after it. A block in it ends it. -/
 def statementOf : Nat → List Placed → List Placed × List Placed
@@ -524,21 +881,19 @@ structure Gaps where
   text : String := ""
   deriving Inhabited
 
-/-- The start of `placed` read against a form. `answer` and `left` are names, `right` is an expression, and a text
-that starts with `text` is a text. -/
-partial def startsAs (layout : Layout) (form : List Token) (placed : List Placed) (gaps : Gaps) : Option (Gaps × List Placed) :=
+/-- The start of `placed` read against a form. `left` is a name, `right` is an expression, and a text that starts with
+`text` is a text. -/
+partial def startsAs (syntax_ : Syntax_) (form : List Token) (placed : List Placed) (gaps : Gaps) : Option (Gaps × List Placed) :=
   match form, placed with
   | [], rest => some (gaps, rest)
-  | .name "right" :: more, _ => (expression layout 1 placed).bind fun (raw, after) =>
-    startsAs layout more after { gaps with raws := ("right", raw) :: gaps.raws }
-  | .name gap :: more, ⟨.name word, _⟩ :: after =>
-    if gap == "answer" || gap == "left" then
-      match gaps.names.lookup gap with
-      | some before => if before == word then startsAs layout more after gaps else none
-      | none => startsAs layout more after { gaps with names := (gap, word) :: gaps.names }
-    else if gap == word then startsAs layout more after gaps else none
-  | .text "text" :: more, ⟨.text value, _⟩ :: after => startsAs layout more after { gaps with text := value }
-  | f :: more, p :: after => if f == p.token then startsAs layout more after gaps else none
+  | .name "right" :: more, _ => (expression syntax_ placed).bind fun (raw, after) =>
+    startsAs syntax_ more after { gaps with raws := ("right", raw) :: gaps.raws }
+  | .name "left" :: more, ⟨.name word, _⟩ :: after =>
+    match gaps.names.lookup "left" with
+    | some before => if before == word then startsAs syntax_ more after gaps else none
+    | none => startsAs syntax_ more after { gaps with names := ("left", word) :: gaps.names }
+  | .text "text" :: more, ⟨.text value, _⟩ :: after => startsAs syntax_ more after { gaps with text := value }
+  | f :: more, p :: after => if f == p.token then startsAs syntax_ more after gaps else none
   | _, _ => none
 
 /-- A form with its gaps filled, as a source. -/
@@ -566,17 +921,18 @@ partial def filled (gaps : Gaps) (form : List Char) : List Char :=
 def fillForm (form : String) (gaps : Gaps) : String := String.ofList (filled gaps form.toList)
 
 /-- The defect that `placed` starts with, as the form that takes its place. -/
-def mended (language : Language) (placed : List Placed) : Option (List Placed) :=
-  let place := (placed.head?.map (·.place)).getD 1
+def mended (language : Language) (syntax_ : Syntax_) (placed : List Placed) : Option (List Placed) :=
+  let place := placeOf placed
+  let types := [typeWord language .word, typeWord language .int]
   language.dirty.findSome? fun d =>
-    if d.form == "" then none
-    else (startsAs language.layout (bare (tokensOf language.layout d.defect)) placed {}).bind fun (gaps, after) =>
-      if gaps.text.any (fun c => d.refuses.contains c) then none
+    if d.form == "" || types.contains d.symbol then none
+    else (startsAs syntax_ (bare (tokensOf syntax_.block d.defect)) placed {}).bind fun (gaps, after) =>
+      if gaps.text.any (fun (c : Char) => d.refuses.contains c) then none
       else
         -- an expression that takes the place of a gap keeps its parentheses
         let kept : List (String × Raw) := gaps.raws.map fun held => (held.1, Raw.name ("(" ++ held.2.shown ++ ")"))
         let form := fillForm d.form { gaps with raws := kept }
-        some ((tokensOf language.layout form).map (fun p => { p with place := place }) ++ after)
+        some ((tokensOf syntax_.block form).map (fun p => { p with place := place }) ++ after)
 
 /-- 1 where each name has a value, and else a question for each one that has none. -/
 def valued (place : Nat) (names : List String) : Read Bool := do
@@ -585,105 +941,171 @@ def valued (place : Nat) (names : List String) : Read Bool := do
   for x in absent do askAt place s!"{x}, which has no value on each path to here"
   return absent.isEmpty
 
-def bounded (place : Nat) (safe : Bool) : Read Bool := do
-  if !safe then askAt place "a shift whose count is not below 32 for every input"
-  return safe
-
-/-- `x` made a variable of the program with a value. In a block, the program gives it 0 before the block. -/
-def give (nested : Bool) (x : String) : Read Unit := modify fun s =>
+/-- `x` made a variable of the function with a value. In a block, the program gives it 0 before the block. -/
+def give (nested : Bool) (x : String) (t : Ty) : Read Unit := modify fun s =>
+  let old := (s.known.lookup x).isSome
   { s with
-    lifted := if nested && !s.known.contains x then s.lifted ++ [x] else s.lifted
-    known := if s.known.contains x then s.known else x :: s.known
+    lifted := if nested && !old then s.lifted ++ [(x, t)] else s.lifted
+    known := if old then s.known else (x, t) :: s.known
     sure := if s.sure.contains x then s.sure else x :: s.sure
     seen := if s.seen.contains x then s.seen else x :: s.seen }
 
-/-- The program that gives `x` the value of `raw`. -/
-def assigned (forms : Forms) (nested : Bool) (place : Nat) (x : String) (raw : Raw) (truth : Bool) : Read (Option Program) := do
+/-- The expression of `raw`, and 1 where its place gives its type. None where it is a question. -/
+def valueOf (forms : Forms) (place : Nat) (raw : Raw) : Read (Option (Expr × Bool)) := do
+  let state ← get
+  let names : Names := ⟨state.known, state.functions⟩
+  let made : Made := if forms.syntax_.block then exprPython forms names raw else (exprC forms names raw).map (·, false)
+  match made with
+  | .ok (e, loose) => if ← valued place (Expr.names e) then return some (e, loose) else return none
+  | .error "" => return none
+  | .error question => askAt place question; return none
+
+/-- The expression of `raw` in the type `t`. C converts a value to the type of its place, and Python does not. -/
+def valueAs (forms : Forms) (place : Nat) (t : Ty) (raw : Raw) : Read (Option Expr) := do
+  match ← valueOf forms place raw with
+  | none => return none
+  | some (e, loose) =>
+    if !forms.syntax_.block then return some (castTo t e)
+    match typed t (e, loose) with
+    | .ok e => return some e
+    | .error question => askAt place question; return none
+
+/-- The expression of `raw` where nothing around it gives its type. -/
+def valueAlone (forms : Forms) (place : Nat) (raw : Raw) : Read (Option Expr) := do
+  match ← valueOf forms place raw with
+  | none => return none
+  | some (e, loose) => if loose then return (typed (usual e) (e, loose)).toOption else return some e
+
+/-- The test of a branch or of a loop. -/
+def testOf (forms : Forms) (place : Nat) (raw : Raw) : Read (Option Expr) := do
+  if !forms.syntax_.block then return (← valueOf forms place raw).map (fun e => tested e.1)
+  let state ← get
+  match testPython forms ⟨state.known, state.functions⟩ raw with
+  | .ok e => if ← valued place (Expr.names e) then return some e else return none
+  | .error "" => return none
+  | .error question => askAt place question; return none
+
+/-- The program that gives `x` the value `e`. -/
+def assigned (nested : Bool) (place : Nat) (x : String) (t : Ty) (e : Expr) : Read (Option Program) := do
   if !fair x then
     askAt place s!"{x}, which is no name of a variable in each language"
     return none
-  let value := if truth then none else (exprOf forms raw).map (·.1)
-  match value, condOf forms raw with
-  | some e, _ =>
-    if !(← valued place (Expr.names e)) || !(← bounded place e.safe) then return none
-    give nested x
-    return some (.set x e .done)
-  | none, some t =>
-    if !truth then return none
-    if !(← valued place (Cond.names t)) || !(← bounded place t.safe) then return none
-    give nested x
-    return some (.flag x t .done)
-  | none, none => return none
+  give nested x t
+  return some (.set t x e .done)
 
-/-- A statement with no block in it, where the tables hold its form. -/
-def simple (language : Language) (forms : Forms) (nested : Bool) (placed : List Placed) : Read (Option (Program × List Placed)) := do
-  let layout := language.layout
-  let place := (placed.head?.map (·.place)).getD 1
-  let state ← get
-  let starts := fun form => startsAs layout (bare (tokensOf layout form)) placed {}
+/-- A statement with no block in it that both languages have, where the tables hold its form. -/
+def shared (language : Language) (forms : Forms) (placed : List Placed) : Read (Option (Program × List Placed)) := do
+  let place := placeOf placed
+  let block := forms.syntax_.block
+  let starts := fun form => startsAs forms.syntax_ (bare (tokensOf block form)) placed {}
   -- a text to the output
   if let some (gaps, after) := starts (rowOf language "out").probe then
     if questions gaps.text.toList then
       askAt place "a text with ??, which C can read as one character"
       return none
     return some (.text gaps.text .done, after)
-  if let some (gaps, after) := starts layout.show_ then
-    if let some (e, true) := (gaps.raws.lookup "right").bind (exprOf forms) then
-      if !(← valued place (Expr.names e)) || !(← bounded place e.safe) then return none
-      return some (.out e .done, after)
+  if block then
+    if let some (gaps, after) := starts language.layout.showWord then
+      return (← valueAlone forms place ((gaps.raws.lookup "right").getD default)).map (.out · .done, after)
+  else
+    for (t, form) in [(Ty.word, language.layout.showWord), (Ty.int, language.layout.showInt)] do
+      if let some (gaps, after) := starts form then
+        return (← valueAs forms place t ((gaps.raws.lookup "right").getD default)).map (.out · .done, after)
   for (op, form) in forms.updates do
     if let some (gaps, after) := starts form then
-      if let (some x, some (e, _)) := (gaps.names.lookup "left", (gaps.raws.lookup "right").bind (exprOf forms)) then
-        if !(← valued place (x :: Expr.names e)) then return none
-        if !state.seen.contains x then return none
-        if !(← bounded place (Program.update op x e .done).safe) then return none
-        return some (.update op x e .done, after)
-  -- a declaration of C, or the first value of a name of Python
-  if !layout.block then
-    if let some (gaps, after) := starts (forms.word ++ " answer;") then
-      if let some x := gaps.names.lookup "answer" then
-        if state.seen.contains x then
-          askAt place s!"a second {x} where the first is in scope"
+      if let (some x, some raw) := (gaps.names.lookup "left", gaps.raws.lookup "right") then
+        let state ← get
+        if !(← valued place [x]) then return none
+        let type := (state.known.lookup x).getD .word
+        if !block then
+          let some (e, _) ← valueOf forms place raw | return none
+          if type == .word then
+            return some (.update op x (if op.shifts then counted e else castTo .word e) .done, after)
+          return some (.set .int x (castTo .int (joined op (.var .int x) e)) .done, after)
+        -- the operators of Python with one form for both types have it for a signed word too
+        let same := forms.bins.lookup op == forms.binsInt.lookup op
+        if type == .int && !same then
+          askAt place s!"{x}, a signed word under an operator on words with no sign"
           return none
-        let made ← assigned forms nested place x (.num 0 true "0u") false
-        modify fun s => { s with sure := s.sure.filter (· != x) }
-        return made.map (·, after)
-    if let some (gaps, after) := starts layout.declare then
-      if let (some x, some raw) := (gaps.names.lookup "answer", gaps.raws.lookup "right") then
-        if state.seen.contains x then
-          askAt place s!"a second {x} where the first is in scope"
+        let e ← if op.shifts then valueAlone forms place raw else valueAs forms place type raw
+        let some e := e | return none
+        let e := if op.shifts then (match e with | .num _ n => .num .word n | e => e) else e
+        if op.shifts && !below e then
+          askAt place "a shift whose count is not below 32 for every input"
           return none
-        let made ← assigned forms nested place x raw false
-        let made ← if made.isNone && (exprOf forms raw).isNone then assigned forms nested place x raw true else pure made
-        return made.map (·, after)
-  if layout.truth != layout.assign then
-    if let some (gaps, after) := starts layout.truth then
-      if let (some x, some raw) := (gaps.names.lookup "answer", gaps.raws.lookup "right") then
-        return (← assigned forms nested place x raw true).map (·, after)
-  if let some (gaps, after) := starts layout.assign then
-    if let (some x, some raw) := (gaps.names.lookup "answer", gaps.raws.lookup "right") then
-      if !layout.block && !state.seen.contains x then
-        askAt place s!"{x}, which no declaration in scope gives"
-        return none
-      let made ← assigned forms nested place x raw false
-      let made ← if made.isNone && !layout.block && (exprOf forms raw).isNone then assigned forms nested place x raw true else pure made
-      return made.map (·, after)
+        if type == .word then return some (.update op x e .done, after)
+        return some (.set .int x (.bin op .int (.var .int x) e) .done, after)
   return none
 
-/-- The test of a branch or of a loop. -/
-def tested (forms : Forms) (place : Nat) (raw : Raw) : Read (Option Cond) := do
-  match testOf forms raw with
-  | none => return none
-  | some t =>
-    if !(← valued place (Cond.names t)) || !(← bounded place t.safe) then return none
-    return some t
+/-- The statements that end a function, a loop or a turn, and a call whose answer nothing reads. `ends` takes the end
+of the statement off. -/
+def jumps (forms : Forms) (placed : List Placed) (ends : List Placed → Option (List Placed)) :
+    Read (Option (Program × List Placed)) := do
+  let place := placeOf placed
+  let state ← get
+  match placed with
+  | ⟨.name "break", _⟩ :: rest =>
+    if state.step.isNone then return none
+    return (ends rest).map (.stop .done, ·)
+  | ⟨.name "continue", _⟩ :: rest =>
+    match state.step with
+    | none => return none
+    | some step => return (ends rest).map (step.append (.next .done), ·)
+  | ⟨.name "return", _⟩ :: rest =>
+    if !state.inside then return none
+    match state.answer, ends rest with
+    | none, some after => return some (.leave .done, after)
+    | none, none => return none
+    | some _, some _ => return none
+    | some t, none =>
+      match expression forms.syntax_ rest with
+      | some (raw, rest) =>
+        match ends rest with
+        | none => return none
+        | some after => return (← valueAs forms place t raw).map (.ret · .done, after)
+      | none => return none
+  | ⟨.name f, _⟩ :: ⟨.mark "(", _⟩ :: rest =>
+    match arguments forms.syntax_ rest, called state.functions f with
+    | some (args, rest), some function =>
+      match ends rest with
+      | none => return none
+      | some after =>
+        let names : Names := ⟨state.known, state.functions⟩
+        let block := forms.syntax_.block
+        let made : Except String (Function × Expr) := do
+          let args ← (rawArguments args).mapM fun a =>
+            if block then exprPython forms names a else (exprC forms names a).map (·, false)
+          callOf names (if block then typed else fun t a => .ok (castTo t a.1)) f args
+        match made with
+        | .ok (_, chain) =>
+          if ← valued place (Expr.names chain) then return some (.act function.name chain .done, after) else return none
+        | .error question => if question != "" then askAt place question
+                             return none
+    | _, _ => return none
+  | _ => return none
 
-/-- The program of `parts` with the variables that its blocks declare first, each given 0 before it. -/
+/-- 1 where no path reaches the end of the program. -/
+def Program.ends : Program → Bool
+  | .ret .. | .leave _ | .stop _ | .next _ => true
+  | .done => false
+  | .branch _ yes no rest => (Program.ends yes && Program.ends no) || Program.ends rest
+  | .loop (.cmp .ne _ (.num _ n) (.num _ 0)) body rest => (n != 0 && !stops body) || Program.ends rest
+  | .loop _ _ rest => Program.ends rest
+  | .set _ _ _ rest | .update _ _ _ rest | .out _ rest | .text _ rest | .act _ _ rest => Program.ends rest
+where
+  /-- 1 where the program can end the loop that holds it. -/
+  stops : Program → Bool
+    | .stop _ => true
+    | .branch _ yes no rest => stops yes || stops no || stops rest
+    | .done | .ret .. | .leave _ | .next _ => false
+    | .loop _ _ rest | .set _ _ _ rest | .update _ _ _ rest | .out _ rest | .text _ rest | .act _ _ rest => stops rest
+
+/-- The program of a part with the variables that its blocks declare first, each given 0 before it. -/
 def raised (nested : Bool) (part : Program) : Read Program := do
   let state ← get
   if nested || state.lifted.isEmpty then return part
   set { state with lifted := [] }
-  return state.lifted.foldr (fun x rest => .set x (.num 0) rest) part
+  return state.lifted.foldr (fun (x, t) rest => .set t x (.num t 0) rest) part
 
 /-- A block read in a scope of its own. Its variables keep their place in the program. -/
 def inScope {α : Type} (body : Read α) : Read α := do
@@ -692,96 +1114,101 @@ def inScope {α : Type} (body : Read α) : Read α := do
   modify fun s => { s with seen := before.seen }
   return made
 
+/-- The two blocks of a branch. A variable has a value after it where each block that reaches the end gives one. -/
+def branched (yes no : Read Program) : Read (Program × Program) := do
+  let sure := (← get).sure
+  let yes ← inScope yes
+  let sureYes := (← get).sure
+  modify ({ · with sure := sure })
+  let no ← inScope no
+  let sureNo := (← get).sure
+  let after := if Program.ends yes then sureNo else if Program.ends no then sureYes else sureNo.filter sureYes.contains
+  modify ({ · with sure := after })
+  return (yes, no)
+
+/-- The body of a loop whose turns end with `step`. A variable that only the body gives a value has none after it. -/
+def looped (step : Program) (body : Read Program) : Read Program := do
+  let before ← get
+  modify ({ · with step := some step })
+  let made ← inScope body
+  modify ({ · with sure := before.sure, step := before.step })
+  return made
+
 /-! ### The statements of C -/
 
 /-- The statement that `placed` starts with, as a question. -/
-def asked (language : Language) (placed : List Placed) (mark : Nat) : Read Program := do
+def asked (forms : Forms) (placed : List Placed) (mark : Nat) : Read Program := do
   let (first, after) := statementOf 0 placed
   -- a statement that asked for a part of itself asks no more
-  if (← get).holes.length == mark then
-    askAt ((placed.head?.map (·.place)).getD 1) (wordsOf (first.take 24))
+  if (← get).holes.length == mark then askAt (placeOf placed) (wordsOf (first.take 24))
   modify fun s => { s with rest := if first.isEmpty then placed.drop 1 else after }
   -- the names that the statement declares cause no question of their own
-  let word := (rowOf language "word").side.word
-  for (type_, name) in first.zip (first.drop 1) do
-    if let (.name one, .name x) := (type_.token, name.token) then
-      if one == word then
-        modify fun s => { s with sure := x :: s.sure, seen := x :: s.seen, known := x :: s.known }
+  for (at_, p) in (List.range first.length).zip first do
+    if let some (t, ⟨.name x, _⟩ :: _) := typeAt forms.syntax_.types (first.drop at_) then
+      let _ := p
+      modify fun s => { s with sure := x :: s.sure, seen := x :: s.seen, known := s.known ++ [(x, t)] }
   return .done
 
-mutual
+/-- The words before a type of C that change nothing here. -/
+def plainWords (inside : Bool) : List Placed → List Placed
+  | ⟨.name word, at_⟩ :: rest =>
+    if (if inside then ["const", "register"] else ["static", "extern", "inline", "const"]).contains word
+    then plainWords inside rest else ⟨.name word, at_⟩ :: rest
+  | rest => rest
 
-partial def statementC (language : Language) (forms : Forms) (nested : Bool) (depth : Nat) : Read Program := do
-  let placed := (← get).rest
-  let place := (placed.head?.map (·.place)).getD 1
-  let mark := (← get).holes.length
+/-- The declarators after a type, up to the semicolon. -/
+partial def declared (forms : Forms) (nested : Bool) (t : Ty) (placed : List Placed) : Read (Option (Program × List Placed)) := do
+  let place := placeOf placed
+  let state ← get
+  let ending := fun (first : Program) (rest : List Placed) => do
+    match rest with
+    | ⟨.mark ";", _⟩ :: after => return some (first, after)
+    | ⟨.mark ",", _⟩ :: more => return (← declared forms nested t more).map fun (p, after) => (first.append p, after)
+    | _ => return none
   match placed with
-  | ⟨.mark ";", _⟩ :: after => modify ({ · with rest := after }); return .done
-  | ⟨.mark "{", _⟩ :: after =>
-    modify ({ · with rest := after })
-    raised nested (← inScope (blockC language forms true))
-  | ⟨.name "if", _⟩ :: ⟨.mark "(", _⟩ :: after =>
-    if let some (raw, ⟨.mark ")", _⟩ :: body) := expression language.layout 1 after then
-      if let some t ← tested forms place raw then
-        modify ({ · with rest := body })
-        let sure := (← get).sure
-        let yes ← inScope (statementC language forms true 0)
-        let sureYes := (← get).sure
-        modify ({ · with sure := sure })
-        let no ← match (← get).rest with
-          | ⟨.name "else", _⟩ :: rest => do
-            modify ({ · with rest := rest })
-            inScope (statementC language forms true 0)
-          | _ => pure .done
-        modify fun s => { s with sure := s.sure.filter sureYes.contains }
-        return ← raised nested (.branch t yes no .done)
-    asked language placed mark
-  | ⟨.name "while", _⟩ :: ⟨.mark "(", _⟩ :: after =>
-    if let some (raw, ⟨.mark ")", _⟩ :: body) := expression language.layout 1 after then
-      if let some t ← tested forms place raw then
-        modify ({ · with rest := body })
-        let sure := (← get).sure
-        let made ← inScope (statementC language forms true 0)
-        modify ({ · with sure := sure })
-        return ← raised nested (.loop t made .done)
-    asked language placed mark
-  | ⟨.name "for", _⟩ :: ⟨.mark "(", _⟩ :: after =>
-    -- the first part, the test, and the last part, which runs after the body
-    let made ← inScope do
-      modify ({ · with rest := after })
-      let first ← statementC language forms true 0
-      if let some (raw, ⟨.mark ";", _⟩ :: rest) := expression language.layout 1 (← get).rest then
-        if let some t ← tested forms place raw then
-          let (step, body) := stepOf 0 rest
-          modify ({ · with rest := body })
-          let sure := (← get).sure
-          let inner ← inScope (statementC language forms true 0)
-          let left := (← get).rest
-          let last ← if step.isEmpty then pure Program.done else do
-            modify ({ · with rest := step ++ [⟨.mark ";", place⟩] })
-            let last ← statementC language forms true 0
-            if !(← get).rest.isEmpty then askAt place (wordsOf step)
-            pure last
-          modify ({ · with rest := left, sure := sure })
-          return some (first.append (.loop t (inner.append last) .done))
+  | ⟨.name x, _⟩ :: rest =>
+    if state.seen.contains x then
+      askAt place s!"a second {x} where the first is in scope"
       return none
-    match made with
-    | some program => raised nested program
-    | none => asked language placed mark
-  | _ =>
-    match ← simple language forms nested placed with
-    | some (program, after) =>
-      modify ({ · with rest := after })
-      return program
-    | none =>
-      if (← get).holes.length == mark && depth < 6 then
-        if let some again := mended language placed then
-          modify ({ · with rest := again })
-          return ← statementC language forms nested (depth + 1)
-      asked language placed mark
+    if ((state.known.lookup x).getD t) != t then
+      askAt place s!"a second {x} of another type"
+      return none
+    match rest with
+    | ⟨.mark "=", _⟩ :: value =>
+      let some (raw, rest) := expression forms.syntax_ value | return none
+      let some e ← valueAs forms place t raw | return none
+      let some first ← assigned nested place x t e | return none
+      ending first rest
+    | _ =>
+      if !(rest.head?.map (·.token) == some (.mark ";") || rest.head?.map (·.token) == some (.mark ",")) then return none
+      let some first ← assigned nested place x t (.num t 0) | return none
+      modify fun s => { s with sure := s.sure.filter (· != x) }
+      ending first rest
+  | _ => return none
+
+/-- A statement of C with no block in it. -/
+def simpleC (language : Language) (forms : Forms) (nested : Bool) (placed : List Placed) : Read (Option (Program × List Placed)) := do
+  let place := placeOf placed
+  let mark := (← get).holes.length
+  if let some made ← shared language forms placed then return some made
+  if (← get).holes.length != mark then return none
+  if let some (t, rest) := typeAt forms.syntax_.types (plainWords true placed) then return ← declared forms nested t rest
+  if let ⟨.name x, _⟩ :: ⟨.mark "=", _⟩ :: value := placed then
+    let state ← get
+    if let some (raw, ⟨.mark ";", _⟩ :: after) := expression forms.syntax_ value then
+      if !state.seen.contains x then
+        askAt place s!"{x}, which no declaration in scope gives"
+        return none
+      let t := (state.known.lookup x).getD .word
+      let some e ← valueAs forms place t raw | return none
+      return (← assigned nested place x t e).map (·, after)
+    return none
+  jumps forms placed fun rest => match rest with
+    | ⟨.mark ";", _⟩ :: after => some after
+    | _ => none
 
 /-- The tokens of the last part of a `for`, up to its parenthesis, and those after it. -/
-partial def stepOf (depth : Nat) : List Placed → List Placed × List Placed
+def stepOf (depth : Nat) : List Placed → List Placed × List Placed
   | [] => ([], [])
   | p :: rest =>
     if p.token == .mark ")" && depth == 0 then ([], rest)
@@ -790,56 +1217,182 @@ partial def stepOf (depth : Nat) : List Placed → List Placed × List Placed
       let (first, after) := stepOf next rest
       (p :: first, after)
 
+mutual
+
+partial def statementC (language : Language) (forms : Forms) (nested : Bool) (depth : Nat) : Read Program := do
+  let placed := (← get).rest
+  let place := placeOf placed
+  let mark := (← get).holes.length
+  match placed with
+  | ⟨.mark ";", _⟩ :: after => modify ({ · with rest := after }); return .done
+  | ⟨.mark "{", _⟩ :: after =>
+    modify ({ · with rest := after })
+    raised nested (← inScope (blockC language forms true))
+  | ⟨.name "if", _⟩ :: ⟨.mark "(", _⟩ :: after =>
+    if let some (raw, ⟨.mark ")", _⟩ :: body) := expression forms.syntax_ after then
+      if let some t ← testOf forms place raw then
+        modify ({ · with rest := body })
+        let (yes, no) ← branched (statementC language forms true 0) do
+          match (← get).rest with
+          | ⟨.name "else", _⟩ :: rest =>
+            modify ({ · with rest := rest })
+            statementC language forms true 0
+          | _ => return .done
+        return ← raised nested (.branch t yes no .done)
+    asked forms placed mark
+  | ⟨.name "while", _⟩ :: ⟨.mark "(", _⟩ :: after =>
+    if let some (raw, ⟨.mark ")", _⟩ :: body) := expression forms.syntax_ after then
+      if let some t ← testOf forms place raw then
+        modify ({ · with rest := body })
+        let made ← looped .done (statementC language forms true 0)
+        return ← raised nested (.loop t made .done)
+    asked forms placed mark
+  | ⟨.name "for", _⟩ :: ⟨.mark "(", _⟩ :: after =>
+    -- the first part, the test, and the last part, which ends each turn
+    let made ← inScope (α := Option Program) do
+      modify ({ · with rest := after })
+      let first ← statementC language forms true 0
+      let rest := (← get).rest
+      let test : Option (Expr × List Placed) ← match rest with
+        | ⟨.mark ";", _⟩ :: rest => pure (some (tested (.num .word 1), rest))
+        | _ => match expression forms.syntax_ rest with
+          | some (raw, ⟨.mark ";", _⟩ :: rest) => pure ((← testOf forms place raw).map (·, rest))
+          | _ => pure none
+      let some (t, rest) := test | return none
+      let (step, body) := stepOf 0 rest
+      let step ← if step.isEmpty then pure Program.done else do
+        modify ({ · with rest := step ++ [⟨.mark ";", place⟩] })
+        let made ← statementC language forms true 0
+        if !(← get).rest.isEmpty then askAt place (wordsOf step)
+        pure made
+      modify ({ · with rest := body })
+      let inner ← looped step (statementC language forms true 0)
+      return some (first.append (.loop t (if Program.ends inner then inner else inner.append step) .done))
+    match made with
+    | some program => raised nested program
+    | none => asked forms placed mark
+  | _ =>
+    match ← simpleC language forms nested placed with
+    | some (program, after) =>
+      modify ({ · with rest := after })
+      return program
+    | none =>
+      if (← get).holes.length == mark && depth < 6 then
+        if let some again := mended language forms.syntax_ placed then
+          modify ({ · with rest := again })
+          return ← statementC language forms nested (depth + 1)
+      asked forms placed mark
+
 /-- The statements up to the brace that closes the block. -/
 partial def blockC (language : Language) (forms : Forms) (nested : Bool) : Read Program := do
-  match (← get).rest with
+  let state ← get
+  match state.rest with
   | [] =>
     askAt 1 "a block that does not close"
     return .done
   | ⟨.mark "}", _⟩ :: after => modify ({ · with rest := after }); return .done
   | ⟨.name "return", _⟩ :: ⟨.num "0", _⟩ :: ⟨.mark ";", _⟩ :: ⟨.mark "}", place⟩ :: after =>
-    if nested then
-      let _ ← asked language (← get).rest (← get).holes.length
-      return (← blockC language forms nested)
-    modify ({ · with rest := ⟨.mark "}", place⟩ :: after })
-    blockC language forms nested
-  | _ =>
+    -- the last statement of the main program
+    if !nested && !state.inside then
+      modify ({ · with rest := ⟨.mark "}", place⟩ :: after })
+      return ← blockC language forms nested
+    statements_
+  | _ => statements_
+where
+  statements_ : Read Program := do
     let first ← statementC language forms nested 0
     return first.append (← blockC language forms nested)
 
 end
 
-/-- The rest of `placed` after the head of the program. -/
-def headC (language : Language) (placed : List Placed) : Option (List Placed) :=
-  let program := (rowOf language "program").side.word
-  let heads := language.layout.head :: (language.dirty.filter (·.symbol == program)).map (·.defect)
-  heads.findSome? fun head =>
-    let form := bare (tokensOf language.layout head) ++ [.mark "{"]
-    if bare (placed.take form.length) == form then some (placed.drop form.length) else none
+/-- The parameters of a function of C up to the parenthesis that closes them. A declaration can leave out a name. -/
+partial def parametersC (forms : Forms) (placed : List Placed) : Option (List (String × Ty) × List Placed) :=
+  match placed with
+  | ⟨.mark ")", _⟩ :: after => some ([], after)
+  | ⟨.name "void", _⟩ :: ⟨.mark ")", _⟩ :: after => some ([], after)
+  | _ => (typeAt forms.syntax_.types (plainWords true placed)).bind fun (t, rest) =>
+    let (x, rest) := match rest with
+      | ⟨.name x, _⟩ :: rest => (x, rest)
+      | _ => ("", rest)
+    match rest with
+    | ⟨.mark ")", _⟩ :: after => some ([(x, t)], after)
+    | ⟨.mark ",", _⟩ :: more => (parametersC forms more).map fun (others, after) => ((x, t) :: others, after)
+    | _ => none
+
+/-- The body of a function, read with its parameters alone in scope. -/
+def bodied (place : Nat) (f : Function) (body : Read Program) : Read Function := do
+  let before ← get
+  for (x, _) in f.parameters do
+    if !fair x then askAt place s!"{x}, which is no name of a variable in each language"
+  let names := f.parameters.map (·.1)
+  if names.eraseDups.length != names.length then askAt place s!"two parameters of {f.name} with one name"
+  modify fun s => { s with known := f.parameters, sure := names, seen := names, lifted := [], answer := f.answer, inside := true, step := none }
+  let mark := (← get).holes.length
+  let body ← body
+  if f.answer.isSome && !Program.ends body && (← get).holes.length == mark then
+    askAt place s!"a path of {f.name} that gives no answer"
+  modify fun s => { s with known := before.known, sure := before.sure, seen := before.seen, lifted := [], answer := none, inside := false, step := none }
+  return { f with body := body }
+
+/-- `f` among the functions that a call can reach. -/
+def entered (f : Function) : Read Unit := modify fun s =>
+  { s with functions := s.functions.filter (·.name != f.name) ++ [f] }
 
 /-- The lines that a source of C can start with. -/
 def includes (language : Language) : List Token :=
-  bare (tokensOf language.layout "#include <stdio.h>\n#include <stdint.h>\n") ++
-    (language.dirty.filter (·.defect.startsWith "#")).flatMap (fun d => bare (tokensOf language.layout d.defect))
+  bare (tokensOf false "#include <stdio.h>\n#include <stdint.h>\n") ++
+    (language.dirty.filter (·.defect.startsWith "#")).flatMap (fun d => bare (tokensOf false d.defect))
 
-def programC (language : Language) (forms : Forms) : Read Program := do
+/-- The parts of a source of C: its functions, and its main program. -/
+partial def partsC (language : Language) (forms : Forms) (functions : List Function) (main : Option Program) :
+    Read (List Function × Option Program) := do
+  let placed := (← get).rest
+  let place := placeOf placed
+  let heads := (language.layout.head :: (language.dirty.filter (·.symbol == (rowOf language "program").side.word)).map (·.defect)).map
+    fun head => bare (tokensOf false head) ++ [.mark "{"]
+  match placed with
+  | [] => return (functions, main)
+  | _ =>
+    if let some head := heads.find? (fun head => bare (placed.take head.length) == head) then
+      modify ({ · with rest := placed.drop head.length, known := [], sure := [], seen := [], lifted := [] })
+      let program ← blockC language forms false
+      if main.isSome then askAt place "a second main"
+      return ← partsC language forms functions (some program)
+    let start := plainWords false placed
+    let answer : Option (Option Ty × List Placed) := match start with
+      | ⟨.name "void", _⟩ :: rest => some (none, rest)
+      | _ => (typeAt forms.syntax_.types start).map fun (t, rest) => (some t, rest)
+    if let some (answer, ⟨.name name, _⟩ :: ⟨.mark "(", _⟩ :: rest) := answer then
+      if let some (parameters, after) := parametersC forms rest then
+        let f : Function := ⟨name, parameters, answer, .done⟩
+        match after with
+        | ⟨.mark ";", _⟩ :: after =>
+          if name != "main" then
+            if !(← get).functions.any (·.name == name) then entered f
+            modify ({ · with rest := after })
+            return ← partsC language forms functions main
+        | ⟨.mark "{", _⟩ :: body =>
+          if name != "main" then
+            if !fair name || library.contains name then askAt place s!"{name}, which is no name of a function in each language"
+            if functions.any (·.name == name) then askAt place s!"a second function {name}"
+            entered f
+            modify ({ · with rest := body })
+            let whole ← bodied place f (blockC language forms false)
+            entered whole
+            return ← partsC language forms (functions ++ [whole]) main
+        | _ => pure ()
+    let _ ← asked forms placed (← get).holes.length
+    partsC language forms functions main
+
+def sourceC (language : Language) (forms : Forms) : Read Source := do
   let placed := (← get).rest
   let isLine := fun (p : Placed) => match p.token with | .line _ => true | _ => false
   for p in placed.filter isLine do
     if !(includes language).contains p.token then askAt p.place (Token.shown p.token)
-  let isStdio := fun (p : Placed) => p.token == .line "#include<stdio.h>"
-  if !placed.any isStdio then askAt 1 "a source with no #include <stdio.h>"
-  let body := placed.filter (fun p => !isLine p)
-  match headC language body with
-  | none =>
-    askAt ((body.head?.map (·.place)).getD 1) (wordsOf ((body.takeWhile (·.token != .mark "{")).take 24))
-    return .done
-  | some rest =>
-    modify ({ · with rest := rest })
-    let program ← blockC language forms false
-    let after := (← get).rest
-    if !after.isEmpty then askAt ((after.head?.map (·.place)).getD 1) (wordsOf (after.take 24))
-    return program
+  modify ({ · with rest := placed.filter (fun p => !isLine p) })
+  let (functions, main) ← partsC language forms [] none
+  if main.isNone && (← get).holes.isEmpty then askAt 1 "a source with no main"
+  return ⟨functions, main.getD .done⟩
 
 /-! ### The statements of Python -/
 
@@ -849,15 +1402,46 @@ structure Line where
   words : List Placed
   deriving Inhabited
 
-def linesOf (layout : Layout) (source : String) : List Line :=
+def linesOf (source : String) : List Line :=
   (((source.replace "\r" "").splitOn "\n").zipIdx 1).filterMap fun (line, place) =>
-    let words := (tokensOf layout line).map fun p => { p with place := place }
+    let words := (tokensOf true line).map fun p => { p with place := place }
     let margin := line.toList.takeWhile (fun c => c == ' ' || c == '\t')
     if words.isEmpty then none
     else some ⟨margin.length, if margin.contains '\t' then ⟨.mark "a tab in the margin of", place⟩ :: words else words⟩
 
 /-- The lines of the block that is deeper than `margin`, and those after it. -/
 def deeper (margin : Nat) (lines : List Line) : List Line × List Line := lines.span (margin < ·.margin)
+
+/-- A line of Python with no block under it. -/
+def simplePython (language : Language) (forms : Forms) (nested : Bool) (placed : List Placed) :
+    Read (Option (Program × List Placed)) := do
+  let place := placeOf placed
+  let mark := (← get).holes.length
+  if let some made ← shared language forms placed then return some made
+  if (← get).holes.length != mark then return none
+  let state ← get
+  let value := fun (x : String) (note : Option Ty) (words : List Placed) => do
+    let some (raw, after) := expression forms.syntax_ words | return none
+    match note, state.known.lookup x with
+    | some t, some old =>
+      if t != old then
+        askAt place s!"a second {x} of another type"
+        return none
+    | _, _ => pure ()
+    match note.orElse (fun _ => state.known.lookup x) with
+    | some t =>
+      let some e ← valueAs forms place t raw | return none
+      return (← assigned nested place x t e).map (·, after)
+    | none =>
+      let some e ← valueAlone forms place raw | return none
+      return (← assigned nested place x e.type e).map (·, after)
+  match placed with
+  | ⟨.name x, _⟩ :: ⟨.mark "=", _⟩ :: words => value x none words
+  | ⟨.name x, _⟩ :: ⟨.mark ":", _⟩ :: rest =>
+    match typeAt forms.syntax_.types rest with
+    | some (t, ⟨.mark "=", _⟩ :: words) => value x (some t) words
+    | _ => return none
+  | _ => jumps forms placed fun rest => if rest.isEmpty then some [] else none
 
 mutual
 
@@ -870,9 +1454,8 @@ partial def blockPython (language : Language) (forms : Forms) (nested : Bool) (l
       match lines with
       | [] => return .done
       | line :: rest =>
-        let place := (line.words.head?.map (·.place)).getD 1
         if line.margin != first.margin then
-          askAt place ("a margin of its own before " ++ wordsOf (line.words.take 24))
+          askAt (placeOf line.words) ("a margin of its own before " ++ wordsOf (line.words.take 24))
           return ← go rest
         let (program, after) ← statementPython language forms nested 0 line rest
         return program.append (← go after)
@@ -880,15 +1463,15 @@ partial def blockPython (language : Language) (forms : Forms) (nested : Bool) (l
 
 partial def statementPython (language : Language) (forms : Forms) (nested : Bool) (depth : Nat) (line : Line) (rest : List Line) :
     Read (Program × List Line) := do
-  let place := (line.words.head?.map (·.place)).getD 1
+  let place := placeOf line.words
   let mark := (← get).holes.length
   let (body, after) := deeper line.margin rest
   let question : Read (Program × List Line) := do
     if (← get).holes.length == mark then askAt place (wordsOf (line.words.take 24))
     return (.done, after)
   let testAnd := fun (words : List Placed) => do
-    match expression language.layout 1 words with
-    | some (raw, [⟨.mark ":", _⟩]) => if body.isEmpty then pure none else tested forms place raw
+    match expression forms.syntax_ words with
+    | some (raw, [⟨.mark ":", _⟩]) => if body.isEmpty then pure none else testOf forms place raw
     | _ => pure none
   match line.words with
   | [⟨.name "pass", _⟩] => if body.isEmpty then return (.done, after) else question
@@ -896,154 +1479,407 @@ partial def statementPython (language : Language) (forms : Forms) (nested : Bool
     match ← testAnd words with
     | none => question
     | some t =>
-      let sure := (← get).sure
-      let yes ← blockPython language forms true body
-      let sureYes := (← get).sure
-      modify ({ · with sure := sure })
-      let (no, after) ← match after with
+      let (no, last) : Read Program × List Line := match after with
         | ⟨margin, [⟨.name "else", _⟩, ⟨.mark ":", at_⟩]⟩ :: more =>
-          if margin != line.margin then pure (Program.done, after)
+          if margin != line.margin then (pure .done, after)
           else
             let (other, last) := deeper line.margin more
-            if other.isEmpty then askAt at_ "else :"
-            let no ← blockPython language forms true other
-            pure (no, last)
-        | _ => pure (Program.done, after)
-      modify fun s => { s with sure := s.sure.filter sureYes.contains }
-      return (← raised nested (.branch t yes no .done), after)
+            (do
+              if other.isEmpty then askAt at_ "else :"
+              blockPython language forms true other, last)
+        | ⟨margin, ⟨.name "elif", at_⟩ :: words⟩ :: more =>
+          if margin != line.margin then (pure .done, after)
+          else
+            -- an elif is an if in the block of an else
+            let whole := chain line.margin more
+            (do
+              let (made, _) ← statementPython language forms true 0 ⟨margin, ⟨.name "if", at_⟩ :: words⟩ whole.1
+              return made, whole.2)
+        | _ => (pure .done, after)
+      let (yes, no) ← branched (blockPython language forms true body) no
+      return (← raised nested (.branch t yes no .done), last)
   | ⟨.name "while", _⟩ :: words =>
     match ← testAnd words with
     | none => question
     | some t =>
-      let sure := (← get).sure
-      let made ← blockPython language forms true body
-      modify ({ · with sure := sure })
+      let made ← looped .done (blockPython language forms true body)
       return (← raised nested (.loop t made .done), after)
   | _ =>
     if !body.isEmpty then return ← question
-    match ← simple language forms nested line.words with
+    match ← simplePython language forms nested line.words with
     | some (program, []) => return (← raised nested program, after)
     | some (_, _) => question
     | none =>
       if (← get).holes.length == mark && depth < 6 then
-        if let some again := mended language line.words then
+        if let some again := mended language forms.syntax_ line.words then
           return ← statementPython language forms nested (depth + 1) { line with words := again } rest
       question
+where
+  /-- The lines of an `elif` with each `elif` and `else` after it, and the lines after those. -/
+  chain (margin : Nat) (lines : List Line) : List Line × List Line :=
+    let (body, after) := deeper margin lines
+    match after with
+    | ⟨m, ⟨.name word, at_⟩ :: words⟩ :: more =>
+      if m == margin && (word == "elif" || word == "else") then
+        let (others, last) := chain margin more
+        (body ++ [⟨m, ⟨.name word, at_⟩ :: words⟩] ++ others, last)
+      else (body, after)
+    | _ => (body, after)
 
 end
 
+/-- The head of a function of Python: its name, its parameters and its answer, where its body gives one. -/
+def headPython (forms : Forms) (line : Line) (body : List Line) : Option Function :=
+  let answers := body.any fun l => match l.words with
+    | ⟨.name "return", _⟩ :: _ :: _ => true
+    | _ => false
+  let rec parameters : Nat → List Placed → Option (List (String × Ty) × List Placed)
+    | 0, _ => none
+    | n + 1, placed => match placed with
+      | ⟨.mark ")", _⟩ :: after => some ([], after)
+      | ⟨.name x, _⟩ :: rest =>
+        let (t, rest) := match rest with
+          | ⟨.mark ":", _⟩ :: note => (typeAt forms.syntax_.types note).getD (.word, rest)
+          | _ => (.word, rest)
+        match rest with
+        | ⟨.mark ")", _⟩ :: after => some ([(x, t)], after)
+        | ⟨.mark ",", _⟩ :: more => (parameters n more).map fun (others, after) => ((x, t) :: others, after)
+        | _ => none
+      | _ => none
+  match line.words with
+  | ⟨.name "def", _⟩ :: ⟨.name name, _⟩ :: ⟨.mark "(", _⟩ :: rest =>
+    match parameters rest.length rest with
+    | some (parameters, [⟨.mark ":", _⟩]) => some ⟨name, parameters, if answers then some .word else none, .done⟩
+    | some (parameters, ⟨.mark "->", _⟩ :: note) =>
+      match typeAt forms.syntax_.types note with
+      | some (t, [⟨.mark ":", _⟩]) => some ⟨name, parameters, some t, .done⟩
+      | _ => none
+    | _ => none
+  | _ => none
+
+def sourcePython (language : Language) (forms : Forms) (text : String) : Read Source := do
+  let lines := linesOf text
+  let lines := lines.dropWhile fun line => match line.words with
+    | [⟨.name "import", _⟩, ⟨.name module, _⟩] => module == "ctypes" || module == "math"
+    | _ => false
+  if let some first := lines.head? then
+    if first.margin != 0 then askAt 1 "a margin before the first line"
+  -- the heads come first, since a function can call one after it
+  let rec parts : Nat → List Line → List (Line × List Line) × List Line
+    | 0, lines => ([], lines)
+    | n + 1, lines => match lines with
+      | ⟨0, ⟨.name "def", at_⟩ :: words⟩ :: rest =>
+        let (body, after) := deeper 0 rest
+        let (others, last) := parts n after
+        ((⟨0, ⟨.name "def", at_⟩ :: words⟩, body) :: others, last)
+      | lines => ([], lines)
+  let (functions, main) := parts lines.length lines
+  let mut heads := []
+  for (line, body) in functions do
+    match headPython forms line body with
+    | none => askAt (placeOf line.words) (wordsOf (line.words.take 24))
+    | some f =>
+      if !fair f.name || library.contains f.name then
+        askAt (placeOf line.words) s!"{f.name}, which is no name of a function in each language"
+      if (← get).functions.any (·.name == f.name) then askAt (placeOf line.words) s!"a second function {f.name}"
+      entered f
+      heads := heads ++ [(f, line, body)]
+  let mut made := []
+  for (f, line, body) in heads do
+    if body.isEmpty then askAt (placeOf line.words) (wordsOf line.words)
+    let whole ← bodied (placeOf line.words) f (blockPython language forms false body)
+    entered whole
+    made := made ++ [whole]
+  modify ({ · with known := [], sure := [], seen := [], lifted := [] })
+  let main ← blockPython language forms false main
+  return ⟨made, main⟩
+
+/-! ### What both languages ask of a whole source -/
+
+def Expr.calls : Expr → List String
+  | .call _ f args => f :: Expr.calls args
+  | .var .. | .num .. | .none => []
+  | .bin _ _ l r | .cmp _ _ l r | .both l r | .either l r | .arg l r => Expr.calls l ++ Expr.calls r
+  | .un _ _ l | .cast _ l | .unless l => Expr.calls l
+  | .pick _ t a b => Expr.calls t ++ Expr.calls a ++ Expr.calls b
+
+/-- The calls of each expression of a program, one list for each expression. -/
+def Program.calls : Program → List (List String)
+  | .done => []
+  | .set _ _ e rest | .update _ _ e rest | .out e rest | .ret e rest => Expr.calls e :: Program.calls rest
+  | .act f args rest => (f :: Expr.calls args) :: Program.calls rest
+  | .branch t yes no rest => Expr.calls t :: (Program.calls yes ++ Program.calls no ++ Program.calls rest)
+  | .loop t body rest => Expr.calls t :: (Program.calls body ++ Program.calls rest)
+  | .text _ rest | .leave rest | .stop rest | .next rest => Program.calls rest
+
+def Program.writes : Program → Bool
+  | .out .. | .text .. => true
+  | .done => false
+  | .branch _ yes no rest => Program.writes yes || Program.writes no || Program.writes rest
+  | .loop _ body rest => Program.writes body || Program.writes rest
+  | .set _ _ _ rest | .update _ _ _ rest | .act _ _ rest | .ret _ rest | .leave rest | .stop rest | .next rest =>
+    Program.writes rest
+
+/-- The functions that write an output, or that call one that does. -/
+def writers (source : Source) : List String :=
+  let direct := (source.functions.filter (fun f => Program.writes f.body)).map (·.name)
+  (List.range source.functions.length).foldl (fun found _ =>
+    (source.functions.filter fun f => found.contains f.name || (Program.calls f.body).any (·.any found.contains)).map (·.name)) direct
+
+/-- The questions of a whole source. C does not give the order of two calls in one expression, and Python does. The
+two outputs thus differ where one of the calls writes. A name also belongs to one thing alone. -/
+def whole (source : Source) : List String :=
+  let writers := writers source
+  let programs := source.main :: source.functions.map (·.body)
+  let names := source.functions.map (·.name)
+  let mixed := (programs.flatMap Program.calls).filter fun calls => 1 < calls.length && calls.any writers.contains
+  let variables := source.main.sets.map (·.1) ++ source.functions.flatMap (fun f => f.parameters.map (·.1) ++ f.body.sets.map (·.1))
+  let absent := (programs.flatMap Program.calls).flatten.eraseDups.filter fun f => !names.contains f
+  (absent.map fun f => s!"the function {f}, which the source declares and does not hold") ++ (mixed.map fun calls => s!"two calls in one expression where one writes an output: {", ".intercalate calls}") ++
+    (variables.eraseDups.filter names.contains).map fun x => s!"{x}, which is a variable and a function"
+
 /-- The program of a source, or each question that the source has. -/
-def read (language : Language) (source : String) : Except (List String) Program :=
+def read (language : Language) (text : String) : Except (List String) Source :=
   let forms := formsOf language
-  let placed := if language.layout.block then [] else tokensOf language.layout source
-  let act : Read Program :=
-    if language.layout.block then do
-      let lines := linesOf language.layout source
-      if let some first := lines.head? then
-        if first.margin != 0 then askAt 1 "a margin before the first line"
-      blockPython language forms false lines
-    else programC language forms
-  let (program, state) := act.run { rest := placed }
+  let act : Read Source :=
+    if language.layout.block then sourcePython language forms text
+    else do
+      modify ({ · with rest := tokensOf false text })
+      sourceC language forms
+  let (source, state) := act.run {}
   match state.holes with
-  | [] => .ok program
+  | [] => .ok source
   | holes => .error (holes.map fun h => s!"line {h.place}: {language.name} has no symbol for {h.symbol}")
 
-/-- 1 where the source reads as the program. -/
-def reads (language : Language) (source : String) (program : Program) : Bool :=
-  match read language source with
-  | .ok other => decide (other = program)
+/-- 1 where the text reads as the source. -/
+def reads (language : Language) (text : String) (source : Source) : Bool :=
+  match read language text with
+  | .ok other => decide (other = source)
   | .error _ => false
 
 /-! ## The write -/
 
-def Forms.raw (forms : Forms) (layout : Layout) : Expr → Raw
-  | .var x => .name x
-  | .num n => .num n true (toString n ++ layout.number)
-  | .bin op left right =>
-    ((forms.bins.lookup op).getD default).fill fun gap =>
-      if gap == "left" then forms.raw layout left else forms.raw layout right
-  | .un op left => ((forms.uns.lookup op).getD default).fill fun _ => forms.raw layout left
+def numberC (t : Ty) (n : Int) : Raw :=
+  match t with
+  | .word => .num n.toNat true (toString n.toNat ++ "u")
+  | .int =>
+    if n == -2147483648 then .un "(int32_t)" (.num 2147483648 true "2147483648u")
+    else if n < 0 then .un "-" (.num (-n).toNat false (toString (-n).toNat)) else .num n.toNat false (toString n.toNat)
 
-def Forms.test (forms : Forms) (layout : Layout) : Cond → Raw
-  | .cmp op left right =>
-    ((forms.cmps.lookup op).getD default).fill fun gap =>
-      if gap == "left" then forms.raw layout left else forms.raw layout right
-  | .unless left => forms.zero.fill fun _ => forms.raw layout left
+def gapsOf (left right : Raw) (gap : String) : Raw := if gap == "left" then left else right
 
-/-- The lines of a program after the margin `margin`. `known` holds the variables that C declared before it. The answer
-holds them after it too. -/
-def linesFrom (language : Language) (forms : Forms) (margin : String) : Program → List String → List String × List String
+/-- An expression in the canonical forms of C. -/
+def rawC (forms : Forms) : Expr → Raw
+  | .var _ x => .name x
+  | .num t n => numberC t n
+  | .bin op t left right =>
+    let gaps := gapsOf (rawC forms left) (rawC forms right)
+    -- a constant that is not -1 needs no test of the divisor
+    let plain := match right with | .num _ n => n != 0 && n != -1 | _ => false
+    match t with
+    | .word => ((forms.bins.lookup op).getD default).fill gaps
+    | .int =>
+      if (op == .div || op == .rem) && plain then ((forms.bins.lookup op).getD default).fill gaps
+      else ((forms.binsInt.lookup op).getD default).fill gaps
+  | .un op t left => (((if t == .word then forms.uns else forms.unsInt).lookup op).getD default).fill fun _ => rawC forms left
+  | .cast t left => (if t == .word then forms.toWord else forms.toInt).fill fun _ => rawC forms left
+  | .cmp op _ left right => ((forms.cmps.lookup op).getD default).fill (gapsOf (rawC forms left) (rawC forms right))
+  | .unless left => forms.zero.fill fun _ => rawC forms left
+  | .both left right => .bin "&&" (rawC forms left) (rawC forms right)
+  | .either left right => .bin "||" (rawC forms left) (rawC forms right)
+  | .pick _ test yes no => .pick false (rawC forms test) (rawC forms yes) (rawC forms no)
+  | .call _ f args => .call f (rawC forms args)
+  | .arg first rest => .arg (rawC forms first) (rawC forms rest)
+  | .none => .none
+
+/-- 1 where the text of a value in Python does not show its type. -/
+def looseIn : Expr → Bool
+  | .num .. => true
+  | .cast .word e => condition e
+  | e => condition e
+
+/-- The type that the reader gives a value of Python with nothing around it. -/
+def usualIn : Expr → Ty
+  | .num _ n => if n < 0 then .int else .word
+  | .cast .word e => if condition e then .int else .word
+  | e => e.type
+
+mutual
+
+/-- An expression in the canonical forms of Python. The place of a loose value gives its type. -/
+partial def rawPython (forms : Forms) : Expr → Raw
+  | .var _ x => .name x
+  | .num _ n => if n < 0 then .un "-" (.num (-n).toNat true (toString (-n).toNat)) else .num n.toNat true (toString n.toNat)
+  | .bin op t left right =>
+    let form := fun forms_ => ((List.lookup op forms_).getD default : Raw)
+    let same := form forms.bins == form forms.binsInt
+    let (l, r) := if op.shifts then ((if same then alone forms left else rawPython forms left), rawPython forms right)
+      else if same then pair forms t left right else (rawPython forms left, rawPython forms right)
+    (form (if t == .word then forms.bins else forms.binsInt)).fill (gapsOf l r)
+  | .un op t left => (((if t == .word then forms.uns else forms.unsInt).lookup op).getD default).fill fun _ => rawPython forms left
+  | .cast .word left => if condition left then .un "int" (testRaw forms left) else forms.toWord.fill fun _ => rawPython forms left
+  | .cast .int left => forms.toInt.fill fun _ => rawPython forms left
+  | .pick t test yes no =>
+    let (a, b) := pair forms t yes no
+    .pick true (testRaw forms test) a b
+  | .call _ f args => .call f (rawPython forms args)
+  | .arg first rest => .arg (rawPython forms first) (rawPython forms rest)
+  | .none => .none
+  | e => .un "int" (testRaw forms e)
+
+/-- A value whose place gives it no type. -/
+partial def alone (forms : Forms) (e : Expr) : Raw :=
+  if looseIn e && usualIn e != e.type then anchored forms e else rawPython forms e
+
+/-- A loose value with its type. -/
+partial def anchored (forms : Forms) (e : Expr) : Raw :=
+  (if e.type == .word then forms.toWord else forms.toInt).fill fun _ => rawPython forms e
+
+/-- Two values of one type. Where both are loose, one of them takes its type with it. -/
+partial def pair (forms : Forms) (t : Ty) (l r : Expr) : Raw × Raw :=
+  let usual := if usualIn l == .int || usualIn r == .int then Ty.int else .word
+  if looseIn l && looseIn r && usual != t then
+    let first := t == .int || (match l with | .num .. => false | _ => true)
+    if first then (anchored forms l, rawPython forms r) else (rawPython forms l, anchored forms r)
+  else (rawPython forms l, rawPython forms r)
+
+/-- A condition in the canonical forms of Python. -/
+partial def testRaw (forms : Forms) : Expr → Raw
+  | .cmp op t left right =>
+    let (l, r) := pair forms t left right
+    ((forms.cmps.lookup op).getD default).fill (gapsOf l r)
+  | .unless left => .un "not" (if condition left then testRaw forms left else alone forms left)
+  | .both left right => .bin "and" (testRaw forms left) (testRaw forms right)
+  | .either left right => .bin "or" (testRaw forms left) (testRaw forms right)
+  | e => alone forms e
+
+end
+
+/-- What the writer needs of a language. -/
+structure Writer where
+  language : Language
+  forms : Forms
+
+def Writer.block (w : Writer) : Bool := w.language.layout.block
+def Writer.value (w : Writer) (e : Expr) : Raw := if w.block then rawPython w.forms e else rawC w.forms e
+def Writer.single (w : Writer) (e : Expr) : Raw := if w.block then alone w.forms e else rawC w.forms e
+def Writer.test (w : Writer) (e : Expr) : String := (if w.block then testRaw w.forms e else rawC w.forms e).shown
+def Writer.stop (w : Writer) : String := if w.block then "" else ";"
+
+/-- The statement that gives `x` its first value. -/
+def Writer.declares (w : Writer) (t : Ty) (x value : String) : String :=
+  if !w.block then typeWord w.language t ++ " " ++ x ++ " = " ++ value ++ ";"
+  else if t == .int then x ++ ": " ++ typeWord w.language t ++ " = " ++ value else x ++ " = " ++ value
+
+/-- The lines of a program after the margin `margin`. `known` holds the variables that the function declared before it.
+The answer holds them after it too. -/
+def linesFrom (w : Writer) (margin : String) : Program → List String → List String × List String
   | .done, known => ([], known)
-  | .set x e rest, known =>
-    let form := if known.contains x then language.layout.assign else language.layout.declare
-    let line := fillForm form { names := [("answer", x)], raws := [("right", forms.raw language.layout e)] }
-    let (lines, after) := linesFrom language forms margin rest (x :: known)
-    ((margin ++ line) :: lines, after)
-  | .flag x t rest, known =>
-    let form := if known.contains x || language.layout.block then language.layout.truth else language.layout.declare
-    let line := fillForm form { names := [("answer", x)], raws := [("right", forms.test language.layout t)] }
-    let (lines, after) := linesFrom language forms margin rest (x :: known)
-    ((margin ++ line) :: lines, after)
+  | .set t x e rest, known =>
+    let fresh := !known.contains x
+    -- a first value of Python with no note gives its own type
+    let value := (if w.block && fresh && t == .word then w.single e else w.value e).shown
+    let line := if fresh then w.declares t x value else x ++ " = " ++ value ++ w.stop
+    one line rest (x :: known)
   | .update op x e rest, known =>
-    let line := fillForm ((forms.updates.lookup op).getD "") { names := [("left", x)], raws := [("right", forms.raw language.layout e)] }
-    let (lines, after) := linesFrom language forms margin rest known
-    ((margin ++ line) :: lines, after)
+    let value := if op.shifts then w.single e else w.value e
+    one (fillForm ((w.forms.updates.lookup op).getD "") { names := [("left", x)], raws := [("right", value)] }) rest known
   | .out e rest, known =>
-    let line := fillForm language.layout.show_ { raws := [("right", forms.raw language.layout e)] }
-    let (lines, after) := linesFrom language forms margin rest known
-    ((margin ++ line) :: lines, after)
-  | .text t rest, known =>
-    let line := fillForm (rowOf language "out").probe { text := t }
-    let (lines, after) := linesFrom language forms margin rest known
-    ((margin ++ line) :: lines, after)
+    let form := if e.type == .word then w.language.layout.showWord else w.language.layout.showInt
+    one (fillForm form { raws := [("right", w.single e)] }) rest known
+  | .text t rest, known => one (fillForm (rowOf w.language "out").probe { text := t }) rest known
+  | .act f args rest, known => one ((Raw.call f (w.value args)).shown ++ w.stop) rest known
+  | .ret e rest, known => one ("return " ++ (w.value e).shown ++ w.stop) rest known
+  | .leave rest, known => one ("return" ++ w.stop) rest known
+  | .stop rest, known => one ("break" ++ w.stop) rest known
+  | .next rest, known => one ("continue" ++ w.stop) rest known
   | .branch t yes no rest, known =>
-    let test := (forms.test language.layout t).shown
-    let (first, known) := linesFrom language forms (margin ++ "    ") yes known
-    let (second, known) := linesFrom language forms (margin ++ "    ") no known
-    let (lines, after) := linesFrom language forms margin rest known
-    let whole := if language.layout.block then
-        [margin ++ "if " ++ test ++ ":"] ++ (if first.isEmpty then [margin ++ "    pass"] else first) ++
-          (if no = .done then [] else [margin ++ "else:"] ++ (if second.isEmpty then [margin ++ "    pass"] else second))
+    let (first, known) := linesFrom w (margin ++ "    ") yes known
+    let (second, known) := linesFrom w (margin ++ "    ") no known
+    let (lines, after) := linesFrom w margin rest known
+    let filled := fun lines => if lines.isEmpty then [margin ++ "    pass"] else lines
+    let whole := if w.block then
+        [margin ++ "if " ++ w.test t ++ ":"] ++ filled first ++ (if no = .done then [] else [margin ++ "else:"] ++ filled second)
       else
-        [margin ++ "if (" ++ test ++ ")", margin ++ "{"] ++ first ++ [margin ++ "}"] ++
+        [margin ++ "if (" ++ w.test t ++ ")", margin ++ "{"] ++ first ++ [margin ++ "}"] ++
           (if no = .done then [] else [margin ++ "else", margin ++ "{"] ++ second ++ [margin ++ "}"])
     (whole ++ lines, after)
   | .loop t body rest, known =>
-    let test := (forms.test language.layout t).shown
-    let (first, known) := linesFrom language forms (margin ++ "    ") body known
-    let (lines, after) := linesFrom language forms margin rest known
-    let whole := if language.layout.block then
-        [margin ++ "while " ++ test ++ ":"] ++ (if first.isEmpty then [margin ++ "    pass"] else first)
-      else [margin ++ "while (" ++ test ++ ")", margin ++ "{"] ++ first ++ [margin ++ "}"]
+    let (first, known) := linesFrom w (margin ++ "    ") body known
+    let (lines, after) := linesFrom w margin rest known
+    let whole := if w.block then
+        [margin ++ "while " ++ w.test t ++ ":"] ++ (if first.isEmpty then [margin ++ "    pass"] else first)
+      else [margin ++ "while (" ++ w.test t ++ ")", margin ++ "{"] ++ first ++ [margin ++ "}"]
     (whole ++ lines, after)
+where
+  one (line : String) (rest : Program) (known : List String) : List String × List String :=
+    let (lines, after) := linesFrom w margin rest known
+    ((margin ++ line) :: lines, after)
+
+/-- The head of a function. -/
+def Writer.heads (w : Writer) (f : Function) : String :=
+  let word := typeWord w.language
+  if w.block then
+    let parameters := f.parameters.map fun (x, t) => if t == .int then x ++ ": " ++ word t else x
+    let answer := match f.answer with | some .int => " -> " ++ word .int | _ => ""
+    "def " ++ f.name ++ "(" ++ ", ".intercalate parameters ++ ")" ++ answer ++ ":"
+  else
+    let parameters := if f.parameters.isEmpty then ["void"] else f.parameters.map fun (x, t) => word t ++ " " ++ x
+    (match f.answer with | some t => word t | none => "void") ++ " " ++ f.name ++ "(" ++ ", ".intercalate parameters ++ ")"
+
+/-- 1 where a function calls one that comes after it, which C asks a declaration for. -/
+def ahead : List Function → Bool
+  | [] => false
+  | f :: rest => (Program.calls f.body).any (·.any fun name => rest.any (·.name == name)) || ahead rest
 
 /-- The canonical source of a program. -/
-def write (language : Language) (program : Program) : String :=
-  let forms := formsOf language
+def write (language : Language) (source : Source) : String :=
+  let w : Writer := ⟨language, formsOf language⟩
   let whole := fun (lines : List String) => String.join (lines.map (· ++ "\n"))
-  if language.layout.block then whole (linesFrom language forms "" program []).1
+  let body := fun (margin : String) (f : Function) => (linesFrom w margin f.body (f.parameters.map (·.1))).1
+  let main := (linesFrom w (if w.block then "" else "    ") source.main []).1
+  if w.block then
+    let functions := source.functions.map fun f =>
+      let lines := body "    " f
+      w.heads f ++ "\n" ++ whole (if lines.isEmpty then ["    pass"] else lines) ++ "\n\n"
+    let program := String.join functions ++ whole main
+    let modules := ["ctypes", "math"].filter fun module => (program.splitOn (module ++ ".")).length != 1
+    if modules.isEmpty then program
+    else whole (modules.map ("import " ++ ·)) ++ (if source.functions.isEmpty then "\n" else "\n\n") ++ program
   else
-    let words := if program.words.contains "word" then "#include <stdint.h>\n" else ""
-    words ++ "#include <stdio.h>\n\n" ++ language.layout.head ++ "\n{\n" ++
-      whole (linesFrom language forms "    " program []).1 ++ "    return 0;\n}\n"
+    let functions := source.functions.map fun f => w.heads f ++ "\n{\n" ++ whole (body "    " f) ++ "}\n\n"
+    let heads := if ahead source.functions then whole (source.functions.map fun f => w.heads f ++ ";") ++ "\n" else ""
+    let program := heads ++ String.join functions ++ language.layout.head ++ "\n{\n" ++ whole main ++ "    return 0;\n}\n"
+    (if (program.splitOn "int32_t").length == 1 then "" else "#include <stdint.h>\n") ++ "#include <stdio.h>\n\n" ++ program
+
+/-- Each form that does not hold each of its operands once. A form that holds one twice would run a call in it twice. -/
+def repeats (language : Language) : List String :=
+  let forms := formsOf language
+  let two := (forms.bins ++ forms.binsInt).map (·.2) ++ forms.cmps.map (·.2)
+  let one := (forms.uns ++ forms.unsInt).map (·.2) ++ [forms.zero, forms.toWord, forms.toInt]
+  ((two.filter fun form => form.holds "left" != 1 || form.holds "right" != 1) ++
+    (one.filter fun form => form.holds "left" != 1)).map fun form =>
+      s!"{language.name}'s form {form.shown} does not hold each operand once"
 
 /-! ## The translation -/
 
-/-- Each refusal of the lift for the bridge words that a program uses. -/
-def refused (crossings : List LngLift.Crossing) (source target : Language) (program : Program) : List String :=
-  ("program" :: program.words).eraseDups.flatMap fun word =>
-    match LngLift.lift crossings (source.rows.map (·.side)) (target.rows.map (·.side)) source.name target.name word with
+/-- Each refusal of the lift for the bridge words that a source uses. An operator on signed words lifts through the
+tables of those operators. -/
+def refused (crossings : List LngLift.Crossing) (source target : Language) (program : Source) : List String :=
+  program.words.eraseDups.flatMap fun (t, word) =>
+    let rows := fun (language : Language) => if t == .int then language.signed else language.rows
+    match LngLift.lift crossings ((rows source).map (·.side)) ((rows target).map (·.side)) source.name target.name word with
     | .error refusals => refusals
-    | .ok j => if (target.rows.getD j default).side.transpiler == word then [] else [s!"{word} lifts to another row"]
+    | .ok j => if ((rows target).getD j default).side.transpiler == word then [] else [s!"{word} lifts to another row"]
 
 /-- The source in the language of `target`, or each question and each refusal. -/
 def translate (crossings : List LngLift.Crossing) (source target : Language) (text : String) : Except (List String) String :=
-  match faults source ++ faults target with
+  match faults source ++ faults target ++ repeats source ++ repeats target with
   | [] =>
     match read source text with
     | .error questions => .error questions
     | .ok program =>
-      match refused crossings source target program ++ refused crossings target source program with
+      match whole program ++ refused crossings source target program ++ refused crossings target source program with
       | [] =>
         if program.safe && reads target (write target program) program && reads source (write source program) program then
           .ok (write target program)

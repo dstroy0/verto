@@ -20,8 +20,8 @@ transform in one pass.
 \end{enumerate}
 
 The project uses the core of Lean 4.35 and \texttt{Std.Tactic.BVDecide}, and no other library. At the time of
-writing, the build closes every proof in 34 jobs. The language check reports no defect, 29 operators of
-\texttt{.g} with gsm, and 13 mnemonics with a transpiler form. Lean reads 84 rows of two charts. It proves three
+writing, the build closes every proof in 35 jobs. The language check reports no defect, 29 operators of
+\texttt{.g} with gsm, and 13 mnemonics with a transpiler form. Lean reads 86 rows of two charts. It proves three
 charts sound and fail-closed, \texttt{.g} at every width and sign and C and Python on \texttt{uint32\_t}. It
 proves the lift between any two sound charts, and the soundness and the exact hole report of a defect legend.
 
@@ -39,7 +39,11 @@ The proofs leave the following open.
         compiler or an interpreter correct. The witness checks the tool on the cases, and only there.
   \item The theorems on whole programs compare two readings of one reader. No theorem compares a reading with a
         compiler. Random programs test the reader with gcc and Python.
-  \item A whole program holds words of \texttt{uint32\_t}. A signed word, an array and a function are questions.
+  \item A whole program holds words of 32 places and functions on them. An array, a pointer and a wider word are
+        questions.
+  \item The semantics of a program has no bound on the depth of its calls, and Python has one.
+  \item The signed quotient of Python goes through a double. Its cut is exact for two words of 32 places, by the bound on
+        the error of a double. Lean holds that quotient as the exact one.
   \item For C, a shift by 32 or more and a quotient by 0 have no value. The lift carries no meaning on those words.
   \item The lift that runs is Lean code, and Chapter~\ref{ch:legend} proves it. Its proof trusts the compiler and
         the runtime of Lean, and the C wrapper that passes the columns of the tables to it.
