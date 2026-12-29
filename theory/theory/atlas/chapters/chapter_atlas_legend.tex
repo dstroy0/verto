@@ -148,8 +148,9 @@ Let $T_{L,M}(s) = t$. Then $T_{M,L}(t) = c$ for a source $c$, and $T_{L,M}(c) = 
 \end{theorem}
 
 C holds a value as a word, and its type tells how an operator reads it: with no sign, or signed. Python holds a value
-as an integer in the range of its type. A program can hold functions, and a function can call itself. A run ends with
-its outputs, or it has no value, or it has no steps left.
+as an integer in the range of its type. A program can hold functions, and a function can call itself. The arrays of a
+run lie in one heap, and a function takes an array as itself. A run ends with its outputs and a status, or as a failure,
+or it has no value, or it has no steps left. An index past its array has no value.
 
 \begin{theorem}[\texttt{same\_outputs}, \texttt{translated\_outputs}]
 Let $T_{L,M}(s) = t$. The program of $s$ and $t$ has the same outputs in C and in Python, for each count of steps. It
@@ -167,6 +168,10 @@ that wraps. The two agree at each point where C gives a value.
 
 A semantics reads each operand of a form once. The translation therefore refuses a form that holds an operand twice,
 since a call in that operand would run twice.
+
+Python bounds the calls that wait for another call, and it bounds the parentheses in each other. A chain of calls breaks
+neither rule, since each call ends before the next one starts. The writer gives a chain to each function that can call
+itself, and to each expression past the bound. The program of the source does not change.
 
 \section{The lift that runs}
 

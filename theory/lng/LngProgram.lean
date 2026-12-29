@@ -56,7 +56,8 @@ def Cmp.all : List Cmp := [.lt, .le, .gt, .ge, .eq, .ne]
 def Bin.shifts (op : Bin) : Bool := op == .shl || op == .shr
 
 /-- An expression. `call` takes its arguments as one `arg` after another up to `none`. A comparison and the three
-forms after it give 1 or 0. -/
+forms after it give 1 or 0. `at_` is an element of an array, and its index has no sign. `ref` is an array as an
+argument. -/
 inductive Expr
   | var (type : Ty) (name : String)
   | num (type : Ty) (value : Int)
@@ -69,18 +70,24 @@ inductive Expr
   | either (left right : Expr)
   | pick (type : Ty) (test yes no : Expr)
   | call (type : Ty) (name : String) (args : Expr)
+  | at_ (type : Ty) (name : String) (index : Expr)
+  | ref (type : Ty) (name : String)
   | arg (first rest : Expr)
   | none
   deriving DecidableEq, Inhabited
 
 /-- The type of an expression. -/
 def Expr.type : Expr → Ty
-  | .var t _ | .num t _ | .bin _ t _ _ | .un _ t _ | .cast t _ | .pick t _ _ _ | .call t _ _ => t
+  | .var t _ | .num t _ | .bin _ t _ _ | .un _ t _ | .cast t _ | .pick t _ _ _ | .call t _ _ | .at_ t _ _ | .ref t _ => t
   | .cmp .. | .unless _ | .both .. | .either .. => .int
   | .arg .. | .none => .word
 
 /-- A program: its first statement, and then the program after it. `act` is a call whose answer nothing reads. `ret`
-ends a function with an answer, and `leave` ends one that has none. `stop` ends a loop, and `next` ends one turn. -/
+ends a function with an answer, and `leave` ends one that has none. `stop` ends a loop, and `next` ends one turn.
+
+`array` makes a new array of a type and a size, with its first elements. The others are 0. `store` gives an element a
+value, and `clear` gives each byte of an array one value. `quit` ends the whole run with a status, and `abort` ends it
+as a failure. -/
 inductive Program
   | done
   | set (type : Ty) (name : String) (value : Expr) (rest : Program)
@@ -94,12 +101,24 @@ inductive Program
   | leave (rest : Program)
   | stop (rest : Program)
   | next (rest : Program)
+  | array (type : Ty) (name : String) (size first : Expr) (rest : Program)
+  | store (type : Ty) (name : String) (index value : Expr) (rest : Program)
+  | clear (type : Ty) (name : String) (byte : Nat) (rest : Program)
+  | quit (status : Expr) (rest : Program)
+  | abort (rest : Program)
+  deriving DecidableEq, Inhabited
+
+/-- A parameter: its name and its type. An array goes to a function as itself, and not as a copy. -/
+structure Parameter where
+  name : String
+  type : Ty
+  array : Bool
   deriving DecidableEq, Inhabited
 
 /-- A function: its name, its parameters, the type of its answer and its body. -/
 structure Function where
   name : String
-  parameters : List (String × Ty)
+  parameters : List Parameter
   answer : Option Ty
   body : Program
   deriving DecidableEq, Inhabited
@@ -124,6 +143,11 @@ def Program.append : Program → Program → Program
   | .leave rest, second => .leave (rest.append second)
   | .stop rest, second => .stop (rest.append second)
   | .next rest, second => .next (rest.append second)
+  | .array t x n first rest, second => .array t x n first (rest.append second)
+  | .store t x i e rest, second => .store t x i e (rest.append second)
+  | .clear t x b rest, second => .clear t x b (rest.append second)
+  | .quit e rest, second => .quit e (rest.append second)
+  | .abort rest, second => .abort (rest.append second)
 
 /-! ## The programs that move -/
 
@@ -144,10 +168,23 @@ def inRange : Ty → Int → Bool
   | .int, n => -2147483648 ≤ n && n < 2147483648
 
 /-- 1 where the arguments have the types of the parameters. -/
-def fits : List (String × Ty) → Expr → Bool
+def fits : List Parameter → Expr → Bool
   | [], .none => true
-  | (_, t) :: more, .arg first rest => first.type == t && fits more rest
+  | p :: more, .arg first rest => first.type == p.type && fits more rest
   | _, _ => false
+
+/-- 1 where each value of a chain has the type `t`. -/
+def Expr.each (t : Ty) : Expr → Bool
+  | .none => true
+  | .arg first rest => first.type == t && rest.each t
+  | _ => false
+
+/-- The word whose four bytes are `byte`, as a value of its type. -/
+def spread (t : Ty) (byte : Nat) : Int :=
+  let n : Int := (byte * 16843009 : Nat)
+  match t with
+  | .word => n
+  | .int => if n < 2147483648 then n else n - 4294967296
 
 def called (functions : List Function) (name : String) : Option Function := functions.find? (·.name == name)
 
@@ -169,6 +206,8 @@ def Expr.safe (functions : List Function) (types : Types) : Expr → Bool
     args.safe functions types && (match called functions name with
       | some f => fits f.parameters args && f.answer == some t
       | Option.none => false)
+  | .at_ _ _ i => i.safe functions types && i.type == .word
+  | .ref .. => true
   | .arg first rest => first.safe functions types && rest.safe functions types
   | .none => true
 
@@ -191,7 +230,14 @@ def Program.safe (functions : List Function) (types : Types) (answer : Option Ty
       rest.safe functions types answer
   | .loop c body rest => c.safe functions types && body.safe functions types answer && rest.safe functions types answer
   | .ret e rest => e.safe functions types && answer == some e.type && rest.safe functions types answer
-  | .leave rest | .stop rest | .next rest => rest.safe functions types answer
+  | .leave rest | .stop rest | .next rest | .abort rest => rest.safe functions types answer
+  | .array t _ n first rest =>
+    n.safe functions types && n.type == .word && first.safe functions types && first.each t &&
+      rest.safe functions types answer
+  | .store t _ i e rest =>
+    i.safe functions types && i.type == .word && e.safe functions types && e.type == t && rest.safe functions types answer
+  | .clear t _ b rest => inRange t (spread t b) && rest.safe functions types answer
+  | .quit e rest => e.safe functions types && rest.safe functions types answer
 
 /-- Each variable that a program sets, with its type. -/
 def Program.sets : Program → List (String × Ty)
@@ -200,12 +246,15 @@ def Program.sets : Program → List (String × Ty)
   | .branch _ yes no rest => yes.sets ++ no.sets ++ rest.sets
   | .loop _ body rest => body.sets ++ rest.sets
   | .update _ _ _ rest | .out _ rest | .text _ rest | .act _ _ rest | .ret _ rest | .leave rest | .stop rest
-  | .next rest => rest.sets
+  | .next rest | .abort rest | .array _ _ _ _ rest | .store _ _ _ _ rest | .clear _ _ _ rest | .quit _ rest => rest.sets
 
-def Function.types (f : Function) : Types := typesOf (f.parameters ++ f.body.sets)
+/-- The parameters that hold a value, each with its type. -/
+def Function.values (f : Function) : List (String × Ty) := (f.parameters.filter (!·.array)).map fun p => (p.name, p.type)
+
+def Function.types (f : Function) : Types := typesOf (f.values ++ f.body.sets)
 
 def Function.safe (functions : List Function) (f : Function) : Bool :=
-  f.parameters.all (fun p => f.types p.1 == p.2) && f.body.safe functions f.types f.answer
+  f.parameters.all (fun p => p.array || f.types p.name == p.type) && f.body.safe functions f.types f.answer
 
 def Source.safe (source : Source) : Bool :=
   source.functions.all (·.safe source.functions) &&
@@ -223,6 +272,8 @@ def Expr.words : Expr → List (Ty × String)
   | .both left right | .either left right => (.word, "predicate") :: (left.words ++ right.words)
   | .pick _ test yes no => (.word, "predicate") :: (test.words ++ yes.words ++ no.words)
   | .call _ _ args => (.word, "unit") :: args.words
+  | .at_ t _ i => (.word, t.word_) :: (.word, "words") :: i.words
+  | .ref t _ => [(.word, t.word_), (.word, "words")]
   | .arg first rest => first.words ++ rest.words
   | .none => []
 
@@ -238,9 +289,14 @@ def Program.words : Program → List (Ty × String)
   | .ret e rest => (.word, "unit") :: (e.words ++ rest.words)
   | .leave rest => (.word, "unit") :: rest.words
   | .stop rest | .next rest => (.word, "loop") :: rest.words
+  | .array t _ n first rest => (.word, t.word_) :: (.word, "words") :: (n.words ++ first.words ++ rest.words)
+  | .store t _ i e rest => (.word, t.word_) :: (.word, "words") :: (i.words ++ e.words ++ rest.words)
+  | .clear t _ _ rest => (.word, t.word_) :: (.word, "words") :: rest.words
+  | .quit e rest => (.word, "stopped") :: (e.words ++ rest.words)
+  | .abort rest => (.word, "stopped") :: rest.words
 
 def Function.words (f : Function) : List (Ty × String) :=
-  (.word, "unit") :: (f.parameters.map (fun p => (.word, p.2.word_)) ++ f.body.words)
+  (.word, "unit") :: (f.parameters.map (fun p => (.word, p.type.word_)) ++ f.body.words)
 
 def Source.words (source : Source) : List (Ty × String) :=
   (.word, "program") :: (source.functions.flatMap (·.words) ++ source.main.words)

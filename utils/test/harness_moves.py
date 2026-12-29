@@ -8,6 +8,12 @@
 
     harness.py moves fuzzint [--count N] [--seed S]   random programs of C with signed words and functions
 
+    harness.py moves fuzzarray [--count N] [--seed S]  random programs of C with arrays
+
+    harness.py moves deep [--count N] [--seed S]      programs that pass the limits of Python on calls and parentheses
+
+    harness.py moves torture        the execution tests of GCC, as they are
+
     harness.py moves delight        the reference functions of the Hacker's Delight files of SyGuS
 
     harness.py moves transcoder     the functions of the TransCoder evaluation set whose parameters are all int
@@ -44,6 +50,8 @@ TOP = pathlib.Path(findroot.root())
 SETS = TOP / "build" / "sets"
 # each set: its repository, its commit, and its folder
 SETS_AT = {
+    "torture": ("https://github.com/gcc-mirror/gcc.git", "70fee45079182a3f4c51d5500723c38df55d03fb",
+                "gcc/testsuite/gcc.c-torture/execute"),
     "transcoder": ("https://github.com/facebookresearch/CodeGen.git", "e3e8855c4abbd7d19c8fec36b49d7e7fe7479dbf",
                    "data/transcoder_evaluation_gfg/cpp"),
     "sygus": ("https://github.com/SyGuS-Org/benchmarks.git", "13c8deb68a873635879c9a69bc78caebd340f646",
@@ -91,7 +99,134 @@ def transcoder():
         columns = [[int(v) for v in g.group(1).split(",")] for g in given]
         shown = "%u" if found.group(1) != "int" else "%d"
         calls = ['    printf("%s\\n", f_gold(%s));' % (shown, ", ".join(map(str, values))) for values in list(zip(*columns))[:10]]
-        yield path.stem, "c", "#include <stdint.h>\n#include <stdio.h>\n" + whole + "\nint main(void)\n{\n%s\n    return 0;\n}\n" % "\n".join(calls)
+        yield path.stem, "c", "#include <stdint.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n" + whole + "\nint main(void)\n{\n%s\n    return 0;\n}\n" % "\n".join(calls)
+
+
+def torture():
+    """Each execution test of GCC, as it is. A test ends with the status 0 where it passes, and else it aborts."""
+    for path in sorted((fetched("torture") / SETS_AT["torture"][2]).glob("*.c")):
+        yield path.stem, "c", path.read_text(encoding="utf-8", errors="replace")
+
+
+def fuzzarray(count, seed):
+    """Random programs of C with arrays: fixed and variable sizes, two sizes, arrays as arguments, and memset."""
+    for at in range(count):
+        dice = random.Random("array %d %d" % (seed, at))
+        size = dice.randrange(3, 9)
+        rows, columns = dice.randrange(2, 5), dice.randrange(2, 5)
+        first = ", ".join(str(dice.randrange(-50, 50)) for _ in range(dice.randrange(1, size + 1)))
+        lines = ["#include <stdio.h>", "#include <string.h>", "",
+                 "void swap(int *a, int i, int j)", "{", "    int t = a[i];", "    a[i] = a[j];", "    a[j] = t;", "}", "",
+                 "int sum(int a[], int n)", "{", "    int s = 0;", "    for (int i = 0; i < n; i++)", "        s += a[i];", "    return s;", "}", "",
+                 "void turn(unsigned m[][%d], int n)" % columns, "{", "    for (int i = 0; i < n; i++)", "        for (int j = 0; j < %d; j++)" % columns,
+                 "            m[i][j] = m[i][j] * %du + j;" % dice.choice(EDGES), "}", "",
+                 "int main(void)", "{", "    int n = %d, k = %d;" % (size, dice.randrange(size)),
+                 "    int a[%d] = {%s};" % (size, first), "    int v[n + 1];", "    unsigned m[%d][%d];" % (rows, columns),
+                 "    int g[n][n + 2];", "    memset(m, %d, sizeof(m));" % dice.choice([0, 1, 255]),
+                 "    for (int i = 0; i <= n; i++)", "        v[i] = i * %d - 7;" % dice.randrange(1, 90),
+                 "    for (int i = 0; i < n; i++)", "        for (int j = 0; j < n + 2; j++)", "            g[i][j] = (i + 1) * j;"]
+        element = lambda: dice.choice(["a[%s]" % index("n"), "v[%s]" % index("n + 1"), "g[%s][%s]" % (index("n"), index("n + 2"))])
+
+        def index(bound):
+            return dice.choice(["k", "0", "1", "(k + %d) %% (%s)" % (dice.randrange(9), bound), "n - 1", "n - 1 - k"])
+
+        for _ in range(dice.randrange(8, 20)):
+            pick = dice.random()
+            if pick < 0.25:
+                lines.append("    %s = (%s %s %s) %% 1009;" % (element(), element(), dice.choice("+-*"), dice.choice([element(), str(dice.randrange(99))])))
+            elif pick < 0.40:
+                lines.append("    %s %s %s;" % (element(), dice.choice(["+=", "-=", "^=", "|="]), dice.choice(["k", "n", element()])))
+            elif pick < 0.50:
+                lines.append("    %s;" % dice.choice([element() + "++", "--" + element()]))
+            elif pick < 0.60:
+                lines.append("    swap(%s, %s, %s);" % (dice.choice(["a", "v"]), dice.choice(["0", "k"]), dice.choice(["n - 1", "1"])))
+            elif pick < 0.68:
+                lines.append("    turn(m, %d);" % rows)
+            elif pick < 0.76:
+                lines.append("    m[%d][%d] ^= %s;" % (dice.randrange(rows), dice.randrange(columns), element()))
+            elif pick < 0.84:
+                lines.append("    %s = %s = %s;" % (element(), element(), dice.choice(["k", "-1", element()])))
+            elif pick < 0.90:
+                lines.append("    k = (k + 1) % n;")
+            else:
+                lines.append('    printf("%%d\\n", sum(%s, n) %% 1009);' % dice.choice(["a", "v"]))
+            lines.append('    printf("%%d\\n", %s);' % element())
+        lines += ["    for (int i = 0; i < (int)(sizeof(a) / sizeof(a[0])); i++)", '        printf("%d\\n", a[i]);',
+                  "    for (int i = 0; i < %d; i++)" % rows, "        for (int j = 0; j < %d; j++)" % columns, '            printf("%u\\n", m[i][j]);',
+                  "    return %d;" % dice.choice([0, 0, 7]), "}"]
+        yield "fuzzarray_%d_%d" % (seed, at), "c", "\n".join(lines) + "\n"
+
+
+def deep(count, seed):
+    """Programs that pass the limits of Python. Some have calls that wait for calls, and some have parentheses in each
+    other. The last ones have functions that call the next one in a long row."""
+    dice = random.Random("deep %d" % seed)
+    head = "#include <stdio.h>\n\n"
+    yield "deep_down", "c", head + """int down(int n)
+{
+    if (n == 0)
+        return 0;
+    return down(n - 1) + n % 7;
+}
+
+int main(void)
+{
+    printf("%d\\n", down(20000));
+    return 0;
+}
+"""
+    yield "deep_even", "c", head + """int odd(int n);
+
+int even(int n)
+{
+    return n == 0 ? 1 : odd(n - 1);
+}
+
+int odd(int n)
+{
+    return n == 0 ? 0 : even(n - 1);
+}
+
+void count(int n)
+{
+    if (n > 0)
+    {
+        count(n - 1);
+        if (n % 5000 == 0)
+            printf("%d\\n", n);
+    }
+}
+
+int main(void)
+{
+    printf("%d\\n", even(15001));
+    count(15000);
+    return 0;
+}
+"""
+    for at in range(count):
+        terms = ["a"]
+        for _ in range(400):
+            terms.append("%s %s" % (dice.choice(["+", "-", "^", "|"]), dice.choice(["a", "b", "%du" % dice.choice(EDGES), "(a * b)", "(b >> 3)"])))
+        inside = "b"
+        for _ in range(300):
+            inside = "(%s %s %s)" % (dice.choice(["a", "b", "%du" % dice.choice(EDGES)]), dice.choice(["+", "-", "*", "^"]), inside)
+        signed = "s"
+        for _ in range(250):
+            signed = "(%s %s %s)" % (signed, dice.choice(["/ 3 +", "- 2 *", "% 1009 +"]), dice.choice(["s", "7", "-5"]))
+        yield "deep_expression_%d_%d" % (seed, at), "c", head + "int main(void)\n{\n    unsigned a = %du, b = %du;\n    int s = %d;\n" % (
+            dice.choice(EDGES), dice.choice(EDGES), dice.randrange(-99, 99)) + "    printf(\"%%u\\n\", %s);\n    printf(\"%%u\\n\", %s);\n    printf(\"%%d\\n\", %s);\n    return 0;\n}\n" % (
+            " ".join(terms), inside, signed)
+    row = ["def f0(x):\n    return (x + 1) & 0xffffffff\n"]
+    for at in range(1, 900):
+        row.append("def f%d(x):\n    return (f%d(x) %s) & 0xffffffff\n" % (at, at - 1, dice.choice(["+ 3", "* 5", "- 7", "+ x"])))
+    yield "deep_row", "python", "\n\n".join(row) + "\n\nprint(f899(5))\n"
+    nested = "x"
+    for at in range(60):
+        nested = "g%d(%s)" % (at, nested)
+    yield "deep_nested", "python", "\n\n".join(
+        "def g%d(x):\n    return %s\n" % (at, dice.choice(["(x * 3) & 0xffffffff", "x ^ 0x5a5a5a5a", "x >> 1", "(x + %d) & 0xffffffff" % at])) for at in range(60)
+    ) + "\n\nx = 123456789\nprint(%s)\n" % nested
 
 
 def atoms(text):
@@ -454,24 +589,43 @@ def undefined(path, folder):
         return False
 
 
+def ended(ran):
+    """How a run ended: its status, a failure, or a step with no value."""
+
+    # the traps of a quotient by 0, and the error of Python for one or for an index past its array
+    if ran.returncode in (3221225620, 3221225501, -8, -4) or "ZeroDivisionError" in ran.stderr or "math domain error" in ran.stderr \
+            or "expected a nonzero" in ran.stderr:
+        return "no value"
+    # abort ends a run with a signal on Linux, and with the status 3 or a code of its own on Windows
+    if ran.returncode in (-6, 134, 3, 3221226505):
+        return "aborted"
+    return "status %d" % (ran.returncode & 0xff) if "Error" not in ran.stderr else "error " + ran.stderr[-200:]
+
+
 def outputs(path, language, folder):
-    """What the program writes, under each optimization for C."""
+    """What the program writes and how it ends, under each optimization for C. An abort, or a step with no value, can
+    lose the outputs that the buffer holds."""
     if language == "python":
         commands = [[sys.executable, "-I", str(path)]]
     else:
         commands = []
         for level in ("-O0", "-O2"):
             program = folder / (path.stem + level + EXE)
-            built = subprocess.run(["gcc", "-std=c11", "-w", level, "-o", str(program), str(path)], capture_output=True, text=True)
-            if built.returncode != 0:
+            # an old source leaves out the type of main, and a source of TransCoder is C++
+            old = "\nmain" in path.read_text(encoding="utf-8", errors="replace")
+            for words in (["-std=gnu89" if old else "-std=gnu11"], ["-x", "c++"]):
+                built = subprocess.run(["gcc", *words, "-w", level, "-o", str(program), str(path)], capture_output=True, text=True)
+                if built.returncode == 0:
+                    break
+            else:
                 return ["gcc: " + built.stderr[:200]]
             commands.append([str(program)])
     found = []
     for command in commands:
         try:
             ran = subprocess.run(command, capture_output=True, text=True, timeout=40)
-            stopped = ran.returncode in (3221225620, 3221225501, -8, -4) or "ZeroDivisionError" in ran.stderr
-            found.append(ran.stdout if ran.returncode == 0 else "no value" if stopped else "exit %d %s" % (ran.returncode, ran.stderr[-200:]))
+            end = ended(ran)
+            found.append((ran.stdout if end.startswith("status") else "") + end)
         except subprocess.TimeoutExpired:
             found.append("timeout")
     return found
@@ -492,14 +646,14 @@ def one(job):
     if ran.returncode != 0:
         return name, "FAILED", ["the way back asked: " + ran.stderr[:300]]
     found = outputs(source, language, folder) + outputs(target, other, folder) + outputs(back, language, folder)
-    ended = {one_ for one_ in found if one_ != "timeout"}
-    if any(one_.startswith(("gcc:", "exit")) for one_ in found) or len(ended) > 1:
+    ends = {one_ for one_ in found if one_ != "timeout"}
+    if any(one_.startswith("gcc:") or "error " in one_ for one_ in found) or len(ends) > 1:
         if language == "c" and undefined(source, folder):
             return name, "undefined", []
-        return name, "FAILED", [one_[:80] for one_ in found]
+        return name, "FAILED", [one_[-90:] for one_ in found]
     if "timeout" in found:
         return name, "slow", []
-    return name, "passed", ["0" if found[0] == "no value" else str(found[0].count("\n"))]
+    return name, "passed", ["0" if found[0] in ("no value", "aborted") else str(found[0].count("\n") + 1)]
 
 
 def cmd_moves(a):
@@ -511,7 +665,8 @@ def cmd_moves(a):
     folder.mkdir(parents=True, exist_ok=True)
     made = {"transcoder": transcoder, "delight": delight, "fuzz": lambda: fuzz(a.count, a.seed),
             "fuzzpy": lambda: fuzzpy(a.count, a.seed),
-            "fuzzint": lambda: fuzzint(a.count, a.seed)}[a.command]()
+            "fuzzint": lambda: fuzzint(a.count, a.seed), "fuzzarray": lambda: fuzzarray(a.count, a.seed),
+            "deep": lambda: deep(a.count, a.seed), "torture": torture}[a.command]()
     jobs = [(program, name, language, text, folder) for name, language, text in made]
     with concurrent.futures.ThreadPoolExecutor(max(2, (os.cpu_count() or 4) * 5 // 8)) as pool:
         results = list(pool.map(one, jobs))
@@ -538,11 +693,14 @@ def register(sub):
     moves = group.add_subparsers(dest="command", required=True)
     for name, text in (("fuzz", "random programs of C"), ("fuzzpy", "random programs of Python"),
                        ("fuzzint", "random programs of C with signed words and functions"),
+                       ("fuzzarray", "random programs of C with arrays"),
+                       ("deep", "programs that pass the limits of Python"),
+                       ("torture", "the execution tests of GCC"),
                        ("delight", "the Hacker's Delight functions of SyGuS"),
                        ("transcoder", "the functions of the TransCoder evaluation set")):
         p = moves.add_parser(name, help=text)
         p.add_argument("--asked", type=int, default=12, help="how many questions the command shows, the most frequent first")
-        if name.startswith("fuzz"):
+        if name.startswith("fuzz") or name == "deep":
             p.add_argument("--count", type=int, default=100, help="how many programs")
             p.add_argument("--seed", type=int, default=1, help="the seed, which gives the same programs each time")
         p.set_defaults(fn=cmd_moves)

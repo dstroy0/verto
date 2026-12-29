@@ -1,5 +1,7 @@
 import LngLift
 import LngProgram
+import Std.Data.HashMap
+import Std.Data.HashSet
 
 /-!
 # A source, from one language to another
@@ -275,6 +277,7 @@ inductive Raw
   | call (name : String) (args : Raw)
   | arg (first rest : Raw)
   | none
+  | at_ (name : String) (indexes : Raw)
   deriving Inhabited, DecidableEq
 
 def hexDigit (c : Char) : Option Nat :=
@@ -327,11 +330,43 @@ def markOf : Token → Option String
   | .name "or" => some "or"
   | _ => none
 
+/-- The name of a function of a chain on a value. It is the bridge word of its operator, with `r_` before it where the
+value is the right side. -/
+def linkName (word : String) : String := if word == "not" then "not_" else word
+
 mutual
 
-/-- An operand: a name, a number, a call, an operand under a mark, or an expression in parentheses. -/
+/-- An operand with each link of a chain after it. -/
 partial def operand (syntax_ : Syntax_) (source : List Placed) : Option (Raw × List Placed) :=
+  (single syntax_ source).bind fun (raw, rest) => if syntax_.block then links syntax_ raw rest else some (raw, rest)
+
+/-- The links of a chain: a dot, a name and at most one argument. -/
+partial def links (syntax_ : Syntax_) (raw : Raw) (source : List Placed) : Option (Raw × List Placed) :=
   match source with
+  | ⟨.mark ".", _⟩ :: ⟨.name word, _⟩ :: ⟨.mark "(", _⟩ :: rest =>
+    match arguments syntax_ rest with
+    | some (.none, after) => links syntax_ (.un ("." ++ word) raw) after
+    | some (.arg only .none, after) => links syntax_ (.bin ("." ++ word) raw only) after
+    | _ => none
+  | _ => some (raw, source)
+
+/-- The indexes after the name of an array. -/
+partial def indexes (syntax_ : Syntax_) (source : List Placed) : Option (Raw × List Placed) :=
+  match source with
+  | ⟨.mark "[", _⟩ :: rest =>
+    match expression syntax_ rest with
+    | some (raw, ⟨.mark "]", _⟩ :: after) => (indexes syntax_ after).map fun (more, after) => (.arg raw more, after)
+    | _ => none
+  | _ => some (.none, source)
+
+/-- An operand: a name, a number, a call, an operand under a mark, or an expression in parentheses. -/
+partial def single (syntax_ : Syntax_) (source : List Placed) : Option (Raw × List Placed) :=
+  match source with
+  | ⟨.name "yield", _⟩ :: ⟨.name f, at_⟩ :: ⟨.mark "(", _⟩ :: rest =>
+    if syntax_.block then (arguments syntax_ rest).map fun (args, after) => (.un "yield" (.call f args), after)
+    else some (.name "yield", ⟨.name f, at_⟩ :: ⟨.mark "(", at_⟩ :: rest)
+  | ⟨.name x, _⟩ :: ⟨.mark "[", at_⟩ :: rest =>
+    (indexes syntax_ (⟨.mark "[", at_⟩ :: rest)).map fun (raw, after) => (.at_ x raw, after)
   | ⟨.name "not", _⟩ :: rest =>
     -- Python's not holds less than a comparison, and so it takes a whole comparison
     if syntax_.block then (binary syntax_ 4 rest).map fun (raw, after) => (.un "not" raw, after) else none
@@ -347,6 +382,8 @@ partial def operand (syntax_ : Syntax_) (source : List Placed) : Option (Raw × 
       match syntax_.block, word, args with
       | true, "abs", .arg only .none => (.un "abs" only, after)
       | true, "int", .arg only .none => (.un "int" only, after)
+      | true, "U32", .arg only .none => (.un "U32" only, after)
+      | true, "I32", .arg only .none => (.un "I32" only, after)
       | _, _, _ => (.call word args, after)
   | ⟨.name word, _⟩ :: rest => some (.name word, rest)
   | ⟨.num shown, _⟩ :: rest => (numberOf syntax_.block shown).map (·, rest)
@@ -420,11 +457,19 @@ each other operand has them. -/
 partial def Raw.shown : Raw → String
   | .name word => word
   | .num _ _ shown => shown
-  | .bin mark left right => left.side ++ " " ++ mark ++ " " ++ right.side
+  | .bin mark left right =>
+    if mark.startsWith "." then left.shown ++ mark ++ "(" ++ right.shown ++ ")"
+    else left.side ++ " " ++ mark ++ " " ++ right.side
   | .un "abs" left => "abs(" ++ left.shown ++ ")"
   | .un "int" left => "int(" ++ left.shown ++ ")"
   | .un "ctypes.c_int32" left => "ctypes.c_int32(" ++ left.shown ++ ").value"
-  | .un mark left => mark ++ (if mark == "not" then " " else "") ++ left.side
+  | .un "U32" left => "U32(" ++ left.shown ++ ")"
+  | .un "I32" left => "I32(" ++ left.shown ++ ")"
+  | .un "yield" left => "(yield " ++ left.shown ++ ")"
+  | .un mark left =>
+    if mark.startsWith "." then left.shown ++ mark ++ "()"
+    else mark ++ (if mark == "not" then " " else "") ++ left.side
+  | .at_ x indexes => x ++ String.join (indexes.list.map fun i => "[" ++ i ++ "]")
   | .pick false test yes no => test.side ++ " ? " ++ yes.side ++ " : " ++ no.side
   | .pick true test yes no => yes.side ++ " if " ++ test.side ++ " else " ++ no.side
   | .call f args => f ++ "(" ++ ", ".intercalate args.list ++ ")"
@@ -432,10 +477,11 @@ partial def Raw.shown : Raw → String
   | .none => ""
 
 partial def Raw.side : Raw → String
-  | .bin mark left right => "(" ++ (Raw.bin mark left right).shown ++ ")"
+  | .bin mark left right =>
+    if mark.startsWith "." then (Raw.bin mark left right).shown else "(" ++ (Raw.bin mark left right).shown ++ ")"
   | .pick block test yes no => "(" ++ (Raw.pick block test yes no).shown ++ ")"
   | .un mark left =>
-    if mark == "abs" || mark == "int" || mark == "ctypes.c_int32" then (Raw.un mark left).shown
+    if ["abs", "int", "ctypes.c_int32", "U32", "I32", "yield"].contains mark || mark.startsWith "." then (Raw.un mark left).shown
     else "(" ++ (Raw.un mark left).shown ++ ")"
   | raw => raw.shown
 
@@ -459,6 +505,7 @@ def Raw.against : Raw → Raw → List (String × Raw) → Option (List (String 
   | .call f a, .call g a', held => if f == g then a.against a' held else Option.none
   | .arg f r, .arg f' r', held => (f.against f' held).bind (r.against r')
   | .none, .none, held => some held
+  | .at_ x i, .at_ y j, held => if x == y then i.against j held else Option.none
   | _, _, _ => Option.none
 
 /-- The form with an expression in each gap. -/
@@ -475,11 +522,12 @@ def Raw.fill (gaps : String → Raw) : Raw → Raw
 def Raw.holds (gap : String) : Raw → Nat
   | .name word => if word == gap then 1 else 0
   | .bin _ l r | .arg l r => l.holds gap + r.holds gap
-  | .un _ l | .call _ l => l.holds gap
+  | .un _ l | .call _ l | .at_ _ l => l.holds gap
   | .pick _ t a b => t.holds gap + a.holds gap + b.holds gap
   | _ => 0
 
-/-- The forms of a language, each read once from the probe of its row. -/
+/-- The forms of a language, each read once from the probe of its row. The writer keeps the functions that run as a chain
+in `chains`, and 1 in `inChain` where it writes one of them. -/
 structure Forms where
   syntax_ : Syntax_
   bins : List (Bin × Raw)
@@ -491,6 +539,8 @@ structure Forms where
   updates : List (Bin × String)
   toWord : Raw
   toInt : Raw
+  chains : List String := []
+  inChain : Bool := false
   deriving Inhabited
 
 /-- What the probe of the row for `word` gives `answer`. -/
@@ -522,10 +572,22 @@ def formsOf (language : Language) : Forms :=
 
 /-! ## An expression to the program -/
 
-/-- What the reader knows of the names in an expression. -/
+/-- One array in a function. `rows` holds the sizes after the first one, and a C array with more than one size lies
+here as one row after another. `count` holds the whole size where it is a constant. -/
+structure Array_ where
+  name : String
+  type : Ty
+  rows : List Expr
+  count : Option Nat
+  parameter : Bool
+  deriving Inhabited
+
+/-- What the reader knows of the names in an expression. `chains` holds the functions of Python that run as a chain. -/
 structure Names where
   types : List (String × Ty)
   functions : List Function
+  arrays : List Array_
+  chains : List String
   deriving Inhabited
 
 /-- An expression, and 1 where its place gives its type: a number of Python, or a comparison there. The error is a
@@ -593,33 +655,65 @@ partial def rawArguments : Raw → List Raw
   | .arg first rest => first :: rawArguments rest
   | _ => []
 
-/-- A call with its arguments, where `convert` takes an argument to the type of its parameter. -/
-def callOf (names : Names) (convert : Ty → Expr × Bool → Except String Expr) (name : String) (args : List (Expr × Bool)) :
+/-- A call with its arguments, where `convert` takes an argument to the type of its parameter. An array goes as itself. -/
+def callOf (names : Names) (convert : Ty → Raw → Except String Expr) (name : String) (args : List Raw) :
     Except String (Function × Expr) :=
   match called names.functions name with
   | none => .error s!"the function {name}"
   | some f =>
     if f.parameters.length != args.length then .error s!"{name} with {args.length} arguments"
     else do
-      let made ← (f.parameters.zip args).mapM fun (p, a) => convert p.2 a
+      let made ← (f.parameters.zip args).mapM fun (p, a) =>
+        if !p.array then convert p.type a
+        else match a with
+          | .name x => match names.arrays.find? (·.name == x) with
+            | some held => if held.type == p.type then .ok (Expr.ref p.type x) else .error s!"{x}, an array of another type"
+            | none => .error s!"{x} where an array belongs"
+          | _ => .error ""
       return (f, argumentChain made)
+
+/-- The place of an element from its indexes. Each index has no sign here. One of C that is less than 0 thus lies past the
+array, where C gives no value. -/
+def placeIn (held : Array_) (indexes : List Expr) : Except String Expr :=
+  match indexes with
+  | [] => .error ""
+  | first :: rest =>
+    if rest.length != held.rows.length then .error s!"{held.name} with {indexes.length} indexes"
+    else .ok ((held.rows.zip rest).foldl (fun place (row, i) => .bin .add .word (.bin .mul .word place row) i) first)
+
+def arrayOf (names : Names) (x : String) : Except String Array_ :=
+  match names.arrays.find? (·.name == x) with
+  | some held => .ok held
+  | none => .error s!"{x}, which is no array here"
 
 /-- An expression of C. Each value there has one type. -/
 partial def exprC (forms : Forms) (names : Names) (raw : Raw) : Except String Expr := do
-  -- the forms on signed words come first, since they hold the others in them
-  for (op, form) in forms.binsInt do
-    if let some held := form.against raw [] then
+  -- The forms on signed words come first, since they hold the others in them. The loop below reads one that
+  -- is the same for both types
+  for ((op, form), (_, formWord)) in forms.binsInt.zip forms.bins do
+    if let some held := if form == formWord then none else form.against raw [] then
       if let (some l, some r) := (held.lookup "left", held.lookup "right") then
         if let (.ok l, .ok r) := (exprC forms names l, exprC forms names r) then
           if l.type == .int && (op.shifts || r.type == .int) then
             return .bin op .int l (if op.shifts then counted r else r)
-  for (op, form) in forms.unsInt do
-    if let some held := form.against raw [] then
+  for ((op, form), (_, formWord)) in forms.unsInt.zip forms.uns do
+    if let some held := if form == formWord then none else form.against raw [] then
       if let some l := held.lookup "left" then
         if let .ok l := exprC forms names l then
           if l.type == .int then return minus op l
   match raw with
-  | .name x => return .var ((names.types.lookup x).getD .word) x
+  | .name x =>
+    if names.arrays.any (·.name == x) then .error s!"{x}, an array where a value belongs"
+    return .var ((names.types.lookup x).getD .word) x
+  | .at_ x indexes =>
+    let held ← arrayOf names x
+    let places ← (rawArguments indexes).mapM fun i => do return castTo .word (← exprC forms names i)
+    return .at_ held.type x (← placeIn held places)
+  | .bin "/" (.call "sizeof" (.arg (.name x) .none)) (.call "sizeof" (.arg (.at_ y _) .none)) =>
+    let held ← arrayOf names x
+    match held.count with
+    | some n => if x == y && held.rows.isEmpty && !held.parameter then return .num .word n else .error ""
+    | none => .error ""
   | .num n unsigned _ => return .num (if unsigned then .word else .int) n
   | .un "(uint32_t)" l => return castTo .word (← exprC forms names l)
   | .un "(int32_t)" l => return castTo .int (← exprC forms names l)
@@ -631,8 +725,7 @@ partial def exprC (forms : Forms) (names : Names) (raw : Raw) : Except String Ex
     let type := if a.type == .int && b.type == .int then Ty.int else .word
     return .pick type t (castTo type a) (castTo type b)
   | .call f args =>
-    let args ← (rawArguments args).mapM fun a => do return (← exprC forms names a, false)
-    let (f, chain) ← callOf names (fun t a => .ok (castTo t a.1)) f args
+    let (f, chain) ← callOf names (fun t a => do return castTo t (← exprC forms names a)) f (rawArguments args)
     match f.answer with
     | some t => return .call t f.name chain
     | none => .error s!"the answer of {f.name}, which gives none"
@@ -688,13 +781,41 @@ def truth : Raw → Bool
   | .un "not" _ => true
   | _ => false
 
+def Bin.named (word : String) : Option Bin := Bin.all.find? (·.word == word)
+def Cmp.named (word : String) : Option Cmp := Cmp.all.find? (·.word == word)
+
+/-- The operator that a link of a chain names, and 1 where the value before the link is the right side. -/
+def linkOf (mark : String) : String × Bool :=
+  let word := String.ofList (mark.toList.drop 1)
+  if word.startsWith "r_" then (String.ofList (word.toList.drop 2), true) else (word, false)
+
+/-- A call that Python makes in the way of its function: one that runs as a chain, or a plain one. -/
+def ranAs (names : Names) (f : String) (chained : Bool) : Except String Unit :=
+  if names.chains.contains f == chained then .ok ()
+  else if chained then .error s!"a chain of {f}, which is none" else .error s!"a call of {f} that nothing runs"
+
 mutual
 
 /-- A value of Python. A comparison is no value without `int`, since Python shows it as True or False. -/
 partial def exprPython (forms : Forms) (names : Names) (raw : Raw) : Made := do
   match raw with
-  | .name x => return (.var ((names.types.lookup x).getD .word) x, false)
+  | .name x =>
+    if names.arrays.any (·.name == x) then .error s!"{x}, an array where a value belongs"
+    return (.var ((names.types.lookup x).getD .word) x, false)
   | .num n _ _ => return (.num .word n, true)
+  | .at_ x (.arg i .none) =>
+    let held ← arrayOf names x
+    let (i, loose) ← exprPython forms names i
+    if i.type == .int && !(loose && condition i) then .error s!"an index of {x} that can be less than 0, where Python counts from the end"
+    return (.at_ held.type x (← typed .word (i, loose)), false)
+  | .un "U32" l => return (castTo .word (← exprPython forms names l).1, false)
+  | .un "I32" l => return (castTo .int (← exprPython forms names l).1, false)
+  | .un "yield" (.call f args) =>
+    ranAs names f true
+    return ← callPython forms names f args
+  | .call "chain" (.arg (.call f args) .none) =>
+    ranAs names f true
+    return ← callPython forms names f args
   | .un "-" (.num n _ _) =>
     if n ≤ 2147483648 then return (if n == 0 then .num .word 0 else .num .int (-n), true) else .error ""
   | .un "int" l => if truth l then return (← testPython forms names l, true)
@@ -703,11 +824,35 @@ partial def exprPython (forms : Forms) (names : Names) (raw : Raw) : Made := do
     if let .ok pair := (do paired (← exprPython forms names a) (← exprPython forms names b) : Except String (Ty × Expr × Expr)) then
       return (.pick pair.1 test pair.2.1 pair.2.2, false)
   | .call f args =>
-    let args ← (rawArguments args).mapM (exprPython forms names)
-    let (f, chain) ← callOf names typed f args
-    match f.answer with
-    | some t => return (.call t f.name chain, false)
-    | none => .error s!"the answer of {f.name}, which gives none"
+    ranAs names f false
+    return ← callPython forms names f args
+  | .un mark l =>
+    if mark.startsWith "." then
+      let (l, _) ← exprPython forms names l
+      match (linkOf mark).1 with
+      | "u32" => return (castTo .word l, false)
+      | "i32" => return (castTo .int l, false)
+      | "neg" => return (.un .neg l.type l, false)
+      | "not_" => return (.un .not l.type l, false)
+      | "unless" => return (.unless l, false)
+      | _ => .error ""
+  | .bin mark l r =>
+    if mark.startsWith "." then
+      let (word, right) := linkOf mark
+      let (first, _) ← exprPython forms names l
+      let second ← exprPython forms names r
+      match Bin.named word, Cmp.named word with
+      | some op, _ =>
+        if op.shifts then
+          let count := match second with | (.num _ n, true) => .num .word n | (e, _) => e
+          if right || !below count then .error "a shift whose count is not below 32 for every input"
+          return (.bin op first.type first count, false)
+        let second ← typed first.type second
+        return (if right then .bin op first.type second first else .bin op first.type first second, false)
+      | none, some op =>
+        let second ← typed first.type second
+        return (if right then .cmp op first.type second first else .cmp op first.type first second, false)
+      | none, none => .error ""
   | _ => pure ()
   -- the low 32 places of a signed word, or of a comparison
   if let some held := forms.toWord.against raw [] then
@@ -754,6 +899,12 @@ partial def exprPython (forms : Forms) (names : Names) (raw : Raw) : Made := do
   | .un "int" l => exprPython forms names l
   | _ => .error question
 
+partial def callPython (forms : Forms) (names : Names) (f : String) (args : Raw) : Made := do
+  let (f, chain) ← callOf names (fun t a => do typed t (← exprPython forms names a)) f (rawArguments args)
+  match f.answer with
+  | some t => return (.call t f.name chain, false)
+  | none => .error s!"the answer of {f.name}, which gives none"
+
 /-- A condition of Python. -/
 partial def testPython (forms : Forms) (names : Names) (raw : Raw) : Except String Expr := do
   match raw with
@@ -782,7 +933,8 @@ end
 /-- The variables of an expression. -/
 def Expr.names : Expr → List String
   | .var _ x => [x]
-  | .num .. | .none => []
+  | .num .. | .none | .ref .. => []
+  | .at_ _ _ i => Expr.names i
   | .bin _ _ l r | .cmp _ _ l r | .both l r | .either l r | .arg l r => Expr.names l ++ Expr.names r
   | .un _ _ l | .cast _ l | .unless l => Expr.names l
   | .pick _ t a b => Expr.names t ++ Expr.names a ++ Expr.names b
@@ -810,8 +962,8 @@ def reserved : List String :=
    "async", "await", "class", "def", "del", "elif", "except", "finally", "from", "global", "import", "in", "is",
    "lambda", "nonlocal", "not", "or", "pass", "raise", "try", "with", "yield", "match", "type", "print", "printf",
    "fputs", "puts", "fprintf", "putchar", "main", "stdin", "stdout", "stderr", "uint32_t", "int32_t", "asm", "typeof",
-   "unix", "linux", "range", "answer", "left", "right", "text", "None", "True", "False", "EOF", "NULL", "BUFSIZ",
-   "ctypes", "math", "abs", "exit", "abort", "int64_t"]
+   "unix", "linux", "range", "None", "True", "False", "EOF", "NULL", "BUFSIZ",
+   "ctypes", "math", "abs", "exit", "abort", "int64_t", "sys", "os", "memset", "chain", "U32", "I32", "calloc"]
 
 /-- The functions of the headers that a source of C can hold, and those that gcc knows with no header. -/
 def library : List String :=
@@ -834,7 +986,8 @@ def fair (word : String) : Bool :=
 
 /-- What the reader knows at a statement. `known` holds each variable of the function with its type, and `sure` each
 one with a value for every input. `seen` holds each one whose scope is open. `lifted` holds those that a block declares
-first. `step` holds what a turn of a `for` ends with, and it is none outside a loop. -/
+first. `step` holds what a turn of a `for` ends with, and it is none outside a loop. `rows` holds the sizes of the array
+parameters of each function. -/
 structure State where
   rest : List Placed := []
   known : List (String × Ty) := []
@@ -846,7 +999,14 @@ structure State where
   answer : Option Ty := none
   inside : Bool := false
   step : Option Program := none
+  arrays : List Array_ := []
+  rows : List (String × List (String × List Expr)) := []
+  chains : List String := []
   deriving Inhabited
+
+/-- The names in scope, for an expression. -/
+def State.names (s : State) : Names :=
+  ⟨s.known, s.functions, s.arrays.filter (fun a => s.seen.contains a.name), s.chains⟩
 
 abbrev Read := StateM State
 
@@ -953,7 +1113,7 @@ def give (nested : Bool) (x : String) (t : Ty) : Read Unit := modify fun s =>
 /-- The expression of `raw`, and 1 where its place gives its type. None where it is a question. -/
 def valueOf (forms : Forms) (place : Nat) (raw : Raw) : Read (Option (Expr × Bool)) := do
   let state ← get
-  let names : Names := ⟨state.known, state.functions⟩
+  let names := state.names
   let made : Made := if forms.syntax_.block then exprPython forms names raw else (exprC forms names raw).map (·, false)
   match made with
   | .ok (e, loose) => if ← valued place (Expr.names e) then return some (e, loose) else return none
@@ -980,7 +1140,7 @@ def valueAlone (forms : Forms) (place : Nat) (raw : Raw) : Read (Option Expr) :=
 def testOf (forms : Forms) (place : Nat) (raw : Raw) : Read (Option Expr) := do
   if !forms.syntax_.block then return (← valueOf forms place raw).map (fun e => tested e.1)
   let state ← get
-  match testPython forms ⟨state.known, state.functions⟩ raw with
+  match testPython forms state.names raw with
   | .ok e => if ← valued place (Expr.names e) then return some e else return none
   | .error "" => return none
   | .error question => askAt place question; return none
@@ -1052,7 +1212,14 @@ def jumps (forms : Forms) (placed : List Placed) (ends : List Placed → Option 
     | none => return none
     | some step => return (ends rest).map (step.append (.next .done), ·)
   | ⟨.name "return", _⟩ :: rest =>
-    if !state.inside then return none
+    if !state.inside then
+      -- the main program of C ends the run with its answer
+      if forms.syntax_.block then return none
+      match expression forms.syntax_ rest with
+      | some (raw, rest) => match ends rest with
+        | some after => return (← valueAs forms place .int raw).map (.quit · .done, after)
+        | none => return none
+      | none => return none
     match state.answer, ends rest with
     | none, some after => return some (.leave .done, after)
     | none, none => return none
@@ -1064,41 +1231,76 @@ def jumps (forms : Forms) (placed : List Placed) (ends : List Placed → Option 
         | none => return none
         | some after => return (← valueAs forms place t raw).map (.ret · .done, after)
       | none => return none
-  | ⟨.name f, _⟩ :: ⟨.mark "(", _⟩ :: rest =>
-    match arguments forms.syntax_ rest, called state.functions f with
-    | some (args, rest), some function =>
-      match ends rest with
+  | ⟨.name "sys", _⟩ :: ⟨.mark ".", _⟩ :: ⟨.name "exit", _⟩ :: ⟨.mark "(", _⟩ :: rest =>
+    if !forms.syntax_.block then return none
+    match arguments forms.syntax_ rest with
+    | some (.arg raw .none, rest) => match ends rest with
+      | some after => return (← valueAs forms place .int raw).map (.quit · .done, after)
       | none => return none
-      | some after =>
-        let names : Names := ⟨state.known, state.functions⟩
-        let block := forms.syntax_.block
+    | _ => return none
+  | ⟨.name "os", _⟩ :: ⟨.mark ".", _⟩ :: ⟨.name "abort", _⟩ :: ⟨.mark "(", _⟩ :: ⟨.mark ")", _⟩ :: rest =>
+    if !forms.syntax_.block then return none
+    return (ends rest).map (.abort .done, ·)
+  | ⟨.name "ctypes", _⟩ :: ⟨.mark ".", _⟩ :: ⟨.name "memset", _⟩ :: ⟨.mark "(", _⟩ :: ⟨.name x, _⟩ :: ⟨.mark ",", _⟩ :: ⟨.num n, _⟩ ::
+      ⟨.mark ",", _⟩ :: ⟨.name "ctypes", _⟩ :: ⟨.mark ".", _⟩ :: ⟨.name "sizeof", _⟩ :: ⟨.mark "(", _⟩ :: ⟨.name y, _⟩ :: ⟨.mark ")", _⟩ ::
+      ⟨.mark ")", _⟩ :: rest =>
+    if !forms.syntax_.block || x != y then return none
+    return (cleared state x (numberOf true n)).bind fun made => (ends rest).map (made, ·)
+  | _ =>
+    let some (raw, rest) := expression forms.syntax_ placed | return none
+    let some after := ends rest | return none
+    let block := forms.syntax_.block
+    let names := state.names
+    match raw with
+    | .call "exit" (.arg raw .none) =>
+      if block then return none
+      return (← valueAs forms place .int raw).map (.quit · .done, after)
+    | .call "abort" .none => if block then return none else return some (.abort .done, after)
+    | .call "memset" (.arg (.name x) (.arg value (.arg (.call "sizeof" (.arg (.name y) .none)) .none))) =>
+      if block || x != y then return none
+      return (cleared state x (some value)).map (·, after)
+    | _ =>
+      let (call, chained) := match raw with
+        | .un "yield" call => (call, true)
+        | .call "chain" (.arg (.call f args) .none) => if block then (.call f args, true) else (raw, false)
+        | _ => (raw, false)
+      match call with
+      | .call f args =>
         let made : Except String (Function × Expr) := do
-          let args ← (rawArguments args).mapM fun a =>
-            if block then exprPython forms names a else (exprC forms names a).map (·, false)
-          callOf names (if block then typed else fun t a => .ok (castTo t a.1)) f args
+          if block then ranAs names f chained
+          callOf names (fun t a => do
+            if block then typed t (← exprPython forms names a) else return castTo t (← exprC forms names a)) f (rawArguments args)
         match made with
-        | .ok (_, chain) =>
+        | .ok (function, chain) =>
           if ← valued place (Expr.names chain) then return some (.act function.name chain .done, after) else return none
         | .error question => if question != "" then askAt place question
                              return none
-    | _, _ => return none
-  | _ => return none
+      | _ => return none
+where
+  /-- The statement that gives each byte of an array one value. A parameter does not carry the size of its array. -/
+  cleared (state : State) (x : String) (value : Option Raw) : Option Program :=
+    match state.names.arrays.find? (·.name == x), value with
+    | some held, some (.num n _ _) => if held.parameter then none else some (.clear held.type x (n % 256) .done)
+    | some held, some (.un "-" (.num n _ _)) => if held.parameter then none else some (.clear held.type x ((256 - n % 256) % 256) .done)
+    | _, _ => none
 
 /-- 1 where no path reaches the end of the program. -/
 def Program.ends : Program → Bool
-  | .ret .. | .leave _ | .stop _ | .next _ => true
+  | .ret .. | .leave _ | .stop _ | .next _ | .quit .. | .abort _ => true
   | .done => false
   | .branch _ yes no rest => (Program.ends yes && Program.ends no) || Program.ends rest
   | .loop (.cmp .ne _ (.num _ n) (.num _ 0)) body rest => (n != 0 && !stops body) || Program.ends rest
   | .loop _ _ rest => Program.ends rest
-  | .set _ _ _ rest | .update _ _ _ rest | .out _ rest | .text _ rest | .act _ _ rest => Program.ends rest
+  | .set _ _ _ rest | .update _ _ _ rest | .out _ rest | .text _ rest | .act _ _ rest | .array _ _ _ _ rest | .store _ _ _ _ rest
+  | .clear _ _ _ rest => Program.ends rest
 where
   /-- 1 where the program can end the loop that holds it. -/
   stops : Program → Bool
     | .stop _ => true
     | .branch _ yes no rest => stops yes || stops no || stops rest
-    | .done | .ret .. | .leave _ | .next _ => false
-    | .loop _ _ rest | .set _ _ _ rest | .update _ _ _ rest | .out _ rest | .text _ rest | .act _ _ rest => stops rest
+    | .done | .ret .. | .leave _ | .next _ | .quit .. | .abort _ => false
+    | .loop _ _ rest | .set _ _ _ rest | .update _ _ _ rest | .out _ rest | .text _ rest | .act _ _ rest | .array _ _ _ _ rest
+    | .store _ _ _ _ rest | .clear _ _ _ rest => stops rest
 
 /-- The program of a part with the variables that its blocks declare first, each given 0 before it. -/
 def raised (nested : Bool) (part : Program) : Read Program := do
@@ -1156,6 +1358,102 @@ def plainWords (inside : Bool) : List Placed → List Placed
     then plainWords inside rest else ⟨.name word, at_⟩ :: rest
   | rest => rest
 
+/-- The first values of an array: a value, or a group of them. -/
+inductive First
+  | value (raw : Raw)
+  | group (parts : List First)
+  deriving Inhabited
+
+/-- The first values between two braces. -/
+partial def firstValues (syntax_ : Syntax_) (source : List Placed) : Option (List First × List Placed) :=
+  match source with
+  | ⟨.mark "}", _⟩ :: after => some ([], after)
+  | _ =>
+    let one : Option (First × List Placed) := match source with
+      | ⟨.mark "{", _⟩ :: rest => (firstValues syntax_ rest).map fun (parts, after) => (First.group parts, after)
+      | _ => (expression syntax_ source).map fun (raw, after) => (First.value raw, after)
+    match one with
+    | some (first, ⟨.mark "}", _⟩ :: after) => some ([first], after)
+    | some (first, ⟨.mark ",", _⟩ :: rest) => (firstValues syntax_ rest).map fun (more, after) => (first :: more, after)
+    | _ => none
+
+/-- The first values of an array in one row. A group fills a whole row of the sizes `rows`. -/
+partial def oneRow (rows : List Nat) (parts : List First) : Option (List Raw) :=
+  parts.foldl (fun made part => made.bind fun made =>
+    match part with
+    | .value raw => some (made ++ [raw])
+    | .group parts =>
+      let size := rows.foldl (· * ·) 1
+      (oneRow (rows.drop 1) parts).bind fun inner =>
+        if rows.isEmpty || made.length % size != 0 || inner.length > size then none
+        else some (made ++ inner ++ List.replicate (size - inner.length) (.num 0 false "0"))) (some [])
+
+/-- A C array: its sizes, its first values and what follows them. -/
+def arrayC (forms : Forms) (nested : Bool) (t : Ty) (x : String) (placed : List Placed) : Read (Option (Program × List Placed)) := do
+  let place := placeOf placed
+  let state ← get
+  if !fair x then
+    askAt place s!"{x}, which is no name of a variable in each language"
+    return none
+  if (state.known.lookup x).isSome || state.arrays.any (fun a => a.name == x && a.type != t) then
+    askAt place s!"a second {x} of another type"
+    return none
+  let (open_, rest) := match placed with
+    | ⟨.mark "[", _⟩ :: ⟨.mark "]", _⟩ :: rest => (true, rest)
+    | _ => (false, placed)
+  let some (raws, rest) := indexes forms.syntax_ rest | return none
+  let mut sizes := []
+  for raw in rawArguments raws do
+    let some (e, _) ← valueOf forms place raw | return none
+    sizes := sizes ++ [castTo .word e]
+  let (parts, after) ← match rest with
+    | ⟨.mark "=", _⟩ :: ⟨.mark "{", _⟩ :: rest => match firstValues forms.syntax_ rest with
+      | some (parts, after) => pure (some parts, after)
+      | none => return none
+    | _ => pure (none, rest)
+  -- each size after the first is a constant, or a variable that keeps it
+  let mut before := Program.done
+  let mut rows := []
+  let mut number := 1
+  for size in if open_ then sizes else sizes.drop 1 do
+    match size with
+    | .num _ n => rows := rows ++ [Expr.num .word n]
+    | _ =>
+      let kept := s!"{x}_{number}"
+      let some made ← assigned nested place kept .word size | return none
+      before := before.append made
+      rows := rows ++ [.var .word kept]
+    number := number + 1
+  let constant := fun (e : Expr) => match e with | .num _ n => some n.toNat | _ => none
+  let inner := rows.mapM constant
+  let mut first := []
+  if let some parts := parts then
+    let some flat := inner.bind (oneRow · parts) | return none
+    for raw in flat do
+      let some (e, _) ← valueOf forms place raw | return none
+      first := first ++ [castTo t e]
+  let row := (inner.map (·.foldl (· * ·) 1)).getD 0
+  let size ← if open_ then
+      if parts.isNone || row == 0 then return none
+      pure (Expr.num .word (((first.length + row - 1) / row * row : Nat) : Int))
+    else match sizes.head? with
+      | none => return none
+      | some head => pure (rows.foldl (fun size row => match size, row with
+        | .num _ a, .num _ b => .num .word (a * b)
+        | _, _ => .bin .mul .word size row) head)
+  -- the zeros at the end are the values that an array has with no others
+  let zero := fun (e : Expr) => match e with | .num _ n => n == 0 | _ => false
+  first := (first.reverse.dropWhile zero).reverse
+  let count := constant size
+  if !first.isEmpty then
+    match count with
+    | none => return none
+    | some n => if n < first.length then
+        askAt place s!"more first values than {x} has places"
+        return none
+  modify fun s => { s with seen := x :: s.seen, arrays := ⟨x, t, rows, count, false⟩ :: s.arrays.filter (·.name != x) }
+  return some (before.append (.array t x size (argumentChain first) .done), after)
+
 /-- The declarators after a type, up to the semicolon. -/
 partial def declared (forms : Forms) (nested : Bool) (t : Ty) (placed : List Placed) : Read (Option (Program × List Placed)) := do
   let place := placeOf placed
@@ -1170,10 +1468,17 @@ partial def declared (forms : Forms) (nested : Bool) (t : Ty) (placed : List Pla
     if state.seen.contains x then
       askAt place s!"a second {x} where the first is in scope"
       return none
-    if ((state.known.lookup x).getD t) != t then
+    if ((state.known.lookup x).getD t) != t || (state.arrays.any (·.name == x) && (rest.head?.map (·.token)) != some (.mark "[")) then
       askAt place s!"a second {x} of another type"
       return none
     match rest with
+    | ⟨.mark "[", at_⟩ :: rest =>
+      let some (first, rest) ← arrayC forms nested t x (⟨.mark "[", at_⟩ :: rest) | return none
+      let some (program, after) ← ending first rest | return none
+      -- the canonical form gives an array its zeros in a statement after it
+      let zeros := bare (tokensOf false s!"memset({x}, 0, sizeof({x}));")
+      if bare (after.take zeros.length) == zeros then return some (program, after.drop zeros.length)
+      return some (program, after)
     | ⟨.mark "=", _⟩ :: value =>
       let some (raw, rest) := expression forms.syntax_ value | return none
       let some e ← valueAs forms place t raw | return none
@@ -1186,23 +1491,95 @@ partial def declared (forms : Forms) (nested : Bool) (t : Ty) (placed : List Pla
       ending first rest
   | _ => return none
 
+/-- The type of a place that a statement gives a value: a variable or an element. -/
+def placeC (forms : Forms) (place : Nat) (raw : Raw) : Read (Option Expr) := do
+  let state ← get
+  match raw with
+  | .name x =>
+    if !state.seen.contains x then
+      askAt place s!"{x}, which no declaration in scope gives"
+      return none
+    if state.names.arrays.any (·.name == x) then return none
+    return some (.var ((state.known.lookup x).getD .word) x)
+  | .at_ .. => return (← valueOf forms place raw).map (·.1)
+  | _ => return none
+
+/-- The program that gives a place the value of an expression. -/
+def gives (nested : Bool) (place : Nat) (target e : Expr) : Read (Option Program) := do
+  match target with
+  | .var t x => assigned nested place x t (castTo t e)
+  | .at_ t x i => return some (.store t x i (castTo t e) .done)
+  | _ => return none
+
+/-- 1 where the expression holds a call. -/
+def Expr.calling : Expr → Bool
+  | .call .. => true
+  | .var .. | .num .. | .none | .ref .. => false
+  | .bin _ _ l r | .cmp _ _ l r | .both l r | .either l r | .arg l r => Expr.calling l || Expr.calling r
+  | .un _ _ l | .cast _ l | .unless l | .at_ _ _ l => Expr.calling l
+  | .pick _ t a b => Expr.calling t || Expr.calling a || Expr.calling b
+
+/-- An assignment of C to one place or to more, and one that holds an operator. -/
+partial def assignmentC (forms : Forms) (nested : Bool) (placed : List Placed) : Read (Option (Program × List Placed)) := do
+  let place := placeOf placed
+  let stepped := fun (mark : String) => if mark == "++" then some Bin.add else if mark == "--" then some Bin.sub else none
+  let changed := fun (op : Bin) (raw : Raw) (e : Expr) (rest : List Placed) => do
+    let ⟨.mark ";", _⟩ :: after := rest | return none
+    let some target ← placeC forms place raw | return none
+    if !(← valued place (match target with | .var _ x => [x] | _ => [])) then return none
+    -- the index of the element runs twice here
+    if Expr.calling target then return none
+    match target with
+    | .var .word x => return some (.update op x (if op.shifts then counted e else castTo .word e) .done, after)
+    | _ => return (← gives nested place target (joined op target e)).map (·, after)
+  match placed with
+  | ⟨.mark mark, _⟩ :: rest =>
+    let some op := stepped mark | return none
+    let some (raw, rest) := single forms.syntax_ rest | return none
+    changed op raw (.num .int 1) rest
+  | _ =>
+    let some (raw, rest) := single forms.syntax_ placed | return none
+    match rest with
+    | ⟨.mark "=", _⟩ :: _ =>
+      let mut targets := [raw]
+      let mut rest := rest.drop 1
+      while true do
+        match single forms.syntax_ rest with
+        | some (next, ⟨.mark "=", _⟩ :: more) =>
+          targets := next :: targets
+          rest := more
+        | _ => break
+      let some (value, ⟨.mark ";", _⟩ :: after) := expression forms.syntax_ rest | return none
+      let some (e, _) ← valueOf forms place value | return none
+      let mut program := Program.done
+      let mut value := e
+      for raw in targets do
+        let some target ← placeC forms place raw | return none
+        if targets.length > 1 && Expr.calling target then return none
+        let some made ← gives nested place target value | return none
+        program := program.append made
+        -- the value of an assignment is the value of its place after it
+        value := match e with | .num .. => castTo target.type value | _ => target
+      return some (program, after)
+    | ⟨.mark mark, _⟩ :: rest =>
+      match stepped mark with
+      | some op => changed op raw (.num .int 1) rest
+      | none =>
+        let word := String.ofList (mark.toList.dropLast)
+        let some (op, _) := forms.bins.find? (fun (_, form) => match form with | .bin m _ _ => m == word && mark.endsWith "=" | _ => false) | return none
+        let some (value, rest) := expression forms.syntax_ rest | return none
+        let some (e, _) ← valueOf forms place value | return none
+        changed op raw e rest
+    | _ => return none
+
 /-- A statement of C with no block in it. -/
 def simpleC (language : Language) (forms : Forms) (nested : Bool) (placed : List Placed) : Read (Option (Program × List Placed)) := do
-  let place := placeOf placed
   let mark := (← get).holes.length
   if let some made ← shared language forms placed then return some made
   if (← get).holes.length != mark then return none
   if let some (t, rest) := typeAt forms.syntax_.types (plainWords true placed) then return ← declared forms nested t rest
-  if let ⟨.name x, _⟩ :: ⟨.mark "=", _⟩ :: value := placed then
-    let state ← get
-    if let some (raw, ⟨.mark ";", _⟩ :: after) := expression forms.syntax_ value then
-      if !state.seen.contains x then
-        askAt place s!"{x}, which no declaration in scope gives"
-        return none
-      let t := (state.known.lookup x).getD .word
-      let some e ← valueAs forms place t raw | return none
-      return (← assigned nested place x t e).map (·, after)
-    return none
+  if let some made ← assignmentC forms nested placed then return some made
+  if (← get).holes.length != mark then return none
   jumps forms placed fun rest => match rest with
     | ⟨.mark ";", _⟩ :: after => some after
     | _ => none
@@ -1305,33 +1682,55 @@ where
 
 end
 
-/-- The parameters of a function of C up to the parenthesis that closes them. A declaration can leave out a name. -/
-partial def parametersC (forms : Forms) (placed : List Placed) : Option (List (String × Ty) × List Placed) :=
+/-- The parameters of a function of C up to the parenthesis that closes them, each with the sizes of its rows. A
+declaration can leave out a name. -/
+partial def parametersC (forms : Forms) (placed : List Placed) : Option (List (Parameter × List Expr) × List Placed) :=
   match placed with
   | ⟨.mark ")", _⟩ :: after => some ([], after)
   | ⟨.name "void", _⟩ :: ⟨.mark ")", _⟩ :: after => some ([], after)
   | _ => (typeAt forms.syntax_.types (plainWords true placed)).bind fun (t, rest) =>
+    let (star, rest) := match rest with
+      | ⟨.mark "*", _⟩ :: rest => (true, plainWords true rest)
+      | rest => (false, rest)
     let (x, rest) := match rest with
       | ⟨.name x, _⟩ :: rest => (x, rest)
       | _ => ("", rest)
-    match rest with
-    | ⟨.mark ")", _⟩ :: after => some ([(x, t)], after)
-    | ⟨.mark ",", _⟩ :: more => (parametersC forms more).map fun (others, after) => ((x, t) :: others, after)
-    | _ => none
+    let (open_, rest) := match rest with
+      | ⟨.mark "[", _⟩ :: ⟨.mark "]", _⟩ :: rest => (true, rest)
+      | rest => (false, rest)
+    (indexes forms.syntax_ rest).bind fun (sizes, rest) =>
+      let sizes := rawArguments sizes
+      -- C reads no more of the first size than its place
+      let rows := (if open_ then sizes else sizes.drop 1).mapM fun size => match size with
+        | .num n _ _ => some (Expr.num .word n)
+        | _ => none
+      rows.bind fun rows =>
+        let array := star || open_ || !sizes.isEmpty
+        if star && (open_ || !sizes.isEmpty) then none
+        else
+          let one : Parameter × List Expr := (⟨x, t, array⟩, rows)
+          match rest with
+          | ⟨.mark ")", _⟩ :: after => some ([one], after)
+          | ⟨.mark ",", _⟩ :: more => (parametersC forms more).map fun (others, after) => (one :: others, after)
+          | _ => none
 
 /-- The body of a function, read with its parameters alone in scope. -/
-def bodied (place : Nat) (f : Function) (body : Read Program) : Read Function := do
+def bodied (place : Nat) (f : Function) (rows : List (List Expr)) (body : Read Program) : Read Function := do
   let before ← get
-  for (x, _) in f.parameters do
+  let names := f.parameters.map (·.name)
+  for x in names do
     if !fair x then askAt place s!"{x}, which is no name of a variable in each language"
-  let names := f.parameters.map (·.1)
   if names.eraseDups.length != names.length then askAt place s!"two parameters of {f.name} with one name"
-  modify fun s => { s with known := f.parameters, sure := names, seen := names, lifted := [], answer := f.answer, inside := true, step := none }
+  let arrays := ((f.parameters.zip (rows ++ List.replicate f.parameters.length [])).filter (·.1.array)).map
+    fun (p, rows) => (⟨p.name, p.type, rows, none, true⟩ : Array_)
+  modify fun s => { s with
+    known := f.values, sure := f.values.map (·.1), seen := names, lifted := [], answer := f.answer, inside := true, step := none, arrays := arrays }
   let mark := (← get).holes.length
   let body ← body
   if f.answer.isSome && !Program.ends body && (← get).holes.length == mark then
     askAt place s!"a path of {f.name} that gives no answer"
-  modify fun s => { s with known := before.known, sure := before.sure, seen := before.seen, lifted := [], answer := none, inside := false, step := none }
+  modify fun s => { s with
+    known := before.known, sure := before.sure, seen := before.seen, lifted := [], answer := none, inside := false, step := none, arrays := [] }
   return { f with body := body }
 
 /-- `f` among the functions that a call can reach. -/
@@ -1352,9 +1751,12 @@ partial def partsC (language : Language) (forms : Forms) (functions : List Funct
     fun head => bare (tokensOf false head) ++ [.mark "{"]
   match placed with
   | [] => return (functions, main)
+  | ⟨.mark ";", _⟩ :: after =>
+    modify ({ · with rest := after })
+    partsC language forms functions main
   | _ =>
     if let some head := heads.find? (fun head => bare (placed.take head.length) == head) then
-      modify ({ · with rest := placed.drop head.length, known := [], sure := [], seen := [], lifted := [] })
+      modify ({ · with rest := placed.drop head.length, known := [], sure := [], seen := [], lifted := [], arrays := [] })
       let program ← blockC language forms false
       if main.isSome then askAt place "a second main"
       return ← partsC language forms functions (some program)
@@ -1364,11 +1766,12 @@ partial def partsC (language : Language) (forms : Forms) (functions : List Funct
       | _ => (typeAt forms.syntax_.types start).map fun (t, rest) => (some t, rest)
     if let some (answer, ⟨.name name, _⟩ :: ⟨.mark "(", _⟩ :: rest) := answer then
       if let some (parameters, after) := parametersC forms rest then
-        let f : Function := ⟨name, parameters, answer, .done⟩
+        let f : Function := ⟨name, parameters.map (·.1), answer, .done⟩
         match after with
         | ⟨.mark ";", _⟩ :: after =>
           if name != "main" then
-            if !(← get).functions.any (·.name == name) then entered f
+            -- a declaration of a function of the library changes nothing
+            if !["abort", "exit", "memset"].contains name && !(← get).functions.any (·.name == name) then entered f
             modify ({ · with rest := after })
             return ← partsC language forms functions main
         | ⟨.mark "{", _⟩ :: body =>
@@ -1377,7 +1780,7 @@ partial def partsC (language : Language) (forms : Forms) (functions : List Funct
             if functions.any (·.name == name) then askAt place s!"a second function {name}"
             entered f
             modify ({ · with rest := body })
-            let whole ← bodied place f (blockC language forms false)
+            let whole ← bodied place f (parameters.map (·.2)) (blockC language forms false)
             entered whole
             return ← partsC language forms (functions ++ [whole]) main
         | _ => pure ()
@@ -1422,6 +1825,9 @@ def simplePython (language : Language) (forms : Forms) (nested : Bool) (placed :
   let state ← get
   let value := fun (x : String) (note : Option Ty) (words : List Placed) => do
     let some (raw, after) := expression forms.syntax_ words | return none
+    if state.arrays.any (·.name == x) then
+      askAt place s!"a second {x} of another type"
+      return none
     match note, state.known.lookup x with
     | some t, some old =>
       if t != old then
@@ -1436,7 +1842,31 @@ def simplePython (language : Language) (forms : Forms) (nested : Bool) (placed :
       let some e ← valueAlone forms place raw | return none
       return (← assigned nested place x e.type e).map (·, after)
   match placed with
+  | ⟨.name x, _⟩ :: ⟨.mark "=", _⟩ :: ⟨.mark "(", at_⟩ :: rest =>
+    match typeAt forms.syntax_.types rest with
+    | some (t, ⟨.mark "*", _⟩ :: words) =>
+      -- a new array: its type, its size and its first values
+      let some (size, ⟨.mark ")", _⟩ :: ⟨.mark "(", _⟩ :: words) := expression forms.syntax_ words | return none
+      let some (first, after) := arguments forms.syntax_ words | return none
+      if !fair x || (state.known.lookup x).isSome || state.seen.contains x || state.arrays.any (fun a => a.name == x && a.type != t) then
+        askAt place s!"{x}, which is no name of a new array here"
+        return none
+      let some size ← valueAs forms place .word size | return none
+      let mut made := []
+      for raw in rawArguments first do
+        let some e ← valueAs forms place t raw | return none
+        made := made ++ [e]
+      let count := match size with | .num _ n => some n.toNat | _ => none
+      if !made.isEmpty && (count.getD 0) < made.length then return none
+      modify fun s => { s with seen := x :: s.seen, arrays := ⟨x, t, [], count, false⟩ :: s.arrays.filter (·.name != x) }
+      return some (.array t x size (argumentChain made) .done, after)
+    | _ => value x none (⟨.mark "(", at_⟩ :: rest)
   | ⟨.name x, _⟩ :: ⟨.mark "=", _⟩ :: words => value x none words
+  | ⟨.name _, _⟩ :: ⟨.mark "[", _⟩ :: _ =>
+    let some (raw, ⟨.mark "=", _⟩ :: words) := single forms.syntax_ placed | return none
+    let some (.at_ t x i, _) ← valueOf forms place raw | return none
+    let some (raw, after) := expression forms.syntax_ words | return none
+    return (← valueAs forms place t raw).map (.store t x i · .done, after)
   | ⟨.name x, _⟩ :: ⟨.mark ":", _⟩ :: rest =>
     match typeAt forms.syntax_.types rest with
     | some (t, ⟨.mark "=", _⟩ :: words) => value x (some t) words
@@ -1533,17 +1963,23 @@ def headPython (forms : Forms) (line : Line) (body : List Line) : Option Functio
   let answers := body.any fun l => match l.words with
     | ⟨.name "return", _⟩ :: _ :: _ => true
     | _ => false
-  let rec parameters : Nat → List Placed → Option (List (String × Ty) × List Placed)
+  let rec parameters : Nat → List Placed → Option (List Parameter × List Placed)
     | 0, _ => none
     | n + 1, placed => match placed with
       | ⟨.mark ")", _⟩ :: after => some ([], after)
       | ⟨.name x, _⟩ :: rest =>
-        let (t, rest) := match rest with
-          | ⟨.mark ":", _⟩ :: note => (typeAt forms.syntax_.types note).getD (.word, rest)
-          | _ => (.word, rest)
+        let (t, array, rest) := match rest with
+          | ⟨.mark ":", _⟩ :: ⟨.name "ctypes", _⟩ :: ⟨.mark ".", _⟩ :: ⟨.name "POINTER", _⟩ :: ⟨.mark "(", _⟩ :: note =>
+            match typeAt forms.syntax_.types note with
+            | some (t, ⟨.mark ")", _⟩ :: after) => (t, true, after)
+            | _ => (.word, false, rest)
+          | ⟨.mark ":", _⟩ :: note => match typeAt forms.syntax_.types note with
+            | some (t, after) => (t, false, after)
+            | none => (.word, false, rest)
+          | _ => (.word, false, rest)
         match rest with
-        | ⟨.mark ")", _⟩ :: after => some ([(x, t)], after)
-        | ⟨.mark ",", _⟩ :: more => (parameters n more).map fun (others, after) => ((x, t) :: others, after)
+        | ⟨.mark ")", _⟩ :: after => some ([⟨x, t, array⟩], after)
+        | ⟨.mark ",", _⟩ :: more => (parameters n more).map fun (others, after) => (⟨x, t, array⟩ :: others, after)
         | _ => none
       | _ => none
   match line.words with
@@ -1557,13 +1993,58 @@ def headPython (forms : Forms) (line : Line) (body : List Line) : Option Functio
     | _ => none
   | _ => none
 
+/-- The loop that runs a chain of calls. Python counts each call that waits for another, and it stops at about 1000. In a
+chain, a function hands back the call that it waits for, and so no call waits in another. -/
+def chainText : String :=
+"def chain(call):
+    waiting, answer = [call], None
+    while waiting:
+        try:
+            waiting.append(waiting[-1].send(answer))
+            answer = None
+        except StopIteration as end:
+            waiting.pop()
+            answer = end.value
+    return answer
+"
+
+/-- The class whose functions chain the operators on the values of a type, each with its form of the tables. Python reads
+at most 200 parentheses in each other, and a chain holds none in another. -/
+def classText (language : Language) (t : Ty) : String :=
+  let rows := if t == .word then language.rows else language.signed
+  let name := if t == .word then "U32" else "I32"
+  let form := fun (word : String) => (((rowIn rows word).probe.splitOn "answer = ").getD 1 "")
+  let two := fun (word result : String) =>
+    s!"    def {word}(left, right):\n        return {result}({form word})\n\n" ++
+      (if word == "shl" || word == "shr" then "" else s!"    def r_{word}(right, left):\n        return {result}({form word})\n\n")
+  let one := fun (word body result : String) => s!"    def {linkName word}(left):\n        return {result}({body})\n\n"
+  s!"class {name}(int):\n" ++ String.join (Bin.all.map fun op => two op.word name) ++ String.join (Cmp.all.map fun op => two op.word "I32") ++
+    String.join (Un.all.map fun op => one op.word (form op.word) name) ++ one "unless" (form "unless") "I32" ++
+    one "u32" language.layout.toWord "U32" ++ s!"    def i32(left):\n        return I32({language.layout.toInt})\n"
+
+/-- How many parentheses of a line lie in each other at most. -/
+def nested (words : List Placed) : Nat :=
+  (words.foldl (fun (depth, most) p => match p.token with
+    | .mark "(" | .mark "[" => (depth + 1, max most (depth + 1))
+    | .mark ")" | .mark "]" => (depth - 1, most)
+    | _ => (depth, most)) (0, 0)).2
+
 def sourcePython (language : Language) (forms : Forms) (text : String) : Read Source := do
   let lines := linesOf text
   let lines := lines.dropWhile fun line => match line.words with
-    | [⟨.name "import", _⟩, ⟨.name module, _⟩] => module == "ctypes" || module == "math"
+    | [⟨.name "import", _⟩, ⟨.name module, _⟩] => ["ctypes", "math", "sys", "os"].contains module
     | _ => false
+  -- the parts that the writer puts in front of a program, each of them whole
+  let (lines, chaining) := [chainText, classText language .word, classText language .int].foldl (fun (lines, chaining) part =>
+    let own := linesOf part
+    let same := (lines.take own.length).length == own.length &&
+      ((lines.take own.length).zip own).all fun (a, b) => a.margin == b.margin && bare a.words == bare b.words
+    if same then (lines.drop own.length, chaining || part == chainText) else (lines, chaining)) (lines, false)
   if let some first := lines.head? then
     if first.margin != 0 then askAt 1 "a margin before the first line"
+  for line in lines do
+    if nested line.words > 199 || line.margin > 396 then
+      askAt (placeOf line.words) "a line with more parts in each other than Python reads"
   -- the heads come first, since a function can call one after it
   let rec parts : Nat → List Line → List (Line × List Line) × List Line
     | 0, lines => ([], lines)
@@ -1583,14 +2064,21 @@ def sourcePython (language : Language) (forms : Forms) (text : String) : Read So
         askAt (placeOf line.words) s!"{f.name}, which is no name of a function in each language"
       if (← get).functions.any (·.name == f.name) then askAt (placeOf line.words) s!"a second function {f.name}"
       entered f
+      if body.any fun l => l.words.any (·.token == .name "yield") then
+        if !chaining then askAt (placeOf line.words) s!"{f.name}, a chain that nothing runs"
+        modify fun s => { s with chains := f.name :: s.chains }
       heads := heads ++ [(f, line, body)]
   let mut made := []
   for (f, line, body) in heads do
+    -- the line that makes a chain of a function with no other call in it
+    let body := match body with
+      | ⟨_, [⟨.name "yield", _⟩, ⟨.name "from", _⟩, ⟨.mark "(", _⟩, ⟨.mark ")", _⟩]⟩ :: rest => rest
+      | body => body
     if body.isEmpty then askAt (placeOf line.words) (wordsOf line.words)
-    let whole ← bodied (placeOf line.words) f (blockPython language forms false body)
+    let whole ← bodied (placeOf line.words) f [] (blockPython language forms false body)
     entered whole
     made := made ++ [whole]
-  modify ({ · with known := [], sure := [], seen := [], lifted := [] })
+  modify ({ · with known := [], sure := [], seen := [], lifted := [], arrays := [] })
   let main ← blockPython language forms false main
   return ⟨made, main⟩
 
@@ -1598,44 +2086,77 @@ def sourcePython (language : Language) (forms : Forms) (text : String) : Read So
 
 def Expr.calls : Expr → List String
   | .call _ f args => f :: Expr.calls args
-  | .var .. | .num .. | .none => []
+  | .var .. | .num .. | .none | .ref .. => []
   | .bin _ _ l r | .cmp _ _ l r | .both l r | .either l r | .arg l r => Expr.calls l ++ Expr.calls r
-  | .un _ _ l | .cast _ l | .unless l => Expr.calls l
+  | .un _ _ l | .cast _ l | .unless l | .at_ _ _ l => Expr.calls l
   | .pick _ t a b => Expr.calls t ++ Expr.calls a ++ Expr.calls b
 
-/-- The calls of each expression of a program, one list for each expression. -/
-def Program.calls : Program → List (List String)
+/-- The parts of a program that run in an order: each expression, and each function that a statement calls. The parts of
+one statement whose order C does not give are the two sides of an `arg`. -/
+def Program.parts : Program → List (Option String × Expr)
   | .done => []
-  | .set _ _ e rest | .update _ _ e rest | .out e rest | .ret e rest => Expr.calls e :: Program.calls rest
-  | .act f args rest => (f :: Expr.calls args) :: Program.calls rest
-  | .branch t yes no rest => Expr.calls t :: (Program.calls yes ++ Program.calls no ++ Program.calls rest)
-  | .loop t body rest => Expr.calls t :: (Program.calls body ++ Program.calls rest)
-  | .text _ rest | .leave rest | .stop rest | .next rest => Program.calls rest
+  | .set _ _ e rest | .update _ _ e rest | .out e rest | .ret e rest | .quit e rest => (none, e) :: Program.parts rest
+  | .act f args rest => (some f, args) :: Program.parts rest
+  | .store _ _ i e rest => (none, .arg i (.arg e .none)) :: Program.parts rest
+  | .array _ _ n first rest => (none, .arg n first) :: Program.parts rest
+  | .branch t yes no rest => (none, t) :: (Program.parts yes ++ Program.parts no ++ Program.parts rest)
+  | .loop t body rest => (none, t) :: (Program.parts body ++ Program.parts rest)
+  | .text _ rest | .leave rest | .stop rest | .next rest | .clear _ _ _ rest | .abort rest => Program.parts rest
 
-def Program.writes : Program → Bool
-  | .out .. | .text .. => true
+/-- The functions that a program calls. -/
+def Program.calls (p : Program) : List String := (Program.parts p).flatMap fun (f, e) => f.toList ++ Expr.calls e
+
+/-- 1 where a program does what a caller sees past its answer. That is an output, an end of the run, or a store in one
+of the caller's arrays. -/
+def Program.shows (arrays : List String) : Program → Bool
+  | .out .. | .text .. | .quit .. | .abort _ => true
   | .done => false
-  | .branch _ yes no rest => Program.writes yes || Program.writes no || Program.writes rest
-  | .loop _ body rest => Program.writes body || Program.writes rest
-  | .set _ _ _ rest | .update _ _ _ rest | .act _ _ rest | .ret _ rest | .leave rest | .stop rest | .next rest =>
-    Program.writes rest
+  | .store _ x _ _ rest => arrays.contains x || Program.shows arrays rest
+  | .clear _ x _ rest => arrays.contains x || Program.shows arrays rest
+  | .branch _ yes no rest => Program.shows arrays yes || Program.shows arrays no || Program.shows arrays rest
+  | .loop _ body rest => Program.shows arrays body || Program.shows arrays rest
+  | .set _ _ _ rest | .update _ _ _ rest | .act _ _ rest | .ret _ rest | .leave rest | .stop rest | .next rest
+  | .array _ _ _ _ rest => Program.shows arrays rest
 
-/-- The functions that write an output, or that call one that does. -/
-def writers (source : Source) : List String :=
-  let direct := (source.functions.filter (fun f => Program.writes f.body)).map (·.name)
-  (List.range source.functions.length).foldl (fun found _ =>
-    (source.functions.filter fun f => found.contains f.name || (Program.calls f.body).any (·.any found.contains)).map (·.name)) direct
+/-- `found` with each function that calls one of it, until no more come. -/
+partial def callers (calls : List (String × List String)) (found : Std.HashSet String) : Std.HashSet String :=
+  let more := calls.foldl (fun found (f, gs) => if !found.contains f && gs.any found.contains then found.insert f else found) found
+  if more.size == found.size then found else callers calls more
+
+/-- The functions that a caller sees past their answers, and those that call one. -/
+def writers (source : Source) : Std.HashSet String :=
+  let direct := (source.functions.filter fun f => Program.shows ((f.parameters.filter (·.array)).map (·.name)) f.body).map (·.name)
+  callers (source.functions.map fun f => (f.name, Program.calls f.body)) (Std.HashSet.ofList direct)
+
+/-- 1 where the value of the expression can depend on what a call does. -/
+def Expr.touched : Expr → Bool
+  | .call .. | .at_ .. => true
+  | .var .. | .num .. | .none | .ref .. => false
+  | .bin _ _ l r | .cmp _ _ l r | .both l r | .either l r | .arg l r => Expr.touched l || Expr.touched r
+  | .un _ _ l | .cast _ l | .unless l => Expr.touched l
+  | .pick _ t a b => Expr.touched t || Expr.touched a || Expr.touched b
+
+/-- 1 where one side of an operator holds a call of `writers`, and the other side can depend on it. -/
+def Expr.mixed (writers : Std.HashSet String) : Expr → Bool
+  | .bin _ _ l r | .cmp _ _ l r | .arg l r =>
+    let writes := fun (e : Expr) => (Expr.calls e).any writers.contains
+    (writes l && Expr.touched r) || (Expr.touched l && writes r) || Expr.mixed writers l || Expr.mixed writers r
+  | .both l r | .either l r => Expr.mixed writers l || Expr.mixed writers r
+  | .un _ _ l | .cast _ l | .unless l | .at_ _ _ l | .call _ _ l => Expr.mixed writers l
+  | .pick _ t a b => Expr.mixed writers t || Expr.mixed writers a || Expr.mixed writers b
+  | .var .. | .num .. | .none | .ref .. => false
 
 /-- The questions of a whole source. C does not give the order of two calls in one expression, and Python does. The
-two outputs thus differ where one of the calls writes. A name also belongs to one thing alone. -/
+two runs thus differ where one of the calls does more than give its answer. A name also belongs to one thing alone. -/
 def whole (source : Source) : List String :=
   let writers := writers source
   let programs := source.main :: source.functions.map (·.body)
   let names := source.functions.map (·.name)
-  let mixed := (programs.flatMap Program.calls).filter fun calls => 1 < calls.length && calls.any writers.contains
-  let variables := source.main.sets.map (·.1) ++ source.functions.flatMap (fun f => f.parameters.map (·.1) ++ f.body.sets.map (·.1))
-  let absent := (programs.flatMap Program.calls).flatten.eraseDups.filter fun f => !names.contains f
-  (absent.map fun f => s!"the function {f}, which the source declares and does not hold") ++ (mixed.map fun calls => s!"two calls in one expression where one writes an output: {", ".intercalate calls}") ++
+  let mixed := (programs.flatMap Program.parts).filter fun part => Expr.mixed writers part.2
+  let variables := source.main.sets.map (·.1) ++ source.functions.flatMap (fun f => f.parameters.map (·.name) ++ f.body.sets.map (·.1))
+  let absent := (programs.flatMap Program.calls).eraseDups.filter fun f => !names.contains f
+  (absent.map fun f => s!"the function {f}, which the source declares and does not hold") ++
+    (mixed.map fun part => s!"two calls in one expression where one does more than answer: {", ".intercalate (Expr.calls part.2)}") ++
     (variables.eraseDups.filter names.contains).map fun x => s!"{x}, which is a variable and a function"
 
 /-- The program of a source, or each question that the source has. -/
@@ -1689,11 +2210,20 @@ def rawC (forms : Forms) : Expr → Raw
   | .either left right => .bin "||" (rawC forms left) (rawC forms right)
   | .pick _ test yes no => .pick false (rawC forms test) (rawC forms yes) (rawC forms no)
   | .call _ f args => .call f (rawC forms args)
+  | .at_ _ x i => .at_ x (.arg (placed_ i (rawC forms i)) .none)
+  | .ref _ x => .name x
   | .arg first rest => .arg (rawC forms first) (rawC forms rest)
   | .none => .none
+where
+  /-- An index as C holds it. Its place takes the sign off, and so the cast has no text. -/
+  placed_ (i : Expr) (raw : Raw) : Raw := match i, raw with
+    | .num _ n, _ => if n < 2147483648 then numberC .int n else raw
+    | .cast .word _, .un _ raw => raw
+    | _, _ => raw
 
 /-- 1 where the text of a value in Python does not show its type. -/
 def looseIn : Expr → Bool
+  | .at_ .. | .ref .. => false
   | .num .. => true
   | .cast .word e => condition e
   | e => condition e
@@ -1704,10 +2234,17 @@ def usualIn : Expr → Ty
   | .cast .word e => if condition e then .int else .word
   | e => e.type
 
+/-- A call of Python. One of a chain hands the call back from another chain, and else the loop runs it. -/
+def callRaw (forms : Forms) (f : String) (args : Raw) : Raw :=
+  if !forms.chains.contains f then .call f args
+  else if forms.inChain then .un "yield" (.call f args) else .call "chain" (.arg (.call f args) .none)
+
 mutual
 
 /-- An expression in the canonical forms of Python. The place of a loose value gives its type. -/
 partial def rawPython (forms : Forms) : Expr → Raw
+  | .at_ _ x i => .at_ x (.arg (rawPython forms i) .none)
+  | .ref _ x => .name x
   | .var _ x => .name x
   | .num _ n => if n < 0 then .un "-" (.num (-n).toNat true (toString (-n).toNat)) else .num n.toNat true (toString n.toNat)
   | .bin op t left right =>
@@ -1722,7 +2259,7 @@ partial def rawPython (forms : Forms) : Expr → Raw
   | .pick t test yes no =>
     let (a, b) := pair forms t yes no
     .pick true (testRaw forms test) a b
-  | .call _ f args => .call f (rawPython forms args)
+  | .call _ f args => callRaw forms f (rawPython forms args)
   | .arg first rest => .arg (rawPython forms first) (rawPython forms rest)
   | .none => .none
   | e => .un "int" (testRaw forms e)
@@ -1755,15 +2292,45 @@ partial def testRaw (forms : Forms) : Expr → Raw
 
 end
 
+/-- How deep an expression goes. -/
+def Expr.height : Expr → Nat
+  | .var .. | .num .. | .none | .ref .. => 0
+  | .bin _ _ l r | .cmp _ _ l r | .both l r | .either l r => max (Expr.height l) (Expr.height r) + 1
+  | .arg l r => max (Expr.height l) (Expr.height r)
+  | .un _ _ l | .cast _ l | .unless l | .at_ _ _ l | .call _ _ l => Expr.height l + 1
+  | .pick _ t a b => max (Expr.height t) (max (Expr.height a) (Expr.height b)) + 1
+
+/-- An expression as a chain, along its deeper sides. -/
+partial def linked (forms : Forms) (e : Expr) : Raw :=
+  let part := fun (e : Expr) => if Expr.height e > 30 then linked forms e else alone forms e
+  let step := fun (word : String) (shift : Bool) (l r : Expr) =>
+    if shift || Expr.height l ≥ Expr.height r then Raw.bin ("." ++ word) (linked forms l) (part r)
+    else Raw.bin (".r_" ++ word) (linked forms r) (part l)
+  match e with
+  | .bin op _ l r => step op.word op.shifts l r
+  | .cmp op _ l r => step op.word false l r
+  | .un op _ l => .un ("." ++ linkName op.word) (linked forms l)
+  | .unless l => .un ".unless" (linked forms l)
+  | .cast t l => .un (if t == .word then ".u32" else ".i32") (linked forms l)
+  | e => .un (if e.type == .word then "U32" else "I32") (alone forms e)
+
+/-- An expression of Python: its plain form, and a chain where the plain form is deeper than Python reads. -/
+def unbroken (forms : Forms) (e : Expr) (plain : Raw) : Raw :=
+  if Expr.height e ≤ 30 then plain
+  else if nested (tokensOf true plain.shown) ≤ 150 then plain else linked forms e
+
 /-- What the writer needs of a language. -/
 structure Writer where
   language : Language
   forms : Forms
 
 def Writer.block (w : Writer) : Bool := w.language.layout.block
-def Writer.value (w : Writer) (e : Expr) : Raw := if w.block then rawPython w.forms e else rawC w.forms e
-def Writer.single (w : Writer) (e : Expr) : Raw := if w.block then alone w.forms e else rawC w.forms e
-def Writer.test (w : Writer) (e : Expr) : String := (if w.block then testRaw w.forms e else rawC w.forms e).shown
+def Writer.value (w : Writer) (e : Expr) : Raw := if w.block then unbroken w.forms e (rawPython w.forms e) else rawC w.forms e
+def Writer.single (w : Writer) (e : Expr) : Raw := if w.block then unbroken w.forms e (alone w.forms e) else rawC w.forms e
+def Writer.test (w : Writer) (e : Expr) : String := (if w.block then unbroken w.forms e (testRaw w.forms e) else rawC w.forms e).shown
+/-- An index or a size. -/
+def Writer.place (w : Writer) (e : Expr) : String := (if w.block then unbroken w.forms e (rawPython w.forms e) else rawC.placed_ e (rawC w.forms e)).shown
+def Writer.list (w : Writer) (e : Expr) : String := ", ".intercalate ((argumentsOf e).map fun e => (w.value e).shown)
 def Writer.stop (w : Writer) : String := if w.block then "" else ";"
 
 /-- The statement that gives `x` its first value. -/
@@ -1788,11 +2355,28 @@ def linesFrom (w : Writer) (margin : String) : Program → List String → List 
     let form := if e.type == .word then w.language.layout.showWord else w.language.layout.showInt
     one (fillForm form { raws := [("right", w.single e)] }) rest known
   | .text t rest, known => one (fillForm (rowOf w.language "out").probe { text := t }) rest known
-  | .act f args rest, known => one ((Raw.call f (w.value args)).shown ++ w.stop) rest known
+  | .act f args rest, known =>
+    let call := if w.block then callRaw w.forms f (rawPython w.forms args) else .call f (rawC w.forms args)
+    -- a call that is a whole statement has no parentheses around it
+    let shown := match call with | .un "yield" call => "yield " ++ call.shown | call => call.shown
+    one (shown ++ w.stop) rest known
   | .ret e rest, known => one ("return " ++ (w.value e).shown ++ w.stop) rest known
   | .leave rest, known => one ("return" ++ w.stop) rest known
   | .stop rest, known => one ("break" ++ w.stop) rest known
   | .next rest, known => one ("continue" ++ w.stop) rest known
+  | .quit e rest, known => one ((if w.block then "sys.exit(" else "exit(") ++ (w.value e).shown ++ ")" ++ w.stop) rest known
+  | .abort rest, known => one (if w.block then "os.abort()" else "abort();") rest known
+  | .store _ x i e rest, known => one (x ++ "[" ++ w.place i ++ "] = " ++ (w.value e).shown ++ w.stop) rest known
+  | .clear _ x byte rest, known =>
+    one (if w.block then s!"ctypes.memset({x}, {byte}, ctypes.sizeof({x}))" else s!"memset({x}, {byte}, sizeof({x}));") rest known
+  | .array t x size first rest, known =>
+    let (lines, after) := linesFrom w margin rest known
+    let word := typeWord w.language t
+    let whole := if w.block then [x ++ " = (" ++ word ++ " * " ++ (match size with | .num .. | .var .. => w.place size | _ => "(" ++ w.place size ++ ")") ++ ")(" ++ w.list first ++ ")"]
+      else match size with
+        | .num .. => [word ++ " " ++ x ++ "[" ++ w.place size ++ "] = {" ++ (if first = .none then "0" else w.list first) ++ "};"]
+        | _ => [word ++ " " ++ x ++ "[" ++ w.place size ++ "];", s!"memset({x}, 0, sizeof({x}));"]
+    (whole.map (margin ++ ·) ++ lines, after)
   | .branch t yes no rest, known =>
     let (first, known) := linesFrom w (margin ++ "    ") yes known
     let (second, known) := linesFrom w (margin ++ "    ") no known
@@ -1820,37 +2404,86 @@ where
 def Writer.heads (w : Writer) (f : Function) : String :=
   let word := typeWord w.language
   if w.block then
-    let parameters := f.parameters.map fun (x, t) => if t == .int then x ++ ": " ++ word t else x
+    let parameters := f.parameters.map fun p =>
+      if p.array then p.name ++ ": ctypes.POINTER(" ++ word p.type ++ ")" else if p.type == .int then p.name ++ ": " ++ word p.type else p.name
     let answer := match f.answer with | some .int => " -> " ++ word .int | _ => ""
     "def " ++ f.name ++ "(" ++ ", ".intercalate parameters ++ ")" ++ answer ++ ":"
   else
-    let parameters := if f.parameters.isEmpty then ["void"] else f.parameters.map fun (x, t) => word t ++ " " ++ x
+    let parameters := if f.parameters.isEmpty then ["void"] else f.parameters.map fun p => word p.type ++ (if p.array then " *" else " ") ++ p.name
     (match f.answer with | some t => word t | none => "void") ++ " " ++ f.name ++ "(" ++ ", ".intercalate parameters ++ ")"
 
 /-- 1 where a function calls one that comes after it, which C asks a declaration for. -/
 def ahead : List Function → Bool
   | [] => false
-  | f :: rest => (Program.calls f.body).any (·.any fun name => rest.any (·.name == name)) || ahead rest
+  | f :: rest => (Program.calls f.body).any (fun name => rest.any (·.name == name)) || ahead rest
+
+/-- The calls among functions with each function taken off that calls none of the others, until each one left calls one.
+`depth` holds the longest row of calls below each function that is off. -/
+partial def peeled (calls : List (String × List String)) (depth : Std.HashMap String Nat) : List (String × List String) × Std.HashMap String Nat :=
+  let (left, depth) := calls.foldl (fun (left, depth) (f, gs) =>
+    if gs.all depth.contains then (left, depth.insert f ((gs.map fun g => depth.getD g 0 + 1).foldl max 0)) else ((f, gs) :: left, depth)) ([], depth)
+  if left.length == calls.length then (left.reverse, depth) else peeled left.reverse depth
+
+/-- The functions that Python runs as a chain. A function that can call itself has no bound on its depth, and one between
+two of those runs in their chain. Where the calls of a source go deeper than 400 with no such function, each one is a
+chain. -/
+def chainsOf (functions : List Function) : List String :=
+  let own := functions.map (·.name)
+  let calls := functions.map fun f => (f.name, (Program.calls f.body).eraseDups.filter fun g => own.contains g)
+  let (left, depth) := peeled calls {}
+  -- the functions left that no function left calls lead to a chain, and are none
+  let rec trimmed : Nat → List (String × List String) → List (String × List String)
+    | 0, left => left
+    | n + 1, left =>
+      let called := Std.HashSet.ofList (left.flatMap (·.2))
+      let fewer := left.filter fun f => called.contains f.1
+      if fewer.length == left.length then left else trimmed n fewer
+  let left := (trimmed left.length left).map (·.1)
+  if !left.isEmpty then left
+  else if depth.fold (fun most _ n => max most n) 0 ≤ 400 then [] else own
 
 /-- The canonical source of a program. -/
 def write (language : Language) (source : Source) : String :=
-  let w : Writer := ⟨language, formsOf language⟩
+  let forms := { formsOf language with chains := if language.layout.block then chainsOf source.functions else [] }
+  let w : Writer := ⟨language, forms⟩
   let whole := fun (lines : List String) => String.join (lines.map (· ++ "\n"))
-  let body := fun (margin : String) (f : Function) => (linesFrom w margin f.body (f.parameters.map (·.1))).1
+  let body := fun (margin : String) (f : Function) =>
+    let chained := forms.chains.contains f.name
+    let lines := (linesFrom ⟨language, { forms with inChain := chained }⟩ margin f.body (f.parameters.map (·.name))).1
+    if chained && !(Program.calls f.body).any forms.chains.contains then (margin ++ "yield from ()") :: lines else lines
   let main := (linesFrom w (if w.block then "" else "    ") source.main []).1
   if w.block then
     let functions := source.functions.map fun f =>
       let lines := body "    " f
       w.heads f ++ "\n" ++ whole (if lines.isEmpty then ["    pass"] else lines) ++ "\n\n"
     let program := String.join functions ++ whole main
-    let modules := ["ctypes", "math"].filter fun module => (program.splitOn (module ++ ".")).length != 1
+    let uses := fun (word : String) => (program.splitOn word).length != 1
+    let classes := uses "U32(" || uses "I32("
+    let front := (if forms.chains.isEmpty then [] else [chainText]) ++ (if classes then [classText language .word, classText language .int] else [])
+    let modules := ["ctypes", "math", "os", "sys"].filter fun module => uses (module ++ ".") || (classes && (module == "ctypes" || module == "math"))
+    let program := String.join (front.map (· ++ "\n\n")) ++ program
     if modules.isEmpty then program
-    else whole (modules.map ("import " ++ ·)) ++ (if source.functions.isEmpty then "\n" else "\n\n") ++ program
+    else whole (modules.map ("import " ++ ·)) ++ (if source.functions.isEmpty && front.isEmpty then "\n" else "\n\n") ++ program
   else
     let functions := source.functions.map fun f => w.heads f ++ "\n{\n" ++ whole (body "    " f) ++ "}\n\n"
     let heads := if ahead source.functions then whole (source.functions.map fun f => w.heads f ++ ";") ++ "\n" else ""
     let program := heads ++ String.join functions ++ language.layout.head ++ "\n{\n" ++ whole main ++ "    return 0;\n}\n"
-    (if (program.splitOn "int32_t").length == 1 then "" else "#include <stdint.h>\n") ++ "#include <stdio.h>\n\n" ++ program
+    let words := (source.main :: source.functions.map (·.body)).flatMap endings
+    (if (program.splitOn "int32_t").length == 1 then "" else "#include <stdint.h>\n") ++ "#include <stdio.h>\n" ++
+      (if words.contains "stopped" then "#include <stdlib.h>\n" else "") ++ (if words.contains "cleared" then "#include <string.h>\n" else "") ++
+      "\n" ++ program
+where
+  /-- What a program takes from the headers past the first two. -/
+  endings : Program → List String
+    | .done => []
+    | .quit _ rest | .abort rest => "stopped" :: endings rest
+    | .clear _ _ _ rest => "cleared" :: endings rest
+    | .array _ _ (.num ..) _ rest => endings rest
+    | .array _ _ _ _ rest => "cleared" :: endings rest
+    | .branch _ yes no rest => endings yes ++ endings no ++ endings rest
+    | .loop _ body rest => endings body ++ endings rest
+    | .set _ _ _ rest | .update _ _ _ rest | .out _ rest | .text _ rest | .act _ _ rest | .ret _ rest | .leave rest | .stop rest
+    | .next rest | .store _ _ _ _ rest => endings rest
 
 /-- Each form that does not hold each of its operands once. A form that holds one twice would run a call in it twice. -/
 def repeats (language : Language) : List String :=

@@ -38,6 +38,7 @@ Random programs test these three with gcc and Python:
 python utils/test/harness.py moves fuzz --count 300
 python utils/test/harness.py moves fuzzpy --count 200
 python utils/test/harness.py moves fuzzint --count 200
+python utils/test/harness.py moves fuzzarray --count 200
 ```
 
 ## What the reader takes
@@ -45,6 +46,7 @@ python utils/test/harness.py moves fuzzint --count 200
 - variables of `uint32_t` and `int`, with the operators, the comparisons, `&&`, `||` and `? :`
 - `if`, `else`, `while`, `break` and `continue`, and the `for` of C
 - functions, with calls of a function by itself
+- arrays, `memset`, `exit` and `abort`
 - outputs of a word or of a text
 
 It asks about each other statement, with its line. It also asks where the two languages part:
@@ -52,7 +54,7 @@ It asks about each other statement, with its line. It also asks where the two la
 - a shift of Python whose count can pass 31, since C gives it no value
 - a sum of Python with no mask, since it leaves the word
 - a variable that has no value on some path
-- two calls in one expression where one of them writes an output
+- two calls in one expression where one of them does more than give its answer
 
 A person answers a question in the canonical table or in the dirty table.
 

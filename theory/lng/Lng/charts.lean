@@ -55,6 +55,8 @@ def charts : List ChartRow := [
   ⟨"c", "if", "type", "predicate", "cc 16.1.0 -std=c11 -O0"⟩,
   ⟨"c", "while", "type", "loop", "cc 16.1.0 -std=c11 -O0"⟩,
   ⟨"c", "return", "type", "unit", "cc 16.1.0 -std=c11 -O0"⟩,
+  ⟨"c", "[]", "type", "words", "cc 16.1.0 -std=c11 -O0"⟩,
+  ⟨"c", "exit", "type", "stopped", "cc 16.1.0 -std=c11 -O0"⟩,
   ⟨"python", "ctypes.c_int8", "type", "signed_byte", "python 3.15.3"⟩,
   ⟨"python", "ctypes.c_uint8", "type", "byte", "python 3.15.3"⟩,
   ⟨"python", "ctypes.c_int16", "type", "signed_halfword", "python 3.15.3"⟩,
@@ -97,7 +99,9 @@ def charts : List ChartRow := [
   ⟨"python", "sys.stdout", "type", "out", "python 3.15.3"⟩,
   ⟨"python", "if", "type", "predicate", "python 3.15.3"⟩,
   ⟨"python", "while", "type", "loop", "python 3.15.3"⟩,
-  ⟨"python", "return", "type", "unit", "python 3.15.3"⟩
+  ⟨"python", "return", "type", "unit", "python 3.15.3"⟩,
+  ⟨"python", "[]", "type", "words", "python 3.15.3"⟩,
+  ⟨"python", "sys.exit", "type", "stopped", "python 3.15.3"⟩
 ]
 
 def crossings : List LngLift.Crossing := [

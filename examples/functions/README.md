@@ -28,11 +28,12 @@ A function of Python takes its types from the words of the table. `ctypes.c_int3
 with no note is a word with no sign.
 
 C does not give the order of two calls in one expression, and Python does. The transpiler asks where one of the two
-writes an output.
+does more than give its answer.
+
+A function that can call itself runs as a chain in Python. The example in [arrays](../arrays) says why.
 
 ## What it does not carry
 
-- Python ends a program whose calls go too deep, at about 1000. C goes much deeper.
-- The two languages end a quotient by 0 in different ways. The proofs say that it has no value in either.
+The two languages end a quotient by 0 in different ways. The proofs say that it has no value in either.
 
 **Author:** dstroy0 (Douglas Quigg) <dquigg123@gmail.com>

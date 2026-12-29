@@ -2060,3 +2060,5 @@ number	source
 0x080b	examples/math/math_back.c
 0x080c	examples/functions/functions.c
 0x080d	examples/functions/functions_back.c
+0x080e	examples/arrays/arrays.c
+0x080f	examples/arrays/arrays_back.c

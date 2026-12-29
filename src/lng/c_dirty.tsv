@@ -5,6 +5,8 @@ defect	symbol	form	refuses
 #include <math.h>	main		
 #include <limits.h>	main		
 int main()	main		
+main()	main		
+main(void)	main		
 int main(int argc, char **argv)	main		
 int main(int argc, char *argv[])	main		
 unsigned int	uint32_t	uint32_t	

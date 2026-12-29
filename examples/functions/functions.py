@@ -2,8 +2,20 @@ import ctypes
 import math
 
 
+def chain(call):
+    waiting, answer = [call], None
+    while waiting:
+        try:
+            waiting.append(waiting[-1].send(answer))
+            answer = None
+        except StopIteration as end:
+            waiting.pop()
+            answer = end.value
+    return answer
+
+
 def gcd(a: ctypes.c_int32, b: ctypes.c_int32) -> ctypes.c_int32:
-    return a if (b == 0) else gcd(b, int(math.fmod(a, b)))
+    return a if (b == 0) else (yield gcd(b, int(math.fmod(a, b))))
 
 
 def is_prime(n: ctypes.c_int32) -> ctypes.c_int32:
@@ -39,7 +51,7 @@ divide(-7, 2)
 divide(7, -2)
 divide(-7, -2)
 divide(7, 0)
-print(gcd(1071, -462))
+print(chain(gcd(1071, -462)))
 primes: ctypes.c_int32 = 0
 n: ctypes.c_int32 = 0
 n = -5

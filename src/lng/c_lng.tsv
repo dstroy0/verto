@@ -42,3 +42,5 @@ stdout	type	the output of the program, a stream of text	fputs("text", stdout);	t
 if	type	the statement that runs a block where a condition is true	if (1) { printf("1"); }	1	cc 16.1.0 -std=c11 -O0					1	0	predicate																																																			
 while	type	the statement that runs a block again while a condition is true	while (1) { printf("0"); break; }	0	cc 16.1.0 -std=c11 -O0							loop																																																			
 return	type	the statement that ends a function with its answer	printf("1"); return 0;	1	cc 16.1.0 -std=c11 -O0							unit																																																			
+[]	type	words of one type in a row, each with an index from 0	uint32_t left[2] = {5u, 6u}; left[0] = 7u; printf("%u", left[0] + left[1]);	13	cc 16.1.0 -std=c11 -O0							words																																																			
+exit	type	the call that ends the whole run with a status	extern void exit(int); printf("3"); exit(0);	3	cc 16.1.0 -std=c11 -O0							stopped																																																			
