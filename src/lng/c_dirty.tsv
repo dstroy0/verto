@@ -1,7 +1,19 @@
-defect	symbol	adds	refuses
+defect	symbol	form	refuses
+#include <inttypes.h>	main		
+#include <stdlib.h>	main		
 int main()	main		
 int main(int argc, char **argv)	main		
 int main(int argc, char *argv[])	main		
-printf("text");	stdout		%
-puts("text");	stdout	\n	
-fprintf(stdout, "text");	stdout		%
+printf("text");	stdout	fputs("text", stdout);	%
+puts("text");	stdout	fputs("text\n", stdout);	
+fprintf(stdout, "text");	stdout	fputs("text", stdout);	%
+printf("%u\n", (unsigned)right);	stdout	printf("%u\n", right);	
+unsigned int	uint32_t	uint32_t	
+unsigned answer	uint32_t	uint32_t answer	
+const uint32_t	uint32_t	uint32_t	
+uint32_t answer = right,	uint32_t	uint32_t answer = right; uint32_t	
+uint32_t answer,	uint32_t	uint32_t answer; uint32_t	
+left++;	+=	left += 1u;	
+++left;	+=	left += 1u;	
+left--;	-=	left -= 1u;	
+--left;	-=	left -= 1u;	

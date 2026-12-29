@@ -36,9 +36,6 @@ Each language has a canonical table and a dirty table in [src/lng](../../src/lng
 
 ## What it reads
 
-The reader takes a program that writes texts to its output. It halts on each other statement,
-as a variable, a loop or a comment. Lean proves that the reader gives back each text that the writer writes (`read_write` in
-[LngText.lean](../../theory/lng/LngText.lean)). It proves the three laws of the dirty tables in
-[dirty.lean](../../theory/lng/Lng/dirty.lean). No proof covers the whole trip. The command above tests it.
+The example in [math](../math) says what the reader takes, and which theorems hold for each trip.
 
 **Author:** dstroy0 (Douglas Quigg) <dquigg123@gmail.com>

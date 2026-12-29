@@ -39,3 +39,5 @@ uint64_t	type	an unsigned integer of exactly 64 bits	printf("%d %d", (int)(sizeo
 >>=	core op	a name given its value with its bits moved to the right, and the sign bit copied in for a negative value	left >>= right; answer = left;		cc 16.1.0 -std=c11 -O0							shr_assign																																																			1
 main	type	the program, which starts in this function	printf("%d", (__func__[0] == 'm') && (__func__[3] == 'n'));	1	cc 16.1.0 -std=c11 -O0							program																																																			
 stdout	type	the output of the program, a stream of text	fputs("text", stdout);	text	cc 16.1.0 -std=c11 -O0							out																																																			
+if	type	the statement that runs a block where a condition is true	if (1) { printf("1"); }	1	cc 16.1.0 -std=c11 -O0					1	0	predicate																																																			
+while	type	the statement that runs a block again while a condition is true	while (1) { printf("0"); break; }	0	cc 16.1.0 -std=c11 -O0							loop																																																			

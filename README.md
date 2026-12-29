@@ -7,7 +7,7 @@ The transpiler translates source code from one language to another.
   [Atlas](theory/theory/atlas) explains the method.
 - **Two tables for a language.** The canonical table holds the proved symbols. The dirty table holds the known
   defects, each with its canonical symbol. A program in [examples/](examples) goes from C to Python and back to C
-  through them.
+  through them. Lean proves that each such program moves 1:1.
 - **g and gsm.** These are the two languages of the project: g, a high-level language, and gsm, an
   assembly language. Their tables are [`src/lng/gnascor_hol_lng.tsv`](src/lng/gnascor_hol_lng.tsv)
   and [`src/lng/gnascor_asm_lng.tsv`](src/lng/gnascor_asm_lng.tsv).

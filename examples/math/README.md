@@ -1,0 +1,56 @@
+# Math, from C to Python to C
+
+```sh
+python utils/test/harness.py lng round examples/math/math.c python
+```
+
+| file | what it is |
+|---|---|
+| [math.c](math.c) | the source, which a person wrote |
+| [math.py](math.py) | the Python that the transpiler writes from `math.c` |
+| [math_back.c](math_back.c) | the C that the transpiler writes from `math.py` |
+
+The source has sums and products that leave the word, and the greatest common divisor of Euclid. It also has a power
+by squares and the xorshift generator of Marsaglia.
+
+## What Lean proves
+
+The theorems are in [moves.lean](../../theory/lng/Lng/moves.lean). They hold for each translation that gives a target.
+
+- **`translated_meaning`:** the source and the target read as one program. That program writes the same outputs in C and
+  in Python, for each input and each count of steps. A division by 0 has no value in either language.
+- **`one_to_one` and `back`:** the way back gives the canonical source of that program. The way there again gives the
+  same target.
+- **`same_source`:** two sources with one target read as one program.
+
+The transpiler reads its own target back before it gives it. Where the two programs differ, it gives no target.
+
+## What the proofs trust
+
+- The model of C and of Python in Lean. It follows C11 and the Python reference.
+- The reader. A theorem compares two readings, and none compares a reading with a compiler.
+- The probes of the tables. The witness run holds each one to the cases of the ladder.
+
+Random programs test these three with gcc and Python:
+
+```sh
+python utils/test/harness.py moves fuzz --count 300
+python utils/test/harness.py moves fuzzpy --count 200
+```
+
+## What the reader takes
+
+- variables of `uint32_t`, and the operators on words with the comparisons
+- `if`, `else` and `while`, and the `for` of C
+- outputs of a word or of a text
+
+It asks about each other statement, with its line. It also asks where the two languages part:
+
+- a shift whose count can pass 31, since C gives it no value
+- a sum of Python with no mask, since it leaves the word
+- a variable that has no value on some path
+- an operator on two signed numbers
+
+A person answers a question in the canonical table or in the dirty table.
+
+**Author:** dstroy0 (Douglas Quigg) <dquigg123@gmail.com>

@@ -20,6 +20,7 @@ on:
       - "theory/lng/**"
       - "src/lng/**"
       - "utils/test/harness_lng.py"
+      - "utils/test/harness_moves.py"
       - "utils/test/src/lng/**"
       - "examples/**"
       - ".github/workflows/proofs.yml"
@@ -28,6 +29,7 @@ on:
       - "theory/lng/**"
       - "src/lng/**"
       - "utils/test/harness_lng.py"
+      - "utils/test/harness_moves.py"
       - "utils/test/src/lng/**"
       - "examples/**"
       - ".github/workflows/proofs.yml"
@@ -96,3 +98,11 @@ jobs:
 
       - name: The hello world of the examples, from C to Python to C
         run: python utils/test/harness.py lng round examples/hello_world/hello.c python
+
+      - name: The math of the examples, from C to Python to C
+        run: python utils/test/harness.py lng round examples/math/math.c python
+
+      - name: Random programs, from each language to the other and back
+        run: |
+          python utils/test/harness.py moves fuzz --count 200
+          python utils/test/harness.py moves fuzzpy --count 200

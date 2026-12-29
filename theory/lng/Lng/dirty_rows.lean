@@ -8,13 +8,26 @@ structure DirtyRow where
   symbol : String
 
 def rows : List DirtyRow := [
+  ⟨"c", "#include <inttypes.h>", "main"⟩,
+  ⟨"c", "#include <stdlib.h>", "main"⟩,
   ⟨"c", "int main()", "main"⟩,
   ⟨"c", "int main(int argc, char **argv)", "main"⟩,
   ⟨"c", "int main(int argc, char *argv[])", "main"⟩,
   ⟨"c", "printf(\"text\");", "stdout"⟩,
   ⟨"c", "puts(\"text\");", "stdout"⟩,
   ⟨"c", "fprintf(stdout, \"text\");", "stdout"⟩,
-  ⟨"python", "print(\"text\")", "sys.stdout"⟩
+  ⟨"c", "printf(\"%u\\n\", (unsigned)right);", "stdout"⟩,
+  ⟨"c", "unsigned int", "uint32_t"⟩,
+  ⟨"c", "unsigned answer", "uint32_t"⟩,
+  ⟨"c", "const uint32_t", "uint32_t"⟩,
+  ⟨"c", "uint32_t answer = right,", "uint32_t"⟩,
+  ⟨"c", "uint32_t answer,", "uint32_t"⟩,
+  ⟨"c", "left++;", "+="⟩,
+  ⟨"c", "++left;", "+="⟩,
+  ⟨"c", "left--;", "-="⟩,
+  ⟨"c", "--left;", "-="⟩,
+  ⟨"python", "print(\"text\")", "sys.stdout"⟩,
+  ⟨"python", "print(int(right))", "sys.stdout"⟩
 ]
 
 def probes : List (String × String) := [
@@ -58,6 +71,8 @@ def probes : List (String × String) := [
   ("c", "left >>= right; answer = left;"),
   ("c", "printf(\"%d\", (__func__[0] == 'm') && (__func__[3] == 'n'));"),
   ("c", "fputs(\"text\", stdout);"),
+  ("c", "if (1) { printf(\"1\"); }"),
+  ("c", "while (1) { printf(\"0\"); break; }"),
   ("python", "import ctypes; print(ctypes.sizeof(ctypes.c_int8) * 8, int(ctypes.c_int8(-1).value < 0))"),
   ("python", "import ctypes; print(ctypes.sizeof(ctypes.c_uint8) * 8, int(ctypes.c_uint8(-1).value < 0))"),
   ("python", "import ctypes; print(ctypes.sizeof(ctypes.c_int16) * 8, int(ctypes.c_int16(-1).value < 0))"),
@@ -97,7 +112,9 @@ def probes : List (String × String) := [
   ("python", "left <<= right; left &= 0xffffffff; answer = left"),
   ("python", "left >>= right; answer = left"),
   ("python", "print(int(__name__ == \"__main__\"))"),
-  ("python", "print(\"text\", end=\"\")")
+  ("python", "print(\"text\", end=\"\")"),
+  ("python", "if True: print(\"1\")"),
+  ("python", "while True: print(\"0\"); break")
 ]
 
 end Lng.DirtyRows

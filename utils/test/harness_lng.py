@@ -27,8 +27,8 @@ theory/lng/Lng/g_rows.lean. The anchors of the transpiler's words and the cases 
 proofs of .g in g_lng.lean read them. Then the command builds theory/lng with lake.
 
 A dirty table, src/lng/<target>_dirty.tsv, gives each known defect of a language and the canonical symbol that it
-stands for. The text `text` in a defect stands for any text. `adds` goes to the end of that text, and a text that
-holds a character of `refuses` is no such defect.
+stands for. Its `form` takes the place of the defect. The names `answer` and `left` in a defect stand for a variable,
+and `right` stands for an expression. The text `text` stands for any text with no character of `refuses`.
 
 The command harness.py lng translate runs lng_text, which theory/lng/LngText.lean holds. It takes each symbol of a
 source to its canonical symbol and lifts it with the proved lift. It halts on a symbol of neither table, and names

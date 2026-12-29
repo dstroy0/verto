@@ -124,12 +124,39 @@ table, and no defect has two rows.
 
 The program \texttt{lng\_text} reads a source through the two tables of its language. It lifts each symbol with
 \texttt{LngLift.lift}, and it writes the canonical forms of the target. A source with a hole gives each hole with its
-line, and no target. The first example of the repository takes a program from C to Python and back to C.
+line, and no target. Each hole is a question, and a person answers it in one of the two tables.
 
 \begin{theorem}[\texttt{read\_write}]
 Let $t$ be a text of characters that a source can hold. The reader gives back $t$ from the text that the writer
 writes for $t$.
 \end{theorem}
+
+\section{A program moves 1:1}
+
+A source reads as a program with no text of any language in it: assignments, branches, loops and outputs over the
+bridge words. Let $\mathrm{read}_L$ and $\mathrm{write}_L$ be the reader and the writer of a language $L$. Let
+$T_{L,M}$ be the translation from $L$ to $M$. It gives a target only where the target reads back as the program of
+the source. The file \texttt{Lng/moves.lean} proves these theorems of the code that runs.
+
+\begin{theorem}[\texttt{one\_to\_one}, \texttt{same\_source}]
+Let $T_{L,M}(s) = t$. Then $\mathrm{read}_L(s) = \mathrm{read}_M(t)$. Two sources with one target read as one
+program.
+\end{theorem}
+
+\begin{theorem}[\texttt{back}]
+Let $T_{L,M}(s) = t$. Then $T_{M,L}(t) = c$ for a source $c$, and $T_{L,M}(c) = t$.
+\end{theorem}
+
+C holds a variable as a word, and Python holds it as an integer. A run of a program ends with its outputs, or it has
+no value, or it has no steps left.
+
+\begin{theorem}[\texttt{meaning}, \texttt{translated\_meaning}]
+Let $T_{L,M}(s) = t$. The program of $s$ and $t$ has the same outputs in C and in Python, for each input and each
+count of steps. It has no value in C exactly where it has none in Python.
+\end{theorem}
+
+The theorem needs one condition, and the translation checks it: the count of each shift is below 32 for every input.
+C gives no value to another count, and Python gives one.
 
 \section{The lift that runs}
 

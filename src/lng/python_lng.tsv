@@ -39,3 +39,5 @@ not	core op	True where a value is false, and False where it is not	answer = not 
 >>=	core op	a name given its value with its bits moved to the right, and its sign kept	left >>= right; answer = left		python 3.15.3							shr_assign																																																			1
 __main__	type	the program, which starts in this module	print(int(__name__ == "__main__"))	1	python 3.15.3							program																																																			
 sys.stdout	type	the output of the program, a stream of text	print("text", end="")	text	python 3.15.3							out																																																			
+if	type	the statement that runs a block where a condition is true	if True: print("1")	1	python 3.15.3					1	0	predicate																																																			
+while	type	the statement that runs a block again while a condition is true	while True: print("0"); break	0	python 3.15.3							loop																																																			

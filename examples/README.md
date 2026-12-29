@@ -6,5 +6,6 @@ repository. A run compares them with new ones.
 | folder | what it shows |
 |---|---|
 | [hello_world](hello_world) | a program goes from C to Python and back to C |
+| [math](math) | the same trip for a program with variables, loops and the operators on words |
 
 **Author:** dstroy0 (Douglas Quigg) <dquigg123@gmail.com>

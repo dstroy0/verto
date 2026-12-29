@@ -4,8 +4,8 @@
 A target language joins the atlas through two files. The table \texttt{src/lng/<target>\_lng.tsv} is its chart.
 It gives each symbol of the language, its bridge word, a probe and a witness. The Lean file
 \texttt{theory/lng/Lng/<target>\_lng.lean} gives a theorem for each witnessed relation, with the name of its bridge
-word. C and Python are the first two targets. Each chart holds 40 rows: 29 core ops, one plain word
-and 10 types. Two of the types are things of a program: the program itself and its output.
+word. C and Python are the first two targets. Each chart holds 42 rows: 29 core ops, one plain word
+and 12 types. Four of the types are things of a program: the program itself, its output, its branch and its loop.
 
 \section{The witness}
 
@@ -32,7 +32,7 @@ Each relation of each chart has a row with the same bridge word in every other c
 \end{theorem}
 
 The first theorem closes the gap between a chart and the anchors. The second shows that no relation of C or of
-Python lacks its partner in the other chart. The kernel decides both on the 80 rows of the two charts.
+Python lacks its partner in the other chart. The kernel decides both on the 84 rows of the two charts.
 
 \section{Fibers and cardinality}
 

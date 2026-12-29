@@ -1,2 +1,3 @@
-defect	symbol	adds	refuses
-print("text")	sys.stdout	\n	
+defect	symbol	form	refuses
+print("text")	sys.stdout	print("text\n", end="")	
+print(int(right))	sys.stdout	print(right)	

@@ -1,0 +1,40 @@
+a = 4294967280
+b = 123456789
+print((a + b) & 0xffffffff)
+print((((a * b) & 0xffffffff) + 7) & 0xffffffff)
+print((b - a) & 0xffffffff)
+print((-b) & 0xffffffff)
+x = 3528
+y = 3780
+r = 0
+while y != 0:
+    r = x % y
+    x = y
+    y = r
+print("the greatest common divisor of 3528 and 3780:\n", end="")
+print(x)
+base = 3
+power = 200
+result = 1
+while power != 0:
+    if (power & 1) != 0:
+        result = ((result * base) & 0xffffffff) % 1000003
+    base = ((base * base) & 0xffffffff) % 1000003
+    power >>= 1
+print(result)
+state = 2463534242
+ones = 0
+i = 0
+bits = 0
+i = 0
+while i < 5:
+    state ^= (state << 13) & 0xffffffff
+    state ^= state >> 17
+    state ^= (state << 5) & 0xffffffff
+    print(state)
+    bits = state
+    while bits != 0:
+        ones += 1; ones &= 0xffffffff
+        bits &= (bits - 1) & 0xffffffff
+    i += 1; i &= 0xffffffff
+print(ones)
