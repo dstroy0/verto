@@ -2019,3 +2019,4 @@ number	source
 0x07e2	deps/export/utils/test/includes/formats/webm/test_webm/test_webm.c
 0x07e3	deps/export/utils/test/includes/formats/webm/test_webm/unity_runner.c
 0x07e4	deps/orior/examples/cell_tracking/src/score_sample/spiral_table.h
+0x07e5	deps/export/includes/formats/av1/av1_strength.c
