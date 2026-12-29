@@ -751,7 +751,7 @@ def unset(path, folder):
 
 
 # the errors of Python at the steps with no value
-STOPS = re.compile(r"^(struct\.error|IndexError|ZeroDivisionError|UnboundLocalError|NameError): |^ValueError: (range\.index|PyObject is NULL|Array length|"
+STOPS = re.compile(r"^(struct\.error|IndexError|ZeroDivisionError|UnboundLocalError|NameError): |^ValueError: (range\.index|-?\d+ is not in range|PyObject is NULL|Array length|"
                    r"expected a nonzero|math domain)|^TypeError: can't multiply sequence by non-int of type 'NoneType'", re.M)
 READS = re.compile(r"^(UnboundLocalError|NameError|ValueError: PyObject is NULL)", re.M)
 
