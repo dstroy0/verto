@@ -30,7 +30,7 @@ word. They hold for every width $n$, and the kernel of Lean checks them in place
 \section{Learning from queries}
 
 The ladder asks a machine for the cases of each relation, and the machine answers each one. Angluin's L* learns a
-regular language from membership queries and counterexamples in the same way \cite{src:angluin}. The protocol of
-the orior transpiler lives under \texttt{src/cu/transpiler/lstar}, and ladder.h sits in its counterexample stage.
+regular language from membership queries and counterexamples in the same way \cite{src:angluin}. The query protocol
+lives under \texttt{src/cu/transpiler/lstar} of LStar, and ladder.h sits in its counterexample stage.
 This research paper proves the meaning of the cases, and it leaves the protocol to the gnascor research paper
 \cite{src:gnascor}.

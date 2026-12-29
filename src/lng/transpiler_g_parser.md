@@ -2,7 +2,7 @@
 
 **Purpose:** What a parser of gnascor's high order face (`.g`) wants. `.g` takes C's syntax style and is not C: no rule of C's binds it past that, reserved identifiers included. Each want uses the terms of C11 (ISO/IEC 9899:2011), with the section of the standard that it follows. It names the language table of its words, and what is open between it and a parser that reads it.
 
-**Scope:** `.g` source as [../cu/transpiler/gnascor.md](../cu/transpiler/gnascor.md) describes it: semantic plain language plus the shortcut operators, the query protocol's syntax, and the switch into `.gsm`. The `.gsm` parser is [transpiler_gsm_parser.md](transpiler_gsm_parser.md). The words are rows of [transpiler_lng.tsv](transpiler_lng.tsv) and [gnascor_hol_lng.tsv](gnascor_hol_lng.tsv), checked by [lng_check.c](lng_check.c).
+**Scope:** `.g` source as [../../theory/workbooks/transpiler/gnascor.md](../../theory/workbooks/transpiler/gnascor.md) describes it: semantic plain language plus the shortcut operators, the query protocol's syntax, and the switch into `.gsm`. The `.gsm` parser is [transpiler_gsm_parser.md](transpiler_gsm_parser.md). The words are rows of [transpiler_lng.tsv](transpiler_lng.tsv) and [gnascor_hol_lng.tsv](gnascor_hol_lng.tsv), checked by [lng_check.c](lng_check.c).
 
 **Status:** Each row is a want. No `.g` parser exists yet.
 

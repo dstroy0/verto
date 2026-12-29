@@ -25,17 +25,15 @@ docs/condition_of_use.md	a story is held under restriction	a story is retained u
 docs/condition_of_use.md	a language is held as sacred	a language is regarded as sacred
 docs/gnascor.md	Every slot that a `.krs` file fills in	Every field that a `.krs` file fills in
 docs/index.md	Compression held to the noise	Compression bounded by the noise
-src/cu/transpiler/gnascor.md	is held in the low bits	is stored in the low bits
-src/cu/transpiler/gnascor.md	past its bound, not held, or ended	past its bound, not satisfied, or ended
-src/cu/transpiler/gnascor.md	its ask held inside the bound	its ask satisfied inside the bound
-src/cu/transpiler/gnascor.md	wait a held side beside one	wait a satisfied side beside one
-src/cu/transpiler/gnascor.md	busy two held sides	busy two satisfied sides
-src/cu/transpiler/gnascor.md	than any held ask of the trace's	than any satisfied ask of the trace's
-src/cu/transpiler/gnascor.md	the baseline's largest held cost	the baseline's largest satisfied cost
-src/cu/transpiler/gnascor.md	a held side beside one a fraction	a satisfied side beside one a fraction
-src/cu/transpiler/gnascor.md	drawn from held, heavy, not held, late	drawn from satisfied, heavy, not satisfied, late
-src/cu/transpiler/vendor_bin_layouts/nvidia/tables/nvidia_read.c	and anything else unjudged	and anything else left undecided
-src/cu/transpiler/vendor_bin_layouts/nvidia/tables/nvidia_read.c	anything else is unjudged	anything else is left undecided
+theory/workbooks/transpiler/gnascor.md	is held in the low bits	is stored in the low bits
+theory/workbooks/transpiler/gnascor.md	past its bound, not held, or ended	past its bound, not satisfied, or ended
+theory/workbooks/transpiler/gnascor.md	its ask held inside the bound	its ask satisfied inside the bound
+theory/workbooks/transpiler/gnascor.md	wait a held side beside one	wait a satisfied side beside one
+theory/workbooks/transpiler/gnascor.md	busy two held sides	busy two satisfied sides
+theory/workbooks/transpiler/gnascor.md	than any held ask of the trace's	than any satisfied ask of the trace's
+theory/workbooks/transpiler/gnascor.md	the baseline's largest held cost	the baseline's largest satisfied cost
+theory/workbooks/transpiler/gnascor.md	a held side beside one a fraction	a satisfied side beside one a fraction
+theory/workbooks/transpiler/gnascor.md	drawn from held, heavy, not held, late	drawn from satisfied, heavy, not satisfied, late
 src/lng/transpiler_g_parser.md	a block held in `{}`	a block enclosed in `{}`
 src/lng/transpiler_g_parser.md	shortcut face held to one meaning	shortcut face bound to one meaning
 src/lng/transpiler_g_parser.md	every word the parser emits held in a table	every word the parser emits listed in a table
@@ -74,39 +72,6 @@ theory/theory/gnascor/chapters/chapter_terms.tex	than every held ask of the base
 theory/theory/gnascor/chapters/chapter_terms.tex	a state held from one	a state retained from one
 utils/maint/README.md	until it held fifty three files.	until it contained fifty three files.
 utils/maint/README.md	every public claim held against the latest result	every public claim checked against the latest result
-utils/maint/engine/gnascor_measure.py	how many both-held cycles read busy	how many both-satisfied cycles read busy
-utils/maint/engine/gnascor_measure.py	A held ask past its bound	A satisfied ask past its bound
-utils/maint/engine/gnascor_measure.py	# 1000 and a held edge of 120	# 1000 and an edge of 120
-utils/maint/engine/gnascor_measure.py	%d of %d held asks came in past	%d of %d satisfied asks came in past
-utils/maint/engine/gnascor_measure.py	%d of %d both-held cycles read busy	%d of %d both-satisfied cycles read busy
-utils/maint/engine/gnascor_read.py	where its ask held inside the bound	where its ask was satisfied inside the bound
-utils/maint/engine/gnascor_read.py	wait  one side held and the other	wait  one side satisfied and the other
-utils/maint/engine/gnascor_read.py	busy  both held, each costing more than any held ask	busy  both satisfied, each costing more than any satisfied ask
-utils/maint/engine/gnascor_read.py	dual  both held	dual  both satisfied
-utils/maint/engine/gnascor_read.py	lead  the left held and the right did not	lead  the left satisfied and the right did not
-utils/maint/engine/gnascor_read.py	rite  the right held and the left did not	rite  the right satisfied and the left did not
-utils/maint/engine/gnascor_read.py	void  neither held	void  neither satisfied
-utils/maint/engine/gnascor_read.py	held ask in them.	satisfied ask in them.
-utils/maint/engine/gnascor_read.py	held cost, and the fraction	satisfied cost, and the fraction
-utils/maint/engine/gnascor_read.py	no more than one held ask's cost	no more than one satisfied ask's cost
-utils/maint/engine/gnascor_read.py	of any held ask in the baseline cycles, and 0 where none held.	of any satisfied ask in the baseline cycles, and 0 where none was satisfied.
-utils/maint/engine/gnascor_read.py	Every rule the reader states, held on traces	Every rule the reader states, checked on traces
-utils/maint/engine/gnascor_read.py	# A held side beside one a fraction past it	# A satisfied side beside one a fraction past it
-utils/maint/engine/gnascor_read.py	FAILED: a held side beside one past	FAILED: a satisfied side beside one past
-utils/maint/engine/gnascor_read.py	Both held reads dual	Both satisfied reads dual
-utils/maint/engine/measure_check.py	and a spread is held	and a spread is retained
-utils/maint/engine/measure_check.py	A value held as three integers	A value stored as three integers
-utils/maint/engine/measure_check.py	Each unknown is held[i] / divisor	Each unknown is numerators[i] / divisor
-utils/maint/engine/measure_check.py	One population of chains is held, and each	One population of chains is retained, and each
-utils/maint/engine/measure_check.py	%d chains held, read again	%d chains retained, read again
-utils/maint/engine/measure_check.py	An engine answering every time is held to its worst case.	An engine answering every time is bounded by its worst case.
-utils/maint/engine/measure_check.py	case to be held to, and	case to be bounded by, and
-utils/maint/engine/measure_check.py	held as its square:	stored as its square:
-utils/maint/engine/measure_check.py	say("   time is held to its worst case.")	say("   time is bounded by its worst case.")
-utils/maint/engine/order_check.py	precepts held    cost	precepts met     cost
-utils/maint/engine/order_check.py	trade a held precept against cost	trade a met precept against cost
-utils/maint/engine/order_check.py	Counting precepts held then weights one	Counting precepts met then weights one
-utils/maint/engine/order_check.py	A foundation that held up three stories	A foundation that supported three stories
 utils/maint/prose/dependence_decay.py	IT HAS TO BE HELD FIXED.	IT HAS TO BE RETAINED FIXED.
 utils/maint/prose/english_gate.py	built once and held.	built once and retained.
 utils/maint/prose/fix_prose.py	Held inside this module,	Retained inside this module,
@@ -117,17 +82,5 @@ utils/maint/repotools/docs/docs_maint/quotes.py	for when you want it held.	for w
 utils/maint/texbuild/submission_package.py	One wording reaches every research paper, held	One wording reaches every research paper, retained
 utils/maint/texbuild/theory_tex.py	to a file held back	to a file withheld
 utils/maint/tree/write_survey.py	whatever local name held the repository root	whatever local name contained the repository root
-utils/test/harness_container.py	Apple's licence for macOS	Apple's license for macOS
-utils/test/motion_read.py	frames held still inside it	frames retained still inside it
-utils/test/motion_read.py	match held to each other.	match paired with each other.
-utils/test/motion_read.py	What it is held to on its own:	What it is checked against on its own:
-utils/test/motion_read.py	A frame held still,	A frame retained still,
-utils/test/motion_read.py	What one motion is held to on its own.	What one motion is checked against on its own.
-utils/test/motion_read.py	the motion about a held step	the motion about a paused step
-utils/test/motion_read.py	a step held still or	a step retained still or
-utils/test/motion_read.py	    neither, so two such steps	    neither, and two such steps
-utils/test/motion_report.py	`ease` in grey	`ease` in gray
-utils/test/motion_report.py	A pair the reading held to each other	A pair the reading paired with each other
-utils/test/motion_report.py	to 1.15 so an overshoot	to 1.15 to let an overshoot
 utils/test/harness_cu.py	no C caller could spell	no C caller could write
 utils/test/harness_cu.py	checks, so one include path serves them all	checks, and one include path serves them all

@@ -1,38 +1,6 @@
 {
   "_note": "Single source of truth for verto's test suites: one env per suite, run as a tessera job by utils/test/harness.py run. NEVER rewrite this file with json.dump: mutate it with harness.py env add/update/remove, or from a script through harness.splice_replace + harness.write_verified.",
   "envs": {
-    "cubin_safe": {
-      "desc": "The gate every cubin our assembler wrote passes before the part runs it, held to one case a rule against the machine file, on the host.",
-      "script": "src/cu/transpiler/vendor_bin_layouts/nvidia/scaffolding/cubin_safe_check.sh",
-      "src": [
-        "+<cu/transpiler/vendor_bin_layouts/nvidia/scaffolding/*>",
-        "+<../deps/export/includes/text/parsers/*>",
-        "+<../deps/base/includes/text/parsers/*>"
-      ],
-      "tests": []
-    },
-    "record_vhdl": {
-      "desc": "Each record program's lane as VHDL under GHDL, held to the host oracle; not run where GHDL is not on the path.",
-      "script": "src/cu/transpiler/scaffolding/record_vhdl_test.sh",
-      "src": [
-        "+<cu/transpiler/scaffolding/*>",
-        "+<../deps/export/includes/base/exact_types/integers/*>",
-        "+<../deps/base/includes/base/exact_types/integers/*>",
-        "+<../deps/base/includes/codecs/crc/*>",
-        "+<cu/transpiler/codegen/*>",
-        "+<../deps/export/includes/text/parsers/*>",
-        "+<../deps/base/includes/text/parsers/*>",
-        "+<../deps/orior/src/cu/engine/analysis/cycle/*>",
-        "+<../deps/orior/src/cu/engine/analysis/key_schedule/*>",
-        "+<../deps/orior/src/cu/engine/analysis/keymath/*>",
-        "+<../deps/base/includes/file_defs/krep/*>",
-        "+<../deps/mmgr/src/verba_scribo/*>"
-      ],
-      "tests": [
-        "deps/orior/src/cu/engine/analysis/cycle"
-      ],
-      "wsl": true
-    },
     "lng_check": {
       "desc": "Builds lng_check and checks the three language tables against the tree and against each other (lng_check.c).",
       "script": "src/lng/lng_check.sh",
@@ -51,38 +19,6 @@
       ],
       "tests": [
         "utils/test/src/lng"
-      ]
-    },
-    "vhdl_construction_set": {
-      "desc": "The VHDL construction set measured.",
-      "script": "src/cu/transpiler/scaffolding/vhdl_construction_set.sh",
-      "src": [
-        "+<cu/transpiler/scaffolding/*>",
-        "+<../deps/export/includes/base/exact_types/integers/*>",
-        "+<../deps/base/includes/base/exact_types/integers/*>",
-        "+<../deps/base/includes/codecs/crc/*>",
-        "+<cu/transpiler/codegen/*>",
-        "+<../deps/export/includes/text/parsers/*>",
-        "+<../deps/base/includes/text/parsers/*>",
-        "+<../deps/orior/src/cu/engine/analysis/cycle/*>",
-        "+<../deps/orior/src/cu/engine/analysis/key_schedule/*>",
-        "+<../deps/orior/src/cu/engine/analysis/keymath/*>",
-        "+<../deps/base/includes/file_defs/krep/*>",
-        "+<../deps/mmgr/src/verba_scribo/*>"
-      ],
-      "tests": [
-        "src/cu/transpiler/codegen"
-      ],
-      "wsl": true
-    },
-    "vendor": {
-      "desc": "The vendor's tables, the assembler, the container and the lists of the gate, off the device.",
-      "script": "utils/test/src/cu/transpiler/vendor_bin_layouts/nvidia/vendor_check.sh",
-      "src": [
-        "+<cu/transpiler/vendor_bin_layouts/nvidia/*>"
-      ],
-      "tests": [
-        "src/cu/transpiler/vendor_bin_layouts/nvidia"
       ]
     }
   }

@@ -12,7 +12,7 @@
 #include "lng_internal.h"
 
 #define LNG_SCHEMA "deps/orior/src/cu/transpiler/rmc/machine_ir_types.h"
-#define LNG_GNASCOR "src/cu/transpiler/gnascor.md"
+#define LNG_GNASCOR "theory/workbooks/transpiler/gnascor.md"
 #define LNG_FORMS "deps/base/includes/file_defs/table/cu.krs"
 #define LNG_LADDER "includes/compute/transpiler/transpiler_ladder/transpiler_ladder_calls.h"
 

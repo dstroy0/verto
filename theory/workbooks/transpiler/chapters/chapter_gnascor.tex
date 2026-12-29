@@ -1,0 +1,510 @@
+\chapter{\texorpdfstring{gnascor}{gnascor}}
+\label{chap:gnascor}
+
+\textbf{Purpose:} The semantic relational language of the compiler, part by part. The parts are:
+
+\begin{itemize}
+\item the file types of its two faces;
+\item the coherence state that it computes in place of mechanical operations;
+\item the mnemonics that a branch pair resolves to, and the state physics that those mnemonics obey;
+\item the transpiler mnemonics that name its forms.
+\end{itemize}
+
+\textbf{Scope:} the language and its two faces, \texttt{.\allowbreak{}g} high order and \texttt{.\allowbreak{}gsm} assembly. The query protocol with which it asks a host is in \href{https://github.com/dstroy0/LStar/blob/main/theory/workbooks/Lstar_protocol/gnascor_protocol.md}{gnascor\_\allowbreak{}protocol.md} of LStar, and so are the types of the k-files.
+
+\textbf{Status:} Draft. Each table below is firm enough to write against, and nothing in it ran yet.
+
+\section{\texorpdfstring{File types}{File types}}
+
+\textbf{Compiler semantics.}
+
+{\small
+\setlength{\tabcolsep}{6pt}
+\begin{longtable}{>{\RaggedRight\arraybackslash}p{\dimexpr0.2114\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.3456\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.4430\linewidth-2\tabcolsep\relax}}
+\toprule
+suffix & name & holds \\
+\midrule
+\endhead
+\texttt{.\allowbreak{}g} & gnascor high order language & semantic plain language, plus the shortcut operators \\
+\texttt{.\allowbreak{}gsm} & gnascor assembly language & the same program with the switch thrown \\
+\bottomrule
+\end{longtable}
+}
+
+The high order face writes \texttt{a equals something; b equals something; evaluate a is identical to b}, and the shortcut face writes \texttt{a=0;b=1; x = a==b}. Both are a true or false answer, and both compile to 2 reads, 1 target and 1 store whatever the language underneath. The two are the same assembly. The reason to keep them apart is enforcement. A block declares its face, and no statement mixes them mid-sentence without an explicit flag, \texttt{\_\allowbreak{}\_\allowbreak{}gsm\_\allowbreak{}\_\allowbreak{}(/\allowbreak{}/\allowbreak{}code)\_\allowbreak{}\_\allowbreak{}gsm\_\allowbreak{}\_\allowbreak{}}. A semantic conditional is legal, a gsm semantic conditional is legal, and the switch exists because it gets turned.
+
+\section{\texorpdfstring{Information is coherence}{Information is coherence}}
+
+The principle behind the rest of this, and the reason why the file types carry Kolmogorov's name.
+
+A description at or near its Kolmogorov complexity has no redundancy left in it. Each bit of it carries, and the rest predicts nothing in it. A system at coherence has the same property from the other side. Its parts agree, no part spends to contradict another, and the friction between them is at its floor. Noise costs and carries nothing. Information aligns and carries.
+
+So compression and coherence are one measurement read from two directions, and the language measures the one it can actually put a number on. Friction is observable in every system that exists, in time, compute and latency. A shortest description is not. A measure of alignment and efficiency is a measure of information content. It uses the only instrument for which a foreign host holds still.
+
+The \texttt{.\allowbreak{}kcr}, \texttt{.\allowbreak{}knf} and \texttt{.\allowbreak{}kcs} triple holds the three sides of it. A crystal is information at its complexity, a noise floor is the part that carries nothing, and the construction set reconstructs information. A crystal is one type of information, and not the only type. Anything that needs a rebuild from its primitives takes a \texttt{.\allowbreak{}kcs}. Only the part already at its complexity takes a \texttt{.\allowbreak{}kcr}.
+
+\section{\texorpdfstring{The coherence state}{The coherence state}}
+
+Computation is a coherence state and not a set of mechanical operations. Host agnosticism follows from that one decision.
+
+The internal architecture of the host does not matter. An LLM, a REST API, a database and a piece of bare-metal hardware are the same thing to it. Each becomes a simple oracle that answers binary questions. The language measures the resonance or the dissonance between those answers. It maps the pattern that results to a stable semantic landscape.
+
+Nothing in the language depends on anything outside its own coherence, and so it scales without bound through a fractal mnemonic structure. Two branches collapse into a mnemonic, those mnemonics pair up to form higher-order states, and complex logic stays human-readable at every layer. A distributed system that processes thousands of variables reports its health, its intent or its blocks in a short string of four-character words.
+
+\subsection{\texorpdfstring{The branch pair}{The branch pair}}
+
+{\footnotesize
+\setlength{\tabcolsep}{6pt}
+\begin{longtable}{>{\RaggedRight\arraybackslash}p{\dimexpr0.1675\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.1684\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.1736\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.1675\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.3231\linewidth-2\tabcolsep\relax}}
+\toprule
+left branch & right branch & pair state & mnemonic & meaning \\
+\midrule
+\endhead
+lead (1,0) & void (0,0) & [lead, void] & core & The primary intent persists; the secondary path dissolved. \\
+rite (0,1) & lead (1,0) & [rite, lead] & shift & Focus has migrated from the left domain to the right. \\
+dual (1,1) & void (0,0) & [dual, void] & echo & An amplified state is sustained without new external input. \\
+dual (1,1) & dual (1,1) & [dual, dual] & nexus & Max systemic coherence; both major systems are aligned. \\
+\bottomrule
+\end{longtable}
+}
+
+Each branch is a state, and every state is its two bits. A pair \texttt{[ ]} holds two branches at once, and a sequence \texttt{< >} holds one state over two cycles.
+
+\section{\texorpdfstring{Shifts}{Shifts}}
+
+A shift is not a mechanical memory copy. It is a migration of presence. A state moves from one side of the branch to the other, or a dominant system yields its alignment to its partner. The language shows it as a single state change over two consecutive evaluation cycles.
+
+\subsection{\texorpdfstring{Shift mechanics}{Shift mechanics}}
+
+A shift occurs when a system transitions from an asymmetrical state, 1,0 or 0,1, to its exact mirror image in the next cycle.
+
+\begin{itemize}
+\item \textbf{Shift right, lead to rite.} Presence migrates from the left domain to the right.
+\item \textbf{Shift left, rite to lead.} Presence migrates from the right domain to the left.
+\end{itemize}
+
+\subsection{\texorpdfstring{High-order shift mnemonics}{High-order shift mnemonics}}
+
+A pair of a past state and a present state compresses the transition into a four-character movement mnemonic.
+
+{\footnotesize
+\setlength{\tabcolsep}{6pt}
+\begin{longtable}{>{\RaggedRight\arraybackslash}p{\dimexpr0.1604\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.1720\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.1950\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.1891\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.2835\linewidth-2\tabcolsep\relax}}
+\toprule
+past (cycle N-1) & present (cycle N) & transition & mnemonic & meaning \\
+\midrule
+\endhead
+lead (1,0) & rite (0,1) & 1,0 -> 0,1 & pass (shift right) & The left system passed its execution to the right system. \\
+rite (0,1) & lead (1,0) & 0,1 -> 1,0 & back (shift left) & The right system yielded control or returned its state to the primary left system. \\
+\bottomrule
+\end{longtable}
+}
+
+\begin{Verbatim}
+[ shift right (pass) ] : cycle 1: (1,0) [lead] ----> cycle 2: (0,1) [rite]
+[ shift left  (back) ] : cycle 1: (0,1) [rite] ----> cycle 2: (1,0) [lead]
+\end{Verbatim}
+
+\subsection{\texorpdfstring{Structural shifts}{Structural shifts}}
+
+Shifts also occur vertically in the tree, where a state broadens into a shared agreement or collapses back into one side.
+
+\begin{itemize}
+\item \textbf{Expansion to the right, rite to dual.} A single right-side presence convinces the left side to join it, and they escalate into a compound state. Mnemonic: join.
+\item \textbf{Collapse to the left, dual to lead.} A coherent compound state loses its right side to cost or to failure. Only the left side stays. Mnemonic: drop.
+\end{itemize}
+
+\subsection{\texorpdfstring{A data handoff, in protocol}{A data handoff, in protocol}}
+
+Two microservices or LLM contexts under query, \texttt{@system.\allowbreak{}A} and \texttt{@system.\allowbreak{}B}:
+
+\begin{enumerate}
+\item Cycle 1: \texttt{@system.\allowbreak{}A} works inside cost bounds, and \texttt{@system.\allowbreak{}B} is idle. The engine yields lead.
+\item Cycle 2: \texttt{@system.\allowbreak{}A} finishes and goes idle, and \texttt{@system.\allowbreak{}B} picks up the task inside cost bounds. The engine yields rite.
+\item The coherence engine registers the temporal sequence \texttt{<lead, rite>} and outputs pass, a clean uncorrupted shift right.
+\end{enumerate}
+
+\section{\texorpdfstring{Environmental base states}{Environmental base states}}
+
+Where address validation and resource cost evaluate states, busy and error are not abstract concepts. They are measurable physical behaviors of a system under load, and the language grounds its basic states in friction, energy loss, synchronization and structural failure.
+
+\begin{itemize}
+\item \textbf{busy, friction or high mass.} Both systems respond and both sit on the edge of the allowed cost threshold. The states are valid and heavy, and they drag the cycle time down.
+\item \textbf{wait, potential or latency.} One system is responsive, and the other lags just enough to stall the branch evaluation with no failure. It is potential in store that waits on synchronization.
+\item \textbf{blok, resistance or wall.} An address is valid and returns a hard structural refusal or max friction. That stops any semantic evaluation across the branch.
+\item \textbf{gray, every state at once.} No ask went to a side yet, and the pair holds no reading. It is any of the states above until an ask comes. It is not void: void is an answer of no, and gray is no answer. The exit from gray is a first observation, fizz. The entry to it is the loss of the ability to ask, fuzz.
+\end{itemize}
+
+\begin{Verbatim}
+fuzz -> gray -> fizz <-> fuzz | fizz x> gray x> fuzz <-> fizz preserves atomicity
+\end{Verbatim}
+
+\subsection{\texorpdfstring{High-order physics and error mnemonics}{High-order physics and error mnemonics}}
+
+Track how an environmental state changes from cycle N-1 to cycle N, and you get a descriptive mnemonic for systemic health.
+
+{\footnotesize
+\setlength{\tabcolsep}{6pt}
+\begin{longtable}{>{\RaggedRight\arraybackslash}p{\dimexpr0.1475\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.1557\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.2096\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.1539\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.3333\linewidth-2\tabcolsep\relax}}
+\toprule
+past (cycle N-1) & present (cycle N) & transition & mnemonic & meaning \\
+\midrule
+\endhead
+any stable state & void (0,0) & stable -> collapse & drop & Total decay. The connection or state dissolved into noise. \\
+wait & void (0,0) & latency -> timeout & loss & Timeout or leak. Stored potential evaporated because the system waited too long. \\
+busy & blok & friction -> refusal & jamm & System gridlock. High cycle times escalated into a structural lockup. \\
+void (0,0) & dual (1,1) & zero -> resonance & sprk & Quantum spark. Instantaneous shift from absolute zero to perfect alignment. \\
+any state & blok & state -> refusal & halt & Hard error. An unrecoverable operational boundary was hit; execution stops. \\
+\bottomrule
+\end{longtable}
+}
+
+\section{\texorpdfstring{The coherence clock}{The coherence clock}}
+
+The total state of a system reads as a clean four-character diagnostic stream. A live system that runs the language prints a terminal output that acts as a literal EKG for the architecture.
+
+\begin{Verbatim}
+[sprk] -> [dual] -> [busy] -> [pass] -> [rite] -> [jamm] -> [halt]
+(Init)   (Aligned) (Heavy)   (Shift)   (Right)   (Lockup)  (Error)
+\end{Verbatim}
+
+\section{\texorpdfstring{The state-transition matrix}{The state-transition matrix}}
+
+The physics of coherence from cycle N-1 to cycle N. A plot of the base binary pairs beside the environmental friction metrics shows how errors, shifts and steady states resolve into uniform four-character mnemonics.
+
+{\scriptsize
+\setlength{\tabcolsep}{4pt}
+\begin{longtable}{>{\RaggedRight\arraybackslash}p{\dimexpr0.0966\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.0966\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.0966\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.0966\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.0966\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.1152\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.1339\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.1339\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.1339\linewidth-2\tabcolsep\relax}}
+\toprule
+past (N-1) & dual (1,1) & lead (1,0) & rite (0,1) & void (0,0) & busy (heavy) & wait (delayed) & blok (refusal) & gray (unasked) \\
+\midrule
+\endhead
+dual & nexus & drop & sync & drop & sync & sync & halt & fuzz \\
+lead & join & core & pass & drop & sync & sync & halt & fuzz \\
+rite & join & back & surv & drop & sync & sync & halt & fuzz \\
+void & sprk & wake & wake & zero & sync & sync & halt & fuzz \\
+busy & sync & sync & sync & drop & drag & sync & jamm & fuzz \\
+wait & sync & sync & sync & loss & sync & hold & halt & fuzz \\
+blok & sync & sync & sync & drop & sync & sync & dead & fuzz \\
+gray & fizz & fizz & fizz & fizz & fizz & fizz & fizz & - \\
+\bottomrule
+\end{longtable}
+}
+
+\subsection{\texorpdfstring{How the physics resolves}{How the physics resolves}}
+
+\begin{itemize}
+\item \textbf{The diagonal, self-preservation.} nexus, core, surv, zero, drag, hold and dead are the static steady states. A system that does not change hums at its baseline energy.
+\item \textbf{The horizontal shift, pass and back.} A move between lead and rite creates an instant directional handoff.
+\item \textbf{The collapses, drop and jamm.} A shift from any active or friction state down to void or blok catches resource leaks, timeouts and gridlocks at once.
+\item \textbf{The intermediates, sync.} The default transition of balance, where a system moves between heavy environmental friction and a pure binary state. sync is a superstate, as gray is. A transition that the table marks sync passes through it. It enters by fuzz with the state that it left, and exits by fizz with the state that it reaches. That locks into the passage the identity that sync needs:
+\end{itemize}
+
+\begin{Verbatim}
+fuzz+in -> sync -> fizz+out
+[dual] -(fuzz+dual)-> [sync] -(fizz+busy)-> [busy]
+\end{Verbatim}
+
+A sync cell names no one transition and loses none: its two labels give back exactly each of the transitions that it covers.
+
+\section{\texorpdfstring{The high-energy transition matrix}{The high-energy transition matrix}}
+
+dual at max potential is not a stable state. It is energetic and it wants to collapse, discharge or shift, and the language is dynamic because it treats dual as unstable. A system that goes from busy friction directly to dual alignment sheds its friction. The pipes are clear, and the system breaks through a bottleneck into full alignment. Here the generic sync placeholder goes away, and the map shows the exact states in transition.
+
+{\footnotesize
+\setlength{\tabcolsep}{6pt}
+\begin{longtable}{>{\RaggedRight\arraybackslash}p{\dimexpr0.1987\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.2139\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.2180\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.2188\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.1505\linewidth-2\tabcolsep\relax}}
+\toprule
+past (N-1) & dual (1,1) & lead (1,0) & rite (0,1) & void (0,0) \\
+\midrule
+\endhead
+busy (friction) & surg (surge) & vent (vent/bleed) & vent (vent/bleed) & drop \\
+wait (lagging) & snap (snap/lock) & lead & rite & loss \\
+dual (max) & nexus (sustained) & tilt (tilt left) & tilt (tilt right) & fuse (blown) \\
+\bottomrule
+\end{longtable}
+}
+
+\subsection{\texorpdfstring{The unstable physics}{The unstable physics}}
+
+\begin{itemize}
+\item \textbf{busy to dual is surg, surge.} The friction clears instantly and the trapped energy floods in. A massive temporary spike in throughput, which will either normalize or blow a fuse.
+\item \textbf{busy to lead or rite is vent.} The system had a bottleneck. It relieved pressure when it dropped one side of the branch, and vented its load down a single operational channel.
+\item \textbf{wait to dual is snap.} One side lagged and created systemic tension. The moment it catches up, the two sides snap into alignment like a closed circuit.
+\item \textbf{dual to lead or rite is tilt.} Because dual is unstable, the system decays to one side as soon as one address takes even a fraction of a cycle longer.
+\item \textbf{dual to void is fuse, a blown fuse.} Max potential collapses instantly to absolute zero with no gradual decay. The system tripped a breaker.
+\end{itemize}
+
+A heavy data operation then reads as a lifecycle:
+
+\begin{Verbatim}
+[hold] ----> [snap] ----> [dual] ----> [tilt] ----> [surv]
+(Waiting)    (Aligning)   (Peak)       (Decaying)   (Stable right)
+\end{Verbatim}
+
+\section{\texorpdfstring{The transpiler mnemonics}{The transpiler mnemonics}}
+
+The language has three sets of mnemonics: the high order language's words (\texttt{.\allowbreak{}g}), the four-character mnemonics a branch pair resolves to, and the transpiler's, below. Each is a relational matrix, and each maps onto the other two directly. A branch then resolves through all three at once, inside one branch or between two.
+
+The transpiler's mnemonics are its word map. A thing takes the name of what it is, by the word that the industry already uses for it. The base words that each reader knows join them: \texttt{offset}, \texttt{move}, \texttt{copy}, \texttt{read}, \texttt{write}, \texttt{only}, \texttt{to}, \texttt{from}. A core op takes the name that Rust gives it: \texttt{add}, \texttt{sub}, \texttt{mul}, \texttt{div}, \texttt{neg}, \texttt{bitand}, \texttt{bitor}, \texttt{bitxor}, \texttt{shl}, \texttt{shr}, and the comparisons \texttt{lt}, \texttt{le}, \texttt{gt}, \texttt{ge}, \texttt{eq} and \texttt{ne}. A name is never apart from the thing it names: the thing is what it means.
+
+Each word is a row of a language table in \texttt{src/\allowbreak{}lng}: \texttt{transpiler\_\allowbreak{}lng.\allowbreak{}tsv}, \texttt{gnascor\_\allowbreak{}hol\_\allowbreak{}lng.\allowbreak{}tsv} or \texttt{gnascor\_\allowbreak{}asm\_\allowbreak{}lng.\allowbreak{}tsv}. \texttt{src/\allowbreak{}lng/\allowbreak{}lng\_\allowbreak{}check.\allowbreak{}c} holds each name against what its form does, and each table against the others.
+
+Each word is a morpheme, as a Chinese morpheme is. It carries what the thing is, and what it does where a word can say it. It also carries what else the thing holds: its width, its sign, its space, the condition of the operation. A name is those morphemes in a compound, and in a compound they carry the whole intent of the author. A reader who has the morphemes reads the name back into all that the author meant by it.
+
+Words of three types name each form that the code generator writes (\texttt{src/\allowbreak{}cu/\allowbreak{}transpiler/\allowbreak{}rmc/\allowbreak{}machine\_\allowbreak{}ir\_\allowbreak{}types.\allowbreak{}h} of orior). A reader reads a name off the matrices below, as a mnemonic off a pair.
+
+\begin{itemize}
+\item A thing word names what a form acts on. That is a register's class, a space of memory, a part of a word, or a piece of the text around a lane.
+\item A doing word names what the form does to it: a verb, or a comparison where the form sets a flag.
+\item A gluing word joins a name to another thing or to a condition.
+\end{itemize}
+
+A cell holds the name that its row and its column give. It holds \texttt{-\allowbreak{}} where the code generator writes no such form. It holds \emph{needed} where the measuring stick (\texttt{src/\allowbreak{}cu/\allowbreak{}transpiler/\allowbreak{}vendor\_\allowbreak{}bin\_\allowbreak{}layouts/\allowbreak{}nvidia/\allowbreak{}measuring\_\allowbreak{}stick.\allowbreak{}md} of LStar) writes one that no form gives. It holds \texttt{?} where a word is not yet firm.
+
+\textbf{Thing words.}
+
+{\small
+\setlength{\tabcolsep}{6pt}
+\begin{longtable}{>{\RaggedRight\arraybackslash}p{\dimexpr0.3062\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.6938\linewidth-2\tabcolsep\relax}}
+\toprule
+type & words \\
+\midrule
+\endhead
+a register's class & \texttt{sign} (a signed byte of -1, 0 or 1), \texttt{byte} (8 bits), \texttt{signed\_\allowbreak{}byte}, \texttt{halfword} (16 bits), \texttt{signed\_\allowbreak{}halfword}, \texttt{word} (32 bits), \texttt{signed\_\allowbreak{}word}, \texttt{wide} (64 bits), \texttt{signed\_\allowbreak{}wide}, \texttt{predicate} \\
+a space of memory & \texttt{global}, \texttt{parameter}, \texttt{launch}, \texttt{record}, \texttt{shared} \\
+a part & \texttt{low}, \texttt{high}, \texttt{first}, \texttt{middle}, \texttt{last}, \texttt{left}, \texttt{right}, \texttt{x}, \texttt{y}, \texttt{z} \\
+the text around a lane & \texttt{program}, \texttt{unit}, \texttt{step}, \texttt{lane}, \texttt{kernel}, \texttt{state}, \texttt{loop}, \texttt{label}, \texttt{error} \\
+a bank a lane declares & \texttt{file}, \texttt{signs}, \texttt{out}, \texttt{atoms}, \texttt{temporaries}, \texttt{wides}, \texttt{words}, \texttt{members}, \texttt{predicates}, \texttt{states}, \texttt{fixed} \\
+CUDA's own & \texttt{thread}, \texttt{block}, \texttt{grid}, \texttt{idx}, \texttt{dim}, \texttt{warp}, \texttt{size} \\
+\bottomrule
+\end{longtable}
+}
+
+\textbf{Doing words.} \texttt{set}, \texttt{copy}, \texttt{add}, \texttt{sub}, \texttt{borrow}, \texttt{mul}, \texttt{div}, \texttt{bitand}, \texttt{bitor}, \texttt{bitxor}, \texttt{shl}, \texttt{shr}, \texttt{funnel}, \texttt{select}, \texttt{neg}, \texttt{absolute}, \texttt{pack}, \texttt{unpack}, \texttt{test}, \texttt{load}, \texttt{store}, \texttt{ask}, \texttt{cast}, \texttt{exit}, \texttt{return}, \texttt{open}, \texttt{body}, \texttt{close}, \texttt{note}, \texttt{declare}, \texttt{start}, \texttt{next}, \texttt{dispatch}, \texttt{read}, \texttt{back}. The comparisons a test makes: \texttt{lt}, \texttt{le}, \texttt{gt}, \texttt{ge}, \texttt{eq}, \texttt{ne}, and against 0, \texttt{zero}, \texttt{nonzero} and \texttt{negative}. \texttt{constant} follows a load the part reads as never written, and \texttt{atomic} follows a doing word no other thread can come between.
+
+\textbf{Gluing words.} \texttt{from}, \texttt{if}, \texttt{unless}, \texttt{and}, \texttt{or}. \texttt{and} and \texttt{or} glue a test to another flag, \texttt{test\_\allowbreak{}wide\_\allowbreak{}lt\_\allowbreak{}and}, and \texttt{bitand} and \texttt{bitor} are the doing words, \texttt{word\_\allowbreak{}bitand}.
+
+\subsection{\texorpdfstring{Arithmetic: the thing written, by the operation on it}{Arithmetic: the thing written, by the operation on it}}
+
+{\tiny
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{>{\RaggedRight\arraybackslash}p{\dimexpr0.0568\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.0524\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.0568\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.0524\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.0524\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.0873\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.0742\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.0524\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.0873\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.0611\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.0873\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.0873\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.0655\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.0524\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.0742\linewidth-2\tabcolsep\relax}}
+\toprule
+thing & set & copy & add & sub & borrow & mul & div & bitand & bitor & bitxor & shl, shr & select & neg & absolute \\
+\midrule
+\endhead
+sign & \texttt{sign\_\allowbreak{}set} & - & - & - & - & \texttt{sign\_\allowbreak{}mul} & - & - & - & - & - & \texttt{sign\_\allowbreak{}select} & \texttt{sign\_\allowbreak{}neg} & \texttt{sign\_\allowbreak{}absolute} \\
+word & \texttt{word\_\allowbreak{}set} & \texttt{word\_\allowbreak{}copy} & \texttt{word\_\allowbreak{}add} & \texttt{word\_\allowbreak{}sub} & \texttt{word\_\allowbreak{}borrow\_\allowbreak{}read} & \texttt{word\_\allowbreak{}mul} & \texttt{word\_\allowbreak{}div} & \texttt{word\_\allowbreak{}bitand} & \texttt{word\_\allowbreak{}bitor} & \texttt{word\_\allowbreak{}bitxor} & \texttt{word\_\allowbreak{}shl}, \texttt{word\_\allowbreak{}shr}, \texttt{word\_\allowbreak{}funnel\_\allowbreak{}right} & \texttt{word\_\allowbreak{}select} & - & - \\
+signed\_\allowbreak{}word & - & - & - & - & - & - & \emph{needed} & - & - & - & \texttt{signed\_\allowbreak{}word\_\allowbreak{}shr} & - & - & - \\
+wide & - & - & \texttt{wide\_\allowbreak{}add} & \texttt{wide\_\allowbreak{}sub} & - & \texttt{wide\_\allowbreak{}mul}, \texttt{wide\_\allowbreak{}mul\_\allowbreak{}word} & \texttt{wide\_\allowbreak{}div} & \texttt{wide\_\allowbreak{}bitand} & \texttt{wide\_\allowbreak{}bitor} & \texttt{wide\_\allowbreak{}bitxor} & \texttt{wide\_\allowbreak{}shl}, \texttt{wide\_\allowbreak{}shr} & \texttt{wide\_\allowbreak{}select} & - & - \\
+signed\_\allowbreak{}wide & - & - & - & - & - & - & \emph{needed} & - & - & - & \texttt{signed\_\allowbreak{}wide\_\allowbreak{}shr} & - & - & - \\
+predicate & - & - & - & - & - & - & - & \texttt{predicate\_\allowbreak{}bitand} & - & \texttt{predicate\_\allowbreak{}bitxor} & - & - & - & - \\
+\bottomrule
+\end{longtable}
+}
+
+\texttt{not} is the bitwise not of \texttt{\textasciitilde{}}: \texttt{word\_\allowbreak{}not}, \texttt{wide\_\allowbreak{}not}. A chain's part follows the doing word: \texttt{word\_\allowbreak{}add\_\allowbreak{}first}, \texttt{word\_\allowbreak{}add\_\allowbreak{}middle}, \texttt{word\_\allowbreak{}add\_\allowbreak{}last}, \texttt{word\_\allowbreak{}sub\_\allowbreak{}first}, \texttt{word\_\allowbreak{}sub\_\allowbreak{}middle}, \texttt{word\_\allowbreak{}sub\_\allowbreak{}last}. The chain that leaves its borrow is \texttt{word\_\allowbreak{}sub\_\allowbreak{}first} and \texttt{word\_\allowbreak{}sub\_\allowbreak{}middle}, the top limb a \texttt{word\_\allowbreak{}sub\_\allowbreak{}middle} too, and \texttt{word\_\allowbreak{}borrow\_\allowbreak{}read} reads the borrow it leaves. A \texttt{mul}'s part follows it as well: \texttt{word\_\allowbreak{}mul\_\allowbreak{}add}, \texttt{word\_\allowbreak{}mul\_\allowbreak{}low}, \texttt{word\_\allowbreak{}mul\_\allowbreak{}high}, \texttt{wide\_\allowbreak{}mul\_\allowbreak{}word\_\allowbreak{}add}.
+
+\subsection{\texorpdfstring{Tests: the thing read, by the comparison the flag holds}{Tests: the thing read, by the comparison the flag holds}}
+
+{\tiny
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{>{\RaggedRight\arraybackslash}p{\dimexpr0.0710\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.1093\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.1093\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.1093\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.1093\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.0874\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.0874\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.0984\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.1093\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.1093\linewidth-2\tabcolsep\relax}}
+\toprule
+thing & lt & le & gt & ge & eq & ne & zero & nonzero & negative \\
+\midrule
+\endhead
+sign & - & - & \texttt{test\_\allowbreak{}sign\_\allowbreak{}gt} & - & - & \texttt{test\_\allowbreak{}sign\_\allowbreak{}ne} & - & - & - \\
+word & \texttt{test\_\allowbreak{}word\_\allowbreak{}lt} & \texttt{test\_\allowbreak{}word\_\allowbreak{}le} & \texttt{test\_\allowbreak{}word\_\allowbreak{}gt} & \texttt{test\_\allowbreak{}word\_\allowbreak{}ge} & \texttt{test\_\allowbreak{}word\_\allowbreak{}eq} & \texttt{test\_\allowbreak{}word\_\allowbreak{}ne} & \texttt{test\_\allowbreak{}word\_\allowbreak{}zero} & \texttt{test\_\allowbreak{}word\_\allowbreak{}nonzero} & - \\
+signed\_\allowbreak{}word & \texttt{test\_\allowbreak{}signed\_\allowbreak{}word\_\allowbreak{}lt} & \texttt{test\_\allowbreak{}signed\_\allowbreak{}word\_\allowbreak{}le} & \texttt{test\_\allowbreak{}signed\_\allowbreak{}word\_\allowbreak{}gt} & \texttt{test\_\allowbreak{}signed\_\allowbreak{}word\_\allowbreak{}ge} & - & - & - & - & \texttt{test\_\allowbreak{}signed\_\allowbreak{}word\_\allowbreak{}negative} \\
+wide & \texttt{test\_\allowbreak{}wide\_\allowbreak{}lt} & \texttt{test\_\allowbreak{}wide\_\allowbreak{}le} & \texttt{test\_\allowbreak{}wide\_\allowbreak{}gt} & \texttt{test\_\allowbreak{}wide\_\allowbreak{}ge} & \texttt{test\_\allowbreak{}wide\_\allowbreak{}eq} & \texttt{test\_\allowbreak{}wide\_\allowbreak{}ne} & \texttt{test\_\allowbreak{}wide\_\allowbreak{}zero} & \texttt{test\_\allowbreak{}wide\_\allowbreak{}nonzero} & - \\
+signed\_\allowbreak{}wide & \texttt{test\_\allowbreak{}signed\_\allowbreak{}wide\_\allowbreak{}lt} & \texttt{test\_\allowbreak{}signed\_\allowbreak{}wide\_\allowbreak{}le} & \texttt{test\_\allowbreak{}signed\_\allowbreak{}wide\_\allowbreak{}gt} & \texttt{test\_\allowbreak{}signed\_\allowbreak{}wide\_\allowbreak{}ge} & - & - & - & - & - \\
+\bottomrule
+\end{longtable}
+}
+
+A test glued to another flag by C's \texttt{\&\&} or \texttt{||} folds into it: \texttt{test\_\allowbreak{}wide\_\allowbreak{}lt\_\allowbreak{}and}, \texttt{test\_\allowbreak{}word\_\allowbreak{}nonzero\_\allowbreak{}and}, \texttt{test\_\allowbreak{}word\_\allowbreak{}nonzero\_\allowbreak{}or}, \texttt{test\_\allowbreak{}wide\_\allowbreak{}nonzero\_\allowbreak{}and}, \texttt{test\_\allowbreak{}wide\_\allowbreak{}nonzero\_\allowbreak{}or}.
+
+\subsection{\texorpdfstring{Conversions: the thing written, by the thing it is made from}{Conversions: the thing written, by the thing it is made from}}
+
+{\tiny
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{>{\RaggedRight\arraybackslash}p{\dimexpr0.0577\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.1154\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.1282\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.1282\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.1282\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.1154\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.1282\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.1154\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.0833\linewidth-2\tabcolsep\relax}}
+\toprule
+written & from byte & from signed\_\allowbreak{}byte & from halfword & from signed\_\allowbreak{}halfword & from word & from signed\_\allowbreak{}word & from wide & from two words \\
+\midrule
+\endhead
+word & \texttt{word\_\allowbreak{}from\_\allowbreak{}byte} & \texttt{word\_\allowbreak{}from\_\allowbreak{}signed\_\allowbreak{}byte} & \texttt{word\_\allowbreak{}from\_\allowbreak{}halfword} & \texttt{word\_\allowbreak{}from\_\allowbreak{}signed\_\allowbreak{}halfword} & - & - & \texttt{word\_\allowbreak{}from\_\allowbreak{}wide} & - \\
+wide & - & - & - & - & \texttt{wide\_\allowbreak{}from\_\allowbreak{}word} & \texttt{wide\_\allowbreak{}from\_\allowbreak{}signed\_\allowbreak{}word} & - & \texttt{wide\_\allowbreak{}pack} \\
+two words & - & - & - & - & - & - & \texttt{wide\_\allowbreak{}unpack} & - \\
+\bottomrule
+\end{longtable}
+}
+
+A byte or a halfword lives in the low bits of a word. A word made from one extends it as its sign says. A cast takes its scope after it: \texttt{cast\_\allowbreak{}global}.
+
+\subsection{\texorpdfstring{Memory: the space, by the operation in it}{Memory: the space, by the operation in it}}
+
+{\tiny
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{>{\RaggedRight\arraybackslash}p{\dimexpr0.0743\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.1351\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.1351\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.1351\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.1351\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.1351\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.1149\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.1351\linewidth-2\tabcolsep\relax}}
+\toprule
+space & load a word & load a wide & load a word the part reads as never written & store a word & store a wide & ask & add a word, atomic \\
+\midrule
+\endhead
+global & \texttt{global\_\allowbreak{}load\_\allowbreak{}word} & \texttt{global\_\allowbreak{}load\_\allowbreak{}wide} & \texttt{global\_\allowbreak{}load\_\allowbreak{}constant\_\allowbreak{}word} & - & \texttt{global\_\allowbreak{}store\_\allowbreak{}wide} & \texttt{global\_\allowbreak{}load}, \texttt{global\_\allowbreak{}atomic} & \texttt{global\_\allowbreak{}add\_\allowbreak{}atomic\_\allowbreak{}word} \\
+parameter & \texttt{parameter\_\allowbreak{}load\_\allowbreak{}word} & \texttt{parameter\_\allowbreak{}load\_\allowbreak{}wide} & - & - & - & - & - \\
+launch & - & \texttt{launch\_\allowbreak{}load\_\allowbreak{}wide} & - & - & - & \texttt{launch\_\allowbreak{}load} & - \\
+record & - & - & - & \texttt{record\_\allowbreak{}store\_\allowbreak{}word} & - & - & - \\
+\bottomrule
+\end{longtable}
+}
+
+A name reads in this order: the space, the doing word, its qualifier and the width, as in \texttt{global\_\allowbreak{}load\_\allowbreak{}constant\_\allowbreak{}word}. A load that extends a byte or a halfword to a word takes the narrow thing: \texttt{global\_\allowbreak{}load\_\allowbreak{}byte}, \texttt{global\_\allowbreak{}load\_\allowbreak{}signed\_\allowbreak{}byte}, \texttt{global\_\allowbreak{}load\_\allowbreak{}halfword}, \texttt{global\_\allowbreak{}load\_\allowbreak{}signed\_\allowbreak{}halfword}.
+
+\subsection{\texorpdfstring{Control: the operation, by the condition glued to it}{Control: the operation, by the condition glued to it}}
+
+{\footnotesize
+\setlength{\tabcolsep}{6pt}
+\begin{longtable}{>{\RaggedRight\arraybackslash}p{\dimexpr0.1604\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.2781\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.2932\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.2683\linewidth-2\tabcolsep\relax}}
+\toprule
+doing & always & if & unless \\
+\midrule
+\endhead
+exit & - & \texttt{exit\_\allowbreak{}if} & \texttt{exit\_\allowbreak{}unless} \\
+return & \texttt{return} & - & - \\
+back to a loop & - & \texttt{loop\_\allowbreak{}back\_\allowbreak{}if} & - \\
+error & - & \texttt{error\_\allowbreak{}if} & \texttt{error\_\allowbreak{}open\_\allowbreak{}unless} \\
+load a global word & \texttt{global\_\allowbreak{}load\_\allowbreak{}word} & \texttt{global\_\allowbreak{}load\_\allowbreak{}word\_\allowbreak{}if} & - \\
+make a wide from a word & \texttt{wide\_\allowbreak{}from\_\allowbreak{}word} & \texttt{wide\_\allowbreak{}from\_\allowbreak{}word\_\allowbreak{}if} & - \\
+ask & \texttt{global\_\allowbreak{}load} & \texttt{global\_\allowbreak{}load\_\allowbreak{}if} & - \\
+\bottomrule
+\end{longtable}
+}
+
+A label takes the thing it marks: \texttt{label\_\allowbreak{}loop}, \texttt{label\_\allowbreak{}error}, \texttt{label\_\allowbreak{}error\_\allowbreak{}open}.
+
+\subsection{\texorpdfstring{The text around a lane: the thing, by what is done to it}{The text around a lane: the thing, by what is done to it}}
+
+{\footnotesize
+\setlength{\tabcolsep}{6pt}
+\begin{longtable}{>{\RaggedRight\arraybackslash}p{\dimexpr0.1473\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.2187\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.1891\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.2244\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.2205\linewidth-2\tabcolsep\relax}}
+\toprule
+thing & open & body & close & note \\
+\midrule
+\endhead
+program & - & - & - & \texttt{program\_\allowbreak{}note} \\
+step & - & - & - & \texttt{step\_\allowbreak{}note} \\
+lane & \texttt{lane\_\allowbreak{}open} & \texttt{lane\_\allowbreak{}body} & \texttt{lane\_\allowbreak{}close} & - \\
+kernel & \texttt{kernel\_\allowbreak{}open} & - & \texttt{kernel\_\allowbreak{}close} & - \\
+shared & \texttt{shared\_\allowbreak{}open} & - & \texttt{shared\_\allowbreak{}close} & - \\
+launch & \texttt{launch\_\allowbreak{}open} & - & - & - \\
+\bottomrule
+\end{longtable}
+}
+
+A declaration takes the bank it declares: \texttt{declare\_\allowbreak{}file}, \texttt{declare\_\allowbreak{}signs}, \texttt{declare\_\allowbreak{}out}, \texttt{declare\_\allowbreak{}atoms}, \texttt{declare\_\allowbreak{}temporaries}, \texttt{declare\_\allowbreak{}wides}, \texttt{declare\_\allowbreak{}members}, \texttt{declare\_\allowbreak{}predicates}, \texttt{declare\_\allowbreak{}fixed\_\allowbreak{}words}, \texttt{declare\_\allowbreak{}fixed\_\allowbreak{}wides}, \texttt{declare\_\allowbreak{}fixed\_\allowbreak{}predicates}, \texttt{declare\_\allowbreak{}states}. A target that clocks a lane a state at a time takes \texttt{state} first: \texttt{state\_\allowbreak{}start}, \texttt{state\_\allowbreak{}open}, \texttt{state\_\allowbreak{}next}, \texttt{state\_\allowbreak{}loop}, \texttt{state\_\allowbreak{}exit}, \texttt{state\_\allowbreak{}dispatch}. \texttt{program\_\allowbreak{}unit} is the program resident around the lane.
+
+\subsection{\texorpdfstring{CUDA's built-in variables: the variable, by its part}{CUDA's built-in variables: the variable, by its part}}
+
+{\footnotesize
+\setlength{\tabcolsep}{6pt}
+\begin{longtable}{>{\RaggedRight\arraybackslash}p{\dimexpr0.1955\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.2682\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.2682\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.2682\linewidth-2\tabcolsep\relax}}
+\toprule
+variable & x & y & z \\
+\midrule
+\endhead
+thread idx & \texttt{thread\_\allowbreak{}idx\_\allowbreak{}x} & \texttt{thread\_\allowbreak{}idx\_\allowbreak{}y} & \texttt{thread\_\allowbreak{}idx\_\allowbreak{}z} \\
+block idx & \texttt{block\_\allowbreak{}idx\_\allowbreak{}x} & \texttt{block\_\allowbreak{}idx\_\allowbreak{}y} & \texttt{block\_\allowbreak{}idx\_\allowbreak{}z} \\
+block dim & \texttt{block\_\allowbreak{}dim\_\allowbreak{}x} & \texttt{block\_\allowbreak{}dim\_\allowbreak{}y} & \texttt{block\_\allowbreak{}dim\_\allowbreak{}z} \\
+grid dim & \texttt{grid\_\allowbreak{}dim\_\allowbreak{}x} & \texttt{grid\_\allowbreak{}dim\_\allowbreak{}y} & \texttt{grid\_\allowbreak{}dim\_\allowbreak{}z} \\
+\bottomrule
+\end{longtable}
+}
+
+\texttt{warp\_\allowbreak{}size} is alone, as CUDA names it.
+
+\subsection{\texorpdfstring{How the words resolve}{How the words resolve}}
+
+\begin{itemize}
+\item \textbf{A thing word comes first.} The name of a form is the thing that it writes, and then what it does to it, \texttt{word\_\allowbreak{}add}. The space comes first for memory, \texttt{global\_\allowbreak{}load\_\allowbreak{}word}, and the thing marked first for the text around a lane, \texttt{lane\_\allowbreak{}open}.
+\item \textbf{Control comes first.} \texttt{exit} and \texttt{return} lead a name, \texttt{exit\_\allowbreak{}if}, and so does a cast, \texttt{cast\_\allowbreak{}global}, and a declaration, \texttt{declare\_\allowbreak{}file}.
+\item \textbf{A test comes first where it sets a flag.} \texttt{test} is the doing word, then the thing it reads and the comparison the flag holds, \texttt{test\_\allowbreak{}signed\_\allowbreak{}word\_\allowbreak{}lt}.
+\item \textbf{Gluing words come last or between.} \texttt{from} is between the thing written and the thing that it comes from. \texttt{if} and \texttt{unless} end the name of an operation under a flag. \texttt{and} and \texttt{or} end a test folded into another.
+\item \textbf{Sign goes before the width it signs.} \texttt{signed\_\allowbreak{}word} and \texttt{signed\_\allowbreak{}wide} are things of their own. \texttt{word} and \texttt{wide} with no sign before them have no sign. A doing word that writes the same for either sign takes no sign, \texttt{wide\_\allowbreak{}add}.
+\item \textbf{A part follows what it is a part of.} \texttt{word\_\allowbreak{}add\_\allowbreak{}first}, \texttt{word\_\allowbreak{}mul\_\allowbreak{}low}, \texttt{thread\_\allowbreak{}idx\_\allowbreak{}x}.
+\end{itemize}
+
+\section{\texorpdfstring{Open}{Open}}
+
+\begin{enumerate}
+\item \textbf{The baseline has no key.} A bound is relative to the baseline, and nothing says what the baseline is per. Per host is coarse enough to carry signal, and too coarse to remember a preference part by part. Per part and operator is the key that \texttt{.\allowbreak{}kdm} already uses. It splits the samples so fine that each one is noise. A chain clears the noise floor. Thus a per-part baseline has to come from chains. Nobody measured the chain length that makes one usable.
+\item \textbf{A shift does not trigger an address change.} Nobody decided whether a pass should switch the primary communication channel to the right address on its own. The engine does neither today.
+\item \textbf{Error transitions have names and no definitions.} jamm, halt and fuse have mnemonics and no defined recovery path. What a program does when a branch yields one is open. So is the mnemonic for a shift that collapses into void by accident.
+\item \textbf{The matrices come by hand, sync is a catch-all, and the situation decides a label.} A person assigned each 0,1 pair in both tables above by a reading, and nothing generated them. \texttt{utils/\allowbreak{}maint/\allowbreak{}engine/\allowbreak{}order\_\allowbreak{}check.\allowbreak{}py} of LStar reads both tables out of this file and counts them. Of 49 transitions in the first, 12 resolve to a unique name, and sync covers 22. Of the rest, drop covers 6, halt 5, join and wake 2 each. The second table is 8 of 12 unique, and vent and tilt cover 2 each.
+
+A name that covers many transitions is a choice. It is a defect where the name is all that a branch gets. The transitions under it then go away, and no later reading brings them back. The cost bound follows the opposite rule: an address that is not there, a false qualifier and a timeout all read 0. What separates them survives in the baseline, and not in the bit. Each name above that covers more than one transition owes an answer: where do its distinctions stay? sync at 22 owes the most.
+
+The answer is the pair. A transition is the state it left and the state it reached, and a name is a label read off that pair. With its pair, a transition under sync is still each one of the 22. A label lost or shared costs nothing that a branch can read.
+
+Check 13 in \texttt{order\_\allowbreak{}check.\allowbreak{}py} proves what a label can still get wrong, from the two tables alone. Both tables name 12 transitions. 3 agree, and the second names 7 where the first says sync. 2 have different names:
+
+\begin{itemize}
+\item dual to lead is drop in the first and tilt in the second;
+\item dual to void is drop in the first and fuse in the second.
+\end{itemize}
+
+Read from the other side of the branch, with lead and rite in each other's place. Three transitions then read otherwise in the first table:
+
+\begin{itemize}
+\item dual to lead is drop where dual to rite is sync;
+\item lead to lead is core where rite to rite is surv;
+\item lead to rite is pass where rite to lead is back. That is the directional handoff that the first table describes.
+\end{itemize}
+
+The situation of the reading decides a label, and never once for each situation. Two names for one pair are two candidates. The asks that read the transition choose between them as the gate chooses an arrangement. A bit excludes what does not hold, and a magnitude ranks the survivors. A choice that survives one situation is no answer for another.
+
+The protocol already carries what separates them. A side that reads 0 carries why (QueryType in \texttt{src/\allowbreak{}cu/\allowbreak{}transpiler/\allowbreak{}lstar/\allowbreak{}protocol/\allowbreak{}query/\allowbreak{}query\_\allowbreak{}put.\allowbreak{}h} of LStar). It is past its bound, not satisfied, or ended.
+
+The transition dual to lead is tilt where the right side came in past its bound by a fraction of a cycle. That is the decay that this document describes. It is drop where the side did not answer at all. It is also drop where the side came in past the bound by the measure of a timeout.
+
+The transition dual to void reads the same way between fuse and drop. Both sides go at once with no decay, against a collapse through a timeout. A measure against the baseline in \texttt{.\allowbreak{}knf} sets where the line falls between a fraction and a timeout. Nobody writes it in.
+
+core and surv stay apart only where the side of the reading leaves a mark, and only the part can say. \texttt{utils/\allowbreak{}test/\allowbreak{}src/\allowbreak{}cu/\allowbreak{}transpiler/\allowbreak{}lstar/\allowbreak{}protocol/\allowbreak{}branch\_\allowbreak{}side\_\allowbreak{}check.\allowbreak{}c} of LStar puts two branches with the same work through the known order. The branch asked first changes each trial. The check solves each pass of each branch on its own, in exact integers. It compares the two at each link by a cross-multiplication of their exact costs. A trial counts once, by which branch is dearer in more of its comparisons.
+
+On the host, the branch asked first reads dearer in 12 of 29 trials that are not even, with no lean past twice the spread. Make one branch 512 reads dearer at each link. The cheaper then reads cheaper in 46 to 58 of 64 comparisons at each link, from both sides alike. On the host, a steady lead and a steady rite are one state seen from two sides. That holds for the host. A part whose side leaves a mark reads core and surv apart.
+\item \textbf{A trace gives the state machine, and no syntax says how an operator writes a query loop.} \texttt{utils/\allowbreak{}maint/\allowbreak{}engine/\allowbreak{}gnascor\_\allowbreak{}read.\allowbreak{}py} of LStar reads both tables out of this file. It takes a trace of asks a cycle at a time. That is the type and cost of the ask of each side, and the bound. It prints the coherence clock: a state each cycle, and one label each transition, decided in its situation.
+
+A side reads 1 where its ask satisfied inside the bound. The state blok is a side that ended its asker. The state wait is a satisfied side beside one past its bound. The state busy is two satisfied sides, each dearer than any satisfied ask of the baseline cycles of the trace. The states busy and tilt read against the largest satisfied cost of the baseline, and never against a figure written in.
+
+\texttt{-\allowbreak{}-\allowbreak{}check} holds each rule on traces with known answers. Each of the 49 pairs that the tables name gets a label from its own candidates, in all 256 situations of two sides.
+
+A read of the tables against real asks says six things about them:
+
+\begin{itemize}
+\item The states tilt and wait name one event. The state tilt is the decay of dual when one address takes a fraction longer. The state wait is one system that lags just enough to stall, with no failure. Read off asks, a satisfied side beside one a fraction late is wait. A dual whose side lags goes dual to wait, labeled sync. The transition dual to lead by tilt never arrives.
+\item A name is for a state and for a transition. The second table labels wait to lead as lead, and wait to rite as rite. The name core is the pair 1,0 in the branch pair table, and lead to lead in the transition table. The name dual is the value 2 in the branch pair table, and the pair 1,1 everywhere else.
+\item The state void does not separate two sides past the bound from two that did not hold. The type of each ask does. The trace keeps it where the state drops it.
+\item Two prose rules carry exceptions the tables hold. Any state to blok is halt, and busy to blok is jamm and blok to blok is dead. Any stable state to void is drop, and dual to void is fuse where both sides go at once. The reader follows the tables, and the prose rules read as the defaults they are.
+\item dual at max is not a stable state, and the list of static steady states holds dual to dual, nexus.
+\item shift, in the branch pair table, has five characters where every other mnemonic has four.
+\end{itemize}
+
+Doug decides which of these are intentional.
+
+gray is every state at once: a side not asked, and a pair with no reading. It stops the mnemonic layer from a collapse of a possibility that nobody observed. Only an ask collapses it. The reader reads a side written as - as unasked, and the pair as gray, whatever the other side read. A refusal still reads blok, since a refusal is an answer.
+
+Into gray from any other state is fuzz, and out of gray to any other state is fizz. A fizz never lands on gray, and gray never FUZZes. gray to gray is neither, and carries no label: the pair is still unasked. Those two exclusions make a trip through gray atomic. A fuzz opens it, one fizz closes it, and no fuzz opens inside another.
+
+The reader checks that over 500 drawn traces of 40 cycles. Each side comes from satisfied, heavy, not satisfied, late, ended and unasked. One more question is open beside them. Take a slice whose difference at each link sits inside the floor. It reads dual, as “Slicing a chain” has it, or gray, since it says neither branch is cheaper.
+
+sync passes the same way: fuzz+in into the sync superstate and fizz+out of it, the pair locked into the two labels. The reader prints each sync transition as that passage. \texttt{-\allowbreak{}-\allowbreak{}check} reads back the exact pair of all 3,035 sync passages in its 500 drawn traces, from the labels alone.
+
+The loop runs on real asks. \texttt{utils/\allowbreak{}maint/\allowbreak{}engine/\allowbreak{}gnascor\_\allowbreak{}trace.\allowbreak{}c} of LStar puts the sides of a scenario to the host through \texttt{query\_\allowbreak{}put}. Each side is a run of asks between two reads of the clock that the protocol finds with asks. A side ends satisfied, unsatisfied, late, or not asked. Sixteen unbound satisfied runs give the bound: the largest, plus their spread, plus one step of the clock. A late side goes again until its run passes it.
+
+\texttt{gnascor\_\allowbreak{}read.\allowbreak{}py -\allowbreak{}-\allowbreak{}scenario} then holds every state read off the trace to the one its sides imply. \texttt{utils/\allowbreak{}maint/\allowbreak{}engine/\allowbreak{}gnascor\_\allowbreak{}scenario.\allowbreak{}txt} of LStar runs drop, pass, join, a sync passage into wait, loss, fuzz and fizz through gray, fuse and sprk on the host. Every state is as implied (\texttt{utils/\allowbreak{}maint/\allowbreak{}engine/\allowbreak{}chain\_\allowbreak{}check.\allowbreak{}sh} of LStar).
+
+Nobody started the syntax for a query loop yet.
+\item \textbf{The high order language's mnemonics are not a matrix yet.} The three sets map onto each other only once the high order words are in a matrix of their own. The \emph{needed} cells are the forms that the measuring stick asks for next.
+\end{enumerate}

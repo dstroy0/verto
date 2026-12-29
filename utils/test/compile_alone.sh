@@ -18,16 +18,15 @@ SOURCES=()
 for folder in includes src ui; do
     [ -d "$TOP/$folder" ] || continue
     while IFS= read -r source; do
-        # these take a kit that is not in the deps: the driver kit of Windows, Lean, and the loader of Linux
+        # this one takes Lean, which is not in the deps
         case "$source" in
-            */scaffolding/bar0_driver.c | */lng/lng_lift.c) continue ;;
-            */tables/tables_intercept.c) [ "$(uname -s)" = Linux ] || continue ;;
+            */lng/lng_lift.c) continue ;;
             *) ;;
         esac
         SOURCES+=("$source")
     done < <(find "$TOP/$folder" -name '*.c' | sort)
 done
-FOLDERS=(-I includes -I src/cu -I deps/orior/src/cu -I .)
+FOLDERS=(-I includes -I .)
 for dep in "$TOP"/deps/*/includes; do
     FOLDERS+=(-I "${dep#"$TOP/"}")
 done
