@@ -7,7 +7,7 @@
 - the mnemonics that a branch pair resolves to, and the state physics that those mnemonics obey;
 - the transpiler mnemonics that name its forms.
 
-**Scope:** `src/cu/transpiler`. The language and its two faces, `.g` high order and `.gsm` assembly. What a derivation makes instead of a writer lives in the engine plan, [../../engine_plan.md](https://github.com/dstroy0/orior/blob/main/src/engine_plan.md). Finished work lives in the engine table, [../../../theory/workbooks/engine/engine_table.md](https://github.com/dstroy0/orior/blob/main/theory/workbooks/engine/engine_table.md). The query protocol is in both. Its form is the derivation loop that the plan lacks, and its physics is here.
+**Scope:** `src/cu/transpiler`. The language and its two faces, `.g` high order and `.gsm` assembly. What a derivation makes instead of a writer lives in the engine plan, [../../engine_plan.md](https://github.com/dstroy0/orior/blob/main/src/engine_plan.md). Finished work lives in the engine table, [../../../orior/theory/workbooks/engine/engine_table.md](https://github.com/dstroy0/orior/blob/main/theory/workbooks/engine/engine_table.md). The query protocol is in both. Its form is the derivation loop that the plan lacks, and its physics is here.
 
 **Status:** Draft. Each table below is firm enough to write against, and nothing in it ran yet.
 
@@ -321,7 +321,7 @@ Words of three types name each form that the code generator writes (`deps/orior/
 - A doing word names what the form does to it: a verb, or a comparison where the form sets a flag.
 - A gluing word joins a name to another thing or to a condition.
 
-A cell holds the name that its row and its column give. It holds `-` where the code generator writes no such form. It holds *needed* where the measuring stick (`src/cu/transpiler/vendor_bin_layouts/nvidia/measuring_stick.md`) writes one that no form gives. It holds `?` where a word is not yet firm.
+A cell holds the name that its row and its column give. It holds `-` where the code generator writes no such form. It holds *needed* where the measuring stick (`LStar/src/cu/transpiler/vendor_bin_layouts/nvidia/measuring_stick.md`) writes one that no form gives. It holds `?` where a word is not yet firm.
 
 **Thing words.**
 
@@ -456,13 +456,13 @@ A declaration takes the bank it declares: `declare_file`, `declare_signs`, `decl
 
    The situation of the reading decides a label, and never once for each situation. Two names for one pair are two candidates. The asks that read the transition choose between them as the gate chooses an arrangement. A bit excludes what does not hold, and a magnitude ranks the survivors. A choice that survives one situation is no answer for another.
 
-   The protocol already carries what separates them. A side that reads 0 carries why (QueryType in `src/cu/transpiler/lstar/protocol/query/query_put.h` of LStar). It is past its bound, not satisfied, or ended.
+   The protocol already carries what separates them. A side that reads 0 carries why (QueryType in `LStar/src/cu/transpiler/lstar/protocol/query/query_put.h` of LStar). It is past its bound, not satisfied, or ended.
 
    The transition dual to lead is tilt where the right side came in past its bound by a fraction of a cycle. That is the decay that this document describes. It is drop where the side did not answer at all. It is also drop where the side came in past the bound by the measure of a timeout.
 
    The transition dual to void reads the same way between fuse and drop. Both sides go at once with no decay, against a collapse through a timeout. A measure against the baseline in `.knf` sets where the line falls between a fraction and a timeout. Nobody writes it in.
 
-   core and surv stay apart only where the side of the reading leaves a mark, and only the part can say. `utils/test/src/cu/transpiler/lstar/protocol/branch_side_check.c` of LStar puts two branches with the same work through the known order. The branch asked first changes each trial. The check solves each pass of each branch on its own, in exact integers. It compares the two at each link by a cross-multiplication of their exact costs. A trial counts once, by which branch is dearer in more of its comparisons.
+   core and surv stay apart only where the side of the reading leaves a mark, and only the part can say. `LStar/utils/test/src/cu/transpiler/lstar/protocol/branch_side_check.c` of LStar puts two branches with the same work through the known order. The branch asked first changes each trial. The check solves each pass of each branch on its own, in exact integers. It compares the two at each link by a cross-multiplication of their exact costs. A trial counts once, by which branch is dearer in more of its comparisons.
 
    On the host, the branch asked first reads dearer in 12 of 29 trials that are not even, with no lean past twice the spread. Make one branch 512 reads dearer at each link. The cheaper then reads cheaper in 46 to 58 of 64 comparisons at each link, from both sides alike. On the host, a steady lead and a steady rite are one state seen from two sides. That holds for the host. A part whose side leaves a mark reads core and surv apart.
 
