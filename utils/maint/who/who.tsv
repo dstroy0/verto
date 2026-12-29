@@ -2020,3 +2020,12 @@ number	source
 0x07e3	deps/export/utils/test/includes/formats/webm/test_webm/unity_runner.c
 0x07e4	deps/orior/examples/cell_tracking/src/score_sample/spiral_table.h
 0x07e5	deps/export/includes/formats/av1/av1_strength.c
+0x07e6	deps/export/includes/formats/flac/flac.c
+0x07e7	deps/export/includes/formats/flac/flac.h
+0x07e8	deps/export/includes/formats/mov/mov_atoms.h
+0x07e9	deps/export/includes/formats/mp4/mp4.c
+0x07ea	deps/export/includes/formats/mp4/mp4.h
+0x07eb	deps/export/utils/test/includes/formats/flac/test_flac/test_flac.c
+0x07ec	deps/export/utils/test/includes/formats/flac/test_flac/unity_runner.c
+0x07ed	deps/export/utils/test/includes/formats/mp4/test_mp4/test_mp4.c
+0x07ee	deps/export/utils/test/includes/formats/mp4/test_mp4/unity_runner.c
