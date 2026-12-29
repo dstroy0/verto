@@ -32,7 +32,8 @@ GIGABYTES = 64
 NAME = "orior_test"
 IMAGE = "/var/lib/%s.img" % NAME
 MOUNT = "/mnt/" + NAME
-TREE = MOUNT + "/tree"
+# each repository has a tree of its own on the volume
+TREE = MOUNT + "/verto"
 TOOLS = MOUNT + "/tools"
 FSTAB = "%s %s ext4 loop,nofail 0 0" % (IMAGE, MOUNT)
 

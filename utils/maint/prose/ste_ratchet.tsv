@@ -4,11 +4,7 @@ SECURITY.md	0
 docs/condition_of_use.md	0
 docs/gnascor.md	0
 docs/licensing.md	0
-src/cu/transpiler/gnascor.md	13
-src/cu/transpiler/vendor_bin_layouts/nvidia/scaffolding/README.md	1
-src/cu/transpiler/vendor_bin_layouts/nvidia/scaffolding/interface_sass_unprinted.md	0
-src/cu/transpiler/vendor_bin_layouts/nvidia/scaffolding/interface_sass_unprinted_forms.md	9
-src/cu/transpiler/vendor_bin_layouts/nvidia/scaffolding/monolith_differences.md	9
+theory/workbooks/transpiler/gnascor.md	13
 src/lng/transpiler_g_parser.md	0
 src/lng/transpiler_gsm_parser.md	0
 theory/README.md	11

@@ -26,7 +26,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 from utils.tools import findroot  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import harness_cli  # noqa: E402
+import harness_script  # noqa: E402
 import harness_unity  # noqa: E402
 
 ROOT = findroot.root()
@@ -37,6 +37,8 @@ THEORY = os.path.join(OWNER, "theory", "arith")
 MATCH_SOURCE = os.path.join(OWNER, "utils", "test", "includes", "base", "arith", "prove", "match_values.c")
 ARITH_SOURCE = os.path.join(OWNER, "includes", "base", "arith", "arith.c")
 OUT = os.path.join(ROOT, "build", "arith")
+# the script that builds the library that the match links. orior has it
+CLI_BUILD = "ui/cli/build.sh"
 # the words of ui/cli/build.sh that change what a double operation gives: the levels of optimization and the vector
 # unit. Each row compiles once
 MATCH_ROWS = [("o2", ["-O2"]), ("o0", ["-O0"]), ("o2_avx2", ["-O2", "-mavx2"])]
@@ -102,6 +104,9 @@ def first_difference(c_lines, lean_lines):
 
 def cmd_match(a):
     """Each row's C program and the Lean program on the same inputs, compared line by line."""
+    if not os.path.isfile(os.path.join(ROOT, *CLI_BUILD.split("/"))):
+        print("arith match: not run: this tree has no %s, which builds the library that the match links" % CLI_BUILD)
+        return 1
     os.makedirs(OUT, exist_ok=True)
     built = subprocess.run(["lake", "build", "arith_match"], cwd=THEORY)
     if built.returncode != 0:
@@ -109,11 +114,11 @@ def cmd_match(a):
         return 1
     target, suffix, libraries = harness_unity.host_target()
     # the C program writes through the platform's line, and links the platform from the library of ui/cli/build.sh
-    code = harness_cli.streamed([harness_cli.bash(), harness_cli.CLI_BUILD, "library", target])
+    code = harness_script.streamed([harness_script.bash(), CLI_BUILD, "library", target])
     if code != 0:
         print("arith match: the library's build ended with %d" % code)
         return 1
-    library = harness_cli.library_archive(target)
+    library = os.path.join(ROOT, "build", "cli", target, "lib" + harness_unity.program_name(ROOT, "cli") + ".a")
     lean_program = os.path.join(THEORY, ".lake", "build", "bin", "arith_match" + suffix)
     lean_run = subprocess.run([lean_program], capture_output=True, text=True, check=False)
     if lean_run.returncode != 0:

@@ -14,9 +14,6 @@ docs/javascript/verto.js	25
 docs/stylesheets/verto.css	32
 repotools.toml	3
 sonar-project.properties	5
-src/cu/transpiler/vendor_bin_layouts/nvidia/elf64_nvidia.tsv	1
-src/cu/transpiler/vendor_bin_layouts/nvidia/scaffolding/sass_widen_all.sh	1
-src/cu/transpiler/vendor_bin_layouts/nvidia/scaffolding/sass_widen_ask.sh	1
 theory/lng/Lng/any.lean	3
 theory/lng/Lng/g_lng.lean	2
 theory/lng/Lng/legend.lean	3
@@ -24,10 +21,6 @@ theory/lng/Lng/lift_code.lean	3
 theory/lng/Lng/matrix.lean	1
 theory/lng/LngLift.lean	1
 utils/maint/claims/claim_check.py	28
-utils/maint/engine/gnascor_measure.py	11
-utils/maint/engine/gnascor_read.py	23
-utils/maint/engine/measure_check.py	1
-utils/maint/engine/order_check.py	15
 utils/maint/engine/prose_mine.sh	1
 utils/maint/engine/prose_swap.py	3
 utils/maint/prose/ban_evidence.py	14
@@ -110,13 +103,6 @@ utils/maint/texbuild/theory_tex.py	15
 utils/maint/tree/write_survey.py	17
 utils/maint/who/who_table.py	4
 utils/test/harness_evidence.py	2
-utils/test/harness_record.py	21
 utils/test/harness_sonarqube.py	7
-utils/test/harness_window_test.py	5
 utils/test/harness_wsl.py	23
-utils/test/motion_read.py	26
-utils/test/motion_report.py	5
-utils/test/src/cu/transpiler/vendor_bin_layouts/nvidia/tables_funnel_check.c	4
-utils/test/test_motion_read.py	2
-utils/test/window_cpu.ps1	1
 utils/tools/findroot.py	3

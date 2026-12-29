@@ -419,11 +419,8 @@ def lowered_priority():
 
 def suite_env():
     """A suite's environment: git signs none of its fixtures' commits and tags, and git leaves their line ends as
-    written. The suites also get the settings of each service of harness.py services that runs, where the caller gives
-    none."""
-    import harness_services  # pylint: disable=import-outside-toplevel
-
-    return dict(harness_services.settings(), **os.environ, GIT_CONFIG_COUNT="3", GIT_CONFIG_KEY_0="commit.gpgsign", GIT_CONFIG_VALUE_0="false", GIT_CONFIG_KEY_1="tag.gpgsign", GIT_CONFIG_VALUE_1="false", GIT_CONFIG_KEY_2="core.autocrlf", GIT_CONFIG_VALUE_2="false")
+    written."""
+    return dict(os.environ, GIT_CONFIG_COUNT="3", GIT_CONFIG_KEY_0="commit.gpgsign", GIT_CONFIG_VALUE_0="false", GIT_CONFIG_KEY_1="tag.gpgsign", GIT_CONFIG_VALUE_1="false", GIT_CONFIG_KEY_2="core.autocrlf", GIT_CONFIG_VALUE_2="false")
 
 
 def sanitizer_reports(name, run):
@@ -626,16 +623,9 @@ def gcc_tool(name):
 
 
 def gcc_counts_folders(root):
-    """The folders under build/ that hold a .gcda of GCC's counters. They are each folder with a .gcda but those of
-    clang's (coverage_folders), whose counts llvm-cov reads."""
-    target = host_target()[0]
-    clang = [os.path.abspath(folder) for folder in coverage_folders(root, target)]
+    """The folders under build/ that hold a .gcda of GCC's counters."""
     found = []
-    for top, folders, files in os.walk(os.path.join(root, "build")):
-        here = os.path.abspath(top)
-        if any(here == folder or here.startswith(folder + os.sep) for folder in clang):
-            folders[:] = []
-            continue
+    for top, _, files in os.walk(os.path.join(root, "build")):
         if any(name.endswith(".gcda") for name in files):
             found.append(top)
     return sorted(found)
@@ -643,7 +633,7 @@ def gcc_counts_folders(root):
 
 def gcc_coverage_cleared(root):
     """The .gcda of GCC's counters and the streams of an earlier run removed. The counts of the next run then stand
-    alone, as coverage_ran does for clang's. Answers the folder of the streams, made empty."""
+    alone. Answers the folder of the streams, made empty."""
     for folder in gcc_counts_folders(root):
         for name in os.listdir(folder):
             if name.endswith(".gcda"):
@@ -680,46 +670,6 @@ def gcc_streams_merged(root):
     return 1 if failed else 0
 
 
-def coverage_report(root):
-    """The .gcda merged through gcovr into build/sonarqube/coverage.xml, in SonarQube's generic coverage format. The call
-    prints the summary. The count leaves out test code, build products and MMgr, which has its own scan.
-
-    The program gcovr runs one gcov to a pass, and its manual merges passes through their JSON. The gcov of llvm-cov
-    reads the counts of clang's --coverage: those of the CLI, its suites and the window's checks. GCC's gcov reads those
-    of the suites of the matrix, where a coverage run left any. That pass names each .gcda of GCC as a file, which gcovr
-    then reads alone. A folder of build/ can also hold a .gcno of another compiler or of an earlier build, with no
-    .gcda. A last pass merges the two into the report."""
-    target = host_target()[0]
-    sonar = os.path.join("build", "sonarqube")
-    os.makedirs(os.path.join(root, sonar), exist_ok=True)
-    gcovr = [sys.executable, "-m", "gcovr", "--root", "."]
-    # gcovr calls a count past 2**32 suspicious, for the counts that GCC's bug 68080 garbles. Threads that update one
-    # counter with no atomics garble it. Each coverage build here updates 64-bit counters with atomics. A nested walk
-    # of chain_build.c counts 4865724864 for one line. The threshold 0 thus turns the guard off, as gcovr's manual says
-    filters = ["--exclude", "utils/test/", "--exclude", "build/", "--exclude", "deps/mmgr/", "--exclude", "deps/embedded_types/",
-               "--gcov-suspicious-hits-threshold", "0", "-j", str(os.cpu_count() or 1)]
-    passes = [("llvm-cov gcov", os.path.join(sonar, "coverage_clang.json"), [folder for folder in coverage_folders(root, target) if os.path.isdir(folder)])]
-    gcc_counts = [os.path.join(folder, name) for folder in gcc_counts_folders(root) for name in sorted(os.listdir(folder)) if name.endswith(".gcda")]
-    if gcc_counts:
-        gcov = gcc_tool("gcov")
-        if gcov is None:
-            print("coverage: gcov is not on the PATH, and the counts of the matrix are left out", flush=True)
-            return 1
-        passes.append((gcov, os.path.join(sonar, "coverage_gcc.json"), gcc_counts))
-    traces = []
-    for executable, trace, folders in passes:
-        if not folders:
-            continue
-        code = subprocess.run([*gcovr, "--gcov-executable", executable, "--json", trace, *filters, *folders], cwd=root, check=False).returncode
-        if code != 0:
-            return code
-        traces += ["--add-tracefile", trace]
-    if not traces:
-        print("coverage: no counts under build/, `cli coverage test` or `run --coverage` writes them", flush=True)
-        return 1
-    return subprocess.run([*gcovr, *traces, "--sonarqube", os.path.join(sonar, "coverage.xml"), "--print-summary"], cwd=root, check=False).returncode
-
-
 def show_cases(root, name):
     """What the generator registers in a suite, and what it would skip."""
     folder = suite_dirs(root, [name])[0]
@@ -728,3 +678,25 @@ def show_cases(root, name):
     if missed:
         print("skipped by the generator: %s" % ", ".join(missed))
     return 1 if missed else 0
+
+
+def coverage_report(root):
+    """The .gcda of the suites of the matrix read by gcovr into build/sonarqube/coverage.xml, in SonarQube's generic
+    coverage format. The call prints the summary. The count leaves out test code, build products and the deps, which
+    have their own scans."""
+    sonar = os.path.join("build", "sonarqube")
+    os.makedirs(os.path.join(root, sonar), exist_ok=True)
+    counts = [os.path.join(folder, name) for folder in gcc_counts_folders(root) for name in sorted(os.listdir(folder)) if name.endswith(".gcda")]
+    if not counts:
+        print("coverage: no counts under build/, and `run --coverage` writes them", flush=True)
+        return 1
+    gcov = gcc_tool("gcov")
+    if gcov is None:
+        print("coverage: gcov is not on the PATH, and nothing reads the counts", flush=True)
+        return 1
+    # gcovr calls a count past 2**32 suspicious. The coverage build updates 64-bit counters with atomics, and a true
+    # count can pass that bound. The threshold 0 turns the guard off, as the manual of gcovr says
+    return subprocess.run([sys.executable, "-m", "gcovr", "--root", ".", "--gcov-executable", gcov, "--exclude", "utils/test/",
+                           "--exclude", "build/", "--exclude", "deps/", "--gcov-suspicious-hits-threshold", "0",
+                           "-j", str(os.cpu_count() or 1), *counts, "--sonarqube", os.path.join(sonar, "coverage.xml"),
+                           "--print-summary"], cwd=root, check=False).returncode
