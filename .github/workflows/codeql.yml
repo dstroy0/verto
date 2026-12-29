@@ -1,9 +1,9 @@
 # verto - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial OR LicenseRef-Educational
 #
-# CodeQL over the app in ui: its JavaScript, its Rust and these workflows, with the queries of
-# security and of quality, on each push to main and each pull request that changes the app, and once
-# a week for queries added since. What it finds shows under the repository's Security, Code scanning.
+# CodeQL reads the JavaScript of the site in docs and these workflows, with the queries of security and
+# of quality. It runs on each push to main and each pull request that changes them, and once a week for
+# new queries. Its findings show under the repository's Security, Code scanning.
 #
 # The repository's default setup of code scanning stays off, since it and this file cannot both run.
 

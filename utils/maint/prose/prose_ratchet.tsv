@@ -3,7 +3,7 @@
 # lowers one writes the lower number here. Regenerate by hand with --ratchet-write only when a
 # file moves, since a moved file starts again at zero under its new name.
 .githooks/pre-commit	38
-.github/workflows/codeql.yml	2
+.github/workflows/codeql.yml	1
 .github/workflows/docs.yml	4
 .gitignore	2
 deps/base/includes/file_defs/krs/ruleset_flat/files.cu	1
