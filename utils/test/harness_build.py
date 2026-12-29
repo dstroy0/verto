@@ -76,7 +76,7 @@ CLI_OWNERS = "ui/cli/src/cli_owners.h"
 if os.path.isfile(os.path.join(ROOT, *CLI_OWNERS.split("/"))):
     MMGR_FLAGS += ["-include", os.path.join(ROOT, *CLI_OWNERS.split("/"))]
 # the includes of this repository and of each dep, from which an include names a header
-INCLUDE_FOLDERS = [top for top in ["includes", "src/cu", "deps/orior/src/cu", "deps/verto/src/cu", *("deps/%s/includes" % dep for dep in sorted(os.listdir(os.path.join(ROOT, "deps"))))]
+INCLUDE_FOLDERS = [top for top in ["includes", *("deps/%s/includes" % dep for dep in sorted(os.listdir(os.path.join(ROOT, "deps"))))]
                    if os.path.isdir(os.path.join(ROOT, *top.split("/")))]
 MMGR_FLAGS += [word for top in INCLUDE_FOLDERS for word in ("-I", os.path.join(ROOT, *top.split("/")))]
 FRAME_LARGEST = 65536
@@ -218,7 +218,7 @@ def device_folders(source):
     period and tessera that holds a tracked header. An example gets its own folders too."""
     if not (source.endswith(".cu") or source.startswith(("src/cu/", "examples/"))):
         return []
-    tops = ["src/cu/engine", "deps/orior/src/sims/cu", "includes/codecs", "includes/file_defs/dicom", "includes/formats/dicom", "includes/compute/period", "includes/compute/tessera"]
+    tops = ["src/cu/engine", "includes/codecs", "includes/file_defs/dicom", "includes/formats/dicom", "includes/compute/period", "includes/compute/tessera"]
     parts = source.split("/")
     if parts[0] == "examples":
         tops.append("/".join(parts[:3]) if len(parts) > 3 else "/".join(parts[:2]))

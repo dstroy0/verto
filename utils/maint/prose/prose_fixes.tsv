@@ -82,5 +82,3 @@ utils/maint/repotools/docs/docs_maint/quotes.py	for when you want it held.	for w
 utils/maint/texbuild/submission_package.py	One wording reaches every research paper, held	One wording reaches every research paper, retained
 utils/maint/texbuild/theory_tex.py	to a file held back	to a file withheld
 utils/maint/tree/write_survey.py	whatever local name held the repository root	whatever local name contained the repository root
-utils/test/harness_cu.py	no C caller could spell	no C caller could write
-utils/test/harness_cu.py	checks, so one include path serves them all	checks, and one include path serves them all

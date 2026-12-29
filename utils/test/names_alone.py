@@ -22,7 +22,7 @@ DEPS = [os.path.join(TOP, "deps", name) for name in sorted(os.listdir(os.path.jo
 PARTS = [TOP] + [folder for folder in DEPS if os.path.isdir(os.path.join(folder, "includes"))]
 MMGR = os.path.join(TOP, "deps", "mmgr")
 FOLDERS = [os.path.join(folder, "includes") for folder in PARTS] + [
-    TOP, os.path.join(TOP, "src", "cu"), os.path.join(TOP, "deps", "orior", "src", "cu"), os.path.join(MMGR, "include"), os.path.join(MMGR, "src"), os.path.join(TOP, "deps", "embedded_types", "include"),
+    TOP, os.path.join(TOP, "src", "cu"), os.path.join(MMGR, "include"), os.path.join(MMGR, "src"), os.path.join(TOP, "deps", "embedded_types", "include"),
     # the sources of orior name the exact integer of export with no folder
     os.path.join(TOP, "deps", "export", "includes", "base", "exact_types", "integers")]
 WORDS = ["-std=c11", "-O2", "-w", "-DMMGR_ENABLE_DMA=0", "-DMMGR_ENABLE_EXTRAM=0", "-DMMGR_ALIGN_BYTES=32",

@@ -2,7 +2,7 @@
 # verto - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial OR LicenseRef-Educational
 # lng_check.sh: builds lng_check (lng_check.c) into build/lng where its sources are newer, then runs it from the top of
-# the tree. It checks the three language tables against the tree and against each other. Its exit is lng_check's.
+# the tree. It checks the three language tables against each other. Its exit is lng_check's.
 #
 #     src/lng/lng_check.sh
 set -u
@@ -19,7 +19,7 @@ built="$BINARY"
 [ -f "$built.exe" ] && built="$built.exe"
 stale=0
 [ -f "$built" ] || stale=1
-for source in "${SOURCES[@]}" "$HERE/lng.h" "$HERE/lng_internal.h" "$TOP/deps/base/includes/file_defs/klang/klang.h" \
+for source in "${SOURCES[@]}" "$HERE/lng.h" "$HERE/lng_internal.h" \
     "$TOP/deps/base/includes/file_defs/kfile_lines/kfile_lines.h" "$TOP/deps/base/includes/file_defs/qry/writer/qry_member.h"; do
     [ "$source" -nt "$built" ] && stale=1
 done

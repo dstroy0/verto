@@ -23,7 +23,7 @@ git clone --recurse-submodules https://github.com/dstroy0/verto.git && cd verto
 utils/test/compile_alone.sh         # each C source, with its submodules alone
 ```
 
-The submodules are MMgr, embedded_types, export, base, tessera and orior.
+The submodules are MMgr, embedded_types, export, base and tessera.
 
 ## Licensing
 

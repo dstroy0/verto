@@ -1,21 +1,19 @@
 // verto - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial OR LicenseRef-Educational
-// lng.h: the check of the three language tables against the tree and against each other (lng_check.c). The check reads
-// a table whole as a tsv, its head and its rows. The check reads every file as the run stores it, each line without
-// its end (kfile_lines.h). It reads the text of a block of the ruleset's language, `__krs__(` to `)__krs__` (klang.h),
-// in that language.
+// lng.h: the check of the three language tables against each other (lng_check.c). The check reads a table whole as a
+// tsv, its head and its rows. The check reads every file as the run stores it, each line without its end
+// (kfile_lines.h).
 //
 // A row of the transpiler's table with a `target` gives a word of the language of that target, as a gate of
-// openqasm2_0. That word is a word only for the files of that target, as openqasm2_0.krs and openqasm2_0.ksc. A row
+// openqasm2_0. That word is a word only for the files of that target. A row
 // with an empty `target` gives a word of the transpiler for every file.
 //
-// The tables are the oracle. A word of the tree that no table contains is a defect. A table that contradicts itself is
-// a defect too. A complement that does not point back contradicts the table. So does a cross into the transpiler that
-// disagrees on width or sign, or one transition with two mnemonics in one matrix.
+// The tables are the oracle. A table that contradicts itself is a defect. A complement that does not point back
+// contradicts the table. So does a cross into the transpiler that disagrees on width or sign, or one transition with
+// two mnemonics in one matrix.
 //
 // A finding is a cell for a reader to look at. Two words of one type for the same operators are a finding, and so is
-// one word of two types. A `doing` word whose form writes none of the operators it claims is a finding. So is an
-// operator the form writes that no word of its name claims. An operator with no word of the high order language is a
+// one word of two types. An operator with no word of the high order language is a
 // finding. One mnemonic over transitions that do different things to the pair is a finding.
 //
 // Each word is a record of a fixed bound, with its text inline. A set holds words in the order of their bytes,
@@ -23,9 +21,9 @@
 // sorts it once. A text that passes its bound ends the run with its reason
 #ifndef LNG_H
 #define LNG_H
+#include "embed_types.h"
 #include "file_defs/kfile_lines/kfile_lines.h"
 #include "platform/platform.h"
-#include "embed_types.h"
 #ifdef __cplusplus
 extern "C"
 {
@@ -52,22 +50,6 @@ extern "C"
         LngWord *word;
         unsigned long long count;
     } LngWords;
-// the bytes of the place of a use, its terminator among them: a path, a colon and a line's number
-#define LNG_WHERE_BYTES 256u
-    // a word of a file and the place of its first use
-    typedef struct
-    {
-        LngWord word;
-        char where[LNG_WHERE_BYTES];
-    } LngUse;
-    // The words of a file, each with the place of its first use, in the order of the words. One cell of the temporary
-    // tier holds `room` uses. Where `use` is EMBED_NULL, each put counts. lng_uses_ended gives the cell back
-    typedef struct
-    {
-        LngUse *use;
-        unsigned long long count;
-        unsigned long long room;
-    } LngUses;
     // The notes of a check, a defect or a finding a line, in the order written. Each line ends at a line feed. Their
     // text grows across the run and lasts past each call that writes it: the movable tier. lng_notes_ended gives it
     // back
@@ -93,14 +75,6 @@ extern "C"
         unsigned int columns;
         unsigned int rows;
     } LngTable;
-    // The texts of the lines of a file, one for each line, terminated. One cell of the temporary tier holds the texts
-    // and one holds `line`, each taken at its count. lng_lines_ended gives the two back
-    typedef struct
-    {
-        char *text;
-        const char **line;
-        unsigned int count;
-    } LngLines;
     // a path of a file, terminated
     typedef struct
     {
@@ -138,16 +112,6 @@ extern "C"
     const char *lng_notes_bytes(LngNotes *notes, unsigned long long *size);
     // the text of `notes` given back, and `notes` empty
     void lng_notes_ended(LngNotes *notes);
-    // the use of `length` bytes at `word` at `where` counted, or put where `used` holds its cell
-    void lng_uses_put(LngUses *used, const char *word, embed_word length, const char *where);
-    // the cell of `used` taken at the count that its puts counted, and the count empty for the puts that fill it
-    void lng_uses_taken(LngUses *used);
-    // the uses of `used` in the order of their words, the first use of each word kept and the rest dropped
-    void lng_uses_settled(LngUses *used);
-    // the cell of `used` given back, and `used` empty
-    void lng_uses_ended(LngUses *used);
-    // the two cells of `lines` given back, and `lines` empty
-    void lng_lines_ended(LngLines *lines);
     // the cell of `paths` given back, and `paths` empty
     void lng_paths_ended(LngPaths *paths);
     // the cell of the row `row` of `table` under `column`, or "" where the head names no such column
@@ -171,33 +135,9 @@ extern "C"
     // Findings of one table alone, put into `findings`. Two words of one type that mark the same operators, width,
     // sign and C type are a finding. One word of two types in one target is a finding too
     void lng_table_findings(const LngTable *table, LngNotes *findings);
-    // The form names the schema `text` lists, into `names` where it is not EMBED_NULL. The answer is their count
-    unsigned long long lng_schema_forms(const char *text, LngWord *names);
-    // Every word of a ruleset at `path`, from `lines` of its lines at `line`, into `used` with the place of its first
-    // use. `used` starts empty. The words are the record a line opens with, the name it gives and its parameter names.
-    // The forms a construct body calls are words too
-    void lng_ruleset_words(const char *path, const char *const *line, unsigned int lines, LngUses *used);
-    // The lines of a .kdm or a .ksc that a ruleset reads, into `lines` with one text for each line of `file`. The text
-    // of a line is the text of the blocks of the ruleset's language on it, and a block in a block counts. For every
-    // other line the text is "", and each line keeps its number
-    void lng_ruleset_lines(KfileLines *file, LngLines *lines);
-    // Every word of a ksc at `path`, `file`, into `used` with the place of its first use. `used` starts empty. The
-    // words are the record a line opens with and the channel and class names. The folds of a compile line and the
-    // parameter of each fold are words too. A who line is not the ksc's. The lines of a block of the ruleset's
-    // language, its opener and closer too, are not the ksc's
-    void lng_ksc_words(const char *path, KfileLines *file, LngUses *used);
     // The words gnascor's word map, `text`, lists, by the type it lists them under, into the sets `thing`, `doing` and
     // `gluing`
     void lng_gnascor_lists(const char *text, LngWords *thing, LngWords *doing, LngWords *gluing);
-    // The checked operators a C text writes, its literals and names stripped, into `operators` in the order of their
-    // bytes
-    void lng_c_operators(const char *text, LngFew *operators);
-    // Each form of cu.krs, `count` of them, against the operators the words of its name claim. Its name is at `names`
-    // and its text at the same place of `texts`. A `doing` word is a finding where the form writes none of its checked
-    // operators. A checked operator that the form writes and no word of its name claims is a finding too. Each finding
-    // goes into `findings`. A row with a target claims no operator for a form
-    void lng_form_findings(const LngTable *table, const LngWord *names, const char *const *texts,
-                           unsigned long long count, LngNotes *findings);
     // Defects of the cross, put into `defects`. A high order type is a defect where the transpiler has no row for its
     // word, or where the row disagrees on width or sign. A register class of the transpiler is a defect where its
     // width is a power of two and no high order type has that width. The findings, put into `findings`, are the
@@ -236,17 +176,15 @@ extern "C"
     // The .g operators of `hol` that compile to gsm, and their count. Each operator that a row marks and that has no
     // gsm cases goes into `findings`
     unsigned int lng_g_bindings(const LngTable *hol, const LngTable *transpiler, LngNotes *findings);
-    // Every file under src and utils, from the folder the run is in, that ends in one of `suffixes`, `count` of them.
-    // Each path starts at that folder and goes into the set of `found` at the place of its suffix. The walk counts the
-    // paths over the two trees, takes each set's cell at its count, and walks the two trees again to fill them
-    void lng_files_ending(const char *const *suffixes, unsigned int count, LngPaths *found);
+    // Every file under `folders`, `searched` of them, that ends in one of `suffixes`, `count` of them. Each folder is a
+    // path from the folder the run is in. Each path found starts at that folder and goes into the set of `found` at the
+    // place of its suffix. The walk counts the paths over the trees, takes each set's cell at its count, and walks the
+    // trees again to fill them
+    void lng_files_ending(const char *const *folders, unsigned int searched, const char *const *suffixes,
+                          unsigned int count, LngPaths *found);
     // The target of the file at `path`: its name without its folders and its extension, into `target`. The target of
-    // deps/base/includes/file_defs/table/openqasm2_0.krs is `openqasm2_0`. `capacity` bytes include its end
+    // src/lng/python_lng.tsv is `python_lng`. `capacity` bytes include its end
     void lng_target_of(const char *path, char *target, embed_word capacity);
-    // Defects of the words of one file, put into `defects`. Each word of `used` for the file at `path` is a defect
-    // where no row of `table` contains it for that file. A row with an empty `target` contains its word for every file.
-    // A row with a target contains its word only for a file of that target
-    void lng_used_check(const LngTable *table, const char *path, const LngUses *used, LngNotes *defects);
     // A target table, src/lng/<target>_lng.tsv, gives the symbols of one language. Each row names the transpiler word
     // its symbol bridges to. The `anchor` column of the transpiler table gives the bridge word's ladder anchor. The
     // anchor takes a relation to gsm, and its cases in transpiler_ladder_calls.h are the relation's gsm.

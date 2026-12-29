@@ -32,7 +32,6 @@ tessera_run, which admits it on the device's daemon, and the daemon decides what
     `harness.py exact_types prove`        the Lean theory of includes/base/exact_types built (harness_exact_types.py).
 
     `harness.py seal FILE...`             the seal of a table file, written and checked (harness_seal.py).
-    `harness.py cu wrappers | build`      every .cu given a thin wrapper, and nvcc builds the wrappers (harness_cu.py).
 
     `harness.py docs ste`                 every technical document checked against ASD-STE100 (harness_docs.py).
     `harness.py evidence r`               the R hypotheses' CSVs written from build/corpora and each script run (harness_evidence.py).
@@ -51,11 +50,6 @@ seconds and its output's file. The harness keeps its output whole under build/ha
 --at exports the commit once, with git archive, to build/trees/<commit>. It fetches the commit from origin
 where this clone does not hold it. Then it runs that tree's matrix there, and its logs go to
 build/harness/at_<commit>/.
-
-Every suite's nvcc goes through one compile cache, build/compile_cache (utils/maint/engine/compile_cache.py, set up
-by utils/maint/engine/build_stamp.sh). The first suite that needs a source compiles it once for a tree and set of
-flags, and the rest link its object. The cache keys a tree by its committed files, uncommitted changes and untracked
-files, or by its commit where the run pins one.
 
 Each suite's output goes to build/harness/<env>.log. A suite passes when
 its job exits 0, every "test exit N" line it printed is 0, and no check failed ("N checks, M
@@ -102,7 +96,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import harness_arith  # noqa: E402
 import harness_build  # noqa: E402
-import harness_cu  # noqa: E402
 import harness_docs  # noqa: E402
 import harness_evidence  # noqa: E402
 import harness_exact_types  # noqa: E402
@@ -578,8 +571,6 @@ def script_command(name, e, tessera, root=ROOT, script_build=SCRIPT_BUILD, place
     env = dict(os.environ)
     env.update(e.get("env", {}))
     env["BUILD_OUT"] = out
-    # one compile cache for every suite, pinned or not: the first suite of a tree compiles its objects
-    env["COMPILE_CACHE_DIR"] = os.path.join(ROOT, "build", "compile_cache").replace("\\", "/")
     # a suite compiles what the cache lacks as many at a time as the processors it reserves
     env["COMPILE_CACHE_JOBS"] = str(e.get("processors", PROCESSORS))
     # The temporary files of the suite go to its own folder under build/. They never go to the temporary folder of the
@@ -932,7 +923,7 @@ def build_parser():
     place.add_argument("--host", action="store_true", help="run each job on the host; a suite that measures the device is left out")
     place.add_argument("--device", action="store_true", help="run each job on the device, which the machine must have")
     p.set_defaults(fn=cmd_run)
-    for module in (harness_arith, harness_build, harness_cu, harness_docs, harness_evidence, harness_exact_types, harness_lng, harness_mirror, harness_push, harness_seal, harness_sonarqube, harness_wsl):
+    for module in (harness_arith, harness_build, harness_docs, harness_evidence, harness_exact_types, harness_lng, harness_mirror, harness_push, harness_seal, harness_sonarqube, harness_wsl):
         module.register(sub)
     return ap
 

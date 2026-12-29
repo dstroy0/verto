@@ -70,5 +70,4 @@ for source in "${sources[@]}"; do
 done
 "$LEAN_PREFIX/bin/leanc" -o "$OUT/lng_check_test" "${objects[@]}" "$ARCHIVE" \
     "${entry[@]+"${entry[@]}"}" "${libraries[@]+"${libraries[@]}"}" || { echo "  build failed: lng_check_test did not link"; exit 2; }
-# the test writes the lines of a .ksc into the file that it gets, and reads them back
-"$OUT/lng_check_test" "$OUT/lng_check_test.ksc"
+"$OUT/lng_check_test"

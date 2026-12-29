@@ -7,8 +7,8 @@
 // Each expectation below comes from a read of its input, and not from a run of the tool. Each check has a clean input
 // it must pass and a broken one it must catch. A check that catches nothing looks the same as a check that cannot
 // catch.
-#include "platform/platform.h"
 #include "../../../../src/lng/lng.h"
+#include "platform/platform.h"
 
 #include "cellularum_laboro/cellularum_laboro.h"
 #include "memoria_operor/memoria_operor.h"
@@ -131,26 +131,6 @@ static void expect_words(const char *label, const LngWord *got, unsigned long lo
         s_got[at] = got[at].text;
     }
     expect_texts(label, s_got, got_count, wanted, count);
-}
-
-// the words and the places of `used` checked against `words` and `wheres`, `count` of each, under `label`
-static void expect_uses(const char *label, const LngUses *used, const char *const *words, const char *const *wheres,
-                        unsigned int count)
-{
-    if (used->count > TEST_GOT)
-    {
-        platform_process_ended(2);
-    }
-    for (unsigned long long at = 0ULL; at < used->count; at += 1ULL)
-    {
-        s_got[at] = used->use[at].word.text;
-    }
-    expect_texts(label, s_got, used->count, words, count);
-    for (unsigned long long at = 0ULL; at < used->count; at += 1ULL)
-    {
-        s_got[at] = used->use[at].where;
-    }
-    expect_texts(label, s_got, used->count, wheres, count);
 }
 
 // `got` checked against `wanted`, a failure printed under `label` where they differ
@@ -369,17 +349,10 @@ static void asm_row(const char *const *cells, unsigned int count)
     line_ended();
 }
 
-// the use of `word` at `where` written into `use`
-static void use_set(LngUse *use, const char *word, const char *where)
-{
-    lng_word_set(&use->word, word, EMBED_CALL(cellul.len, CatenaFinitaCfg, .src = word, .cap = LNG_WORD_BYTES));
-    VerbaLinea where_line = mmgr_line_over(use->where, EMBED_SIZEOF(use->where));
-    mmgr_line_put(&where_line, where);
-    (void)mmgr_line_finish(&where_line);
-}
-
 int program_main(int argc, char **argv)
 {
+    (void)argc;
+    (void)argv;
     LngNotes defects = {0};
     LngNotes findings = {0};
     LngTable table = {0};
@@ -467,36 +440,6 @@ int program_main(int argc, char **argv)
         lng_words_of("probe_sm_86", &words);
         static const char *const s_numbered[2] = {"probe", "sm"};
         expect_words("words skip numbers", words.word, words.count, s_numbered, 2u);
-    }
-
-    {
-        LngFew operators;
-        lng_c_operators("    {to} = ({left} != 0u) && ({right} << 3u) + {also}[2];\\n", &operators);
-        static const char *const s_written[4] = {"!=", "&&", "+", "<<"};
-        expect_words("operators of a C text", operators.word, operators.count, s_written, 4u);
-        lng_c_operators("    {to} -= {left} & 0xffu;\\n", &operators);
-        static const char *const s_compound[2] = {"&", "-"};
-        expect_words("a compound assignment is its operator", operators.word, operators.count, s_compound, 2u);
-        lng_c_operators("// a + b\\n", &operators);
-        expect_words("a note writes nothing", operators.word, operators.count, EMBED_NULL, 0u);
-    }
-
-    {
-        clean();
-        table_of(&table, &defects);
-        LngWord name;
-        lng_word_set(&name, "word_add", 8u);
-        const char *texts[1] = {"    {to} = {left} + {right};\\n"};
-        lng_form_findings(&table, &name, texts, 1ULL, &findings);
-        expect("a form whose name matches its text", &findings, EMBED_NULL, 0u);
-        texts[0] = "    {to} = {left} & {right};\\n";
-        lng_form_findings(&table, &name, texts, 1ULL, &findings);
-        static const char *const s_wanted[2] = {
-            "word_add claims + through add, and its form writes none of it",
-            "word_add writes &, which no word of its name claims",
-        };
-        expect("a form whose name and text disagree", &findings, s_wanted, 2u);
-        lng_notes_ended(&findings);
     }
 
     LngTable hol = {0};
@@ -727,90 +670,18 @@ int program_main(int argc, char **argv)
     }
 
     {
-        // a .ksc with lines of its own, a who line and a block of the ruleset's language. The ksc reads its own lines
-        // and the ruleset reads the lines of the block. Each line keeps its number. The test has no run. The lines
-        // come from a file, as those of lng_check do
-        static KfileLines s_file;
-        static const char s_lines[] = "channel probe_sm\n"
-                                      "who 00000000000000000000000000000000\n"
-                                      "__krs__(\n"
-                                      "form word_add w = {to} = {left} + {right};\n"
-                                      "bank wide 8\n"
-                                      ")__krs__\n"
-                                      "count probe_sm three 3\n";
-        const int read = (argc == 2) && platform_file_written(argv[1], s_lines, EMBED_SIZEOF(s_lines) - 1u) &&
-                         kfile_lines_read(&s_file, argv[1]);
-        expect_count("the lines of the ksc read from its file", read ? s_file.lines : 0u, 7u);
-        LngUses used = {EMBED_NULL, 0ULL, 0ULL};
-        lng_ksc_words("x.ksc", &s_file, &used);
-        static const char *const s_ksc_words[5] = {"channel", "count", "probe", "sm", "three"};
-        static const char *const s_ksc_where[5] = {"x.ksc:1", "x.ksc:7", "x.ksc:1", "x.ksc:1", "x.ksc:7"};
-        expect_uses("the ksc reads its own lines", &used, s_ksc_words, s_ksc_where, 5u);
-        lng_uses_ended(&used);
-        LngLines found_lines = {EMBED_NULL, EMBED_NULL, 0u};
-        lng_ruleset_lines(&s_file, &found_lines);
-        static const char *const s_lines_expected[7] = {
-            "", "", "", "form word_add w = {to} = {left} + {right};", "bank wide 8", "", ""};
-        expect_texts("the ruleset reads the block's lines", found_lines.line, found_lines.count, s_lines_expected, 7u);
-        lng_ruleset_words("x.ksc", found_lines.line, found_lines.count, &used);
-        static const char *const s_ruleset_words[6] = {"add", "bank", "form", "w", "wide", "word"};
-        static const char *const s_ruleset_where[6] = {"x.ksc:4", "x.ksc:5", "x.ksc:4",
-                                                       "x.ksc:4", "x.ksc:5", "x.ksc:4"};
-        expect_uses("the ruleset reads the block's lines", &used, s_ruleset_words, s_ruleset_where, 6u);
-        lng_uses_ended(&used);
-        lng_lines_ended(&found_lines);
-        kfile_lines_free(&s_file);
-    }
-
-    {
         // the target of a file is its name without its folders and its extension
         char target[16];
         const char *got[1] = {target};
-        lng_target_of("src/table/openqasm2_0.krs", target, EMBED_SIZEOF(target));
+        lng_target_of("src/table/openqasm2_0.tsv", target, EMBED_SIZEOF(target));
         static const char *const s_qasm[1] = {"openqasm2_0"};
         expect_texts("the target of a path", got, 1u, s_qasm, 1u);
-        lng_target_of("table\\sm_86.ksc", target, EMBED_SIZEOF(target));
+        lng_target_of("table\\sm_86.tsv", target, EMBED_SIZEOF(target));
         static const char *const s_part[1] = {"sm_86"};
         expect_texts("the target of a path with back slashes", got, 1u, s_part, 1u);
-        lng_target_of("openqasm2_0.krs", target, 4u);
+        lng_target_of("openqasm2_0.tsv", target, 4u);
         static const char *const s_cut[1] = {"ope"};
         expect_texts("the target cut to its capacity", got, 1u, s_cut, 1u);
-    }
-
-    {
-        // a word of no target is a word for every file, and a target's word is a word only for a file of that target
-        static const char *const s_add[1] = {"+"};
-        target_head();
-        target_row("add", "doing", "", "", "", s_add, 1u);
-        target_row("gate", "doing", "qasm", "", "", EMBED_NULL, 0u);
-        target_row("t", "doing", "qasm", "", "", EMBED_NULL, 0u);
-        target_row("t", "thing", "qasm", "", "", EMBED_NULL, 0u);
-        table_of(&table, &defects);
-        expect("a table with targets reads whole", &defects, EMBED_NULL, 0u);
-        lng_table_check(&table, LNG_TRANSPILER, &defects);
-        expect("one word of two types in a target is no defect", &defects, EMBED_NULL, 0u);
-        static LngUse s_uses[4];
-        use_set(&s_uses[0], "add", "x:1");
-        use_set(&s_uses[1], "gate", "x:2");
-        use_set(&s_uses[2], "nand", "x:3");
-        use_set(&s_uses[3], "t", "x:4");
-        const LngUses used = {s_uses, 4ULL, 4ULL};
-        lng_used_check(&table, "table/qasm.krs", &used, &defects);
-        static const char *const s_own[1] = {"nand is used at x:3 and no table contains it"};
-        expect("a file of the target reads its target's words", &defects, s_own, 1u);
-        lng_notes_ended(&defects);
-        lng_used_check(&table, "table/c.krs", &used, &defects);
-        static const char *const s_other[3] = {
-            "gate is used at x:2 and no table contains it",
-            "nand is used at x:3 and no table contains it",
-            "t is used at x:4 and no table contains it",
-        };
-        expect("a file of another target does not read them", &defects, s_other, 3u);
-        lng_notes_ended(&defects);
-        lng_table_findings(&table, &findings);
-        static const char *const s_two[1] = {"t of qasm is doing meaning no operator and thing meaning no operator"};
-        expect("one word of two types in a target", &findings, s_two, 1u);
-        lng_notes_ended(&findings);
     }
 
     {
