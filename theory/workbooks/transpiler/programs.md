@@ -78,9 +78,12 @@ A trap of gcc says where C has no value. For a read of a place with no value, gc
 - **A name that Python gives a value.** A read of an unset `sum` in the main program finds the function `sum`, and does not stop. The transpiler asks there.
 - **A second turn.** C takes the value of a variable away where a block declares it again, and Python keeps it. The transpiler asks where a path reads it first.
 
+- **A stop of Python.** A program written in Python that stops on an error has an end in Python. C has none there, and it goes on. The transpiler asks at each step that can stop.
+- **A program that came from C.** Its first line in Python says that each stop is a step that C gives no value. The way back then takes the plain forms of C.
+
 ## Open
 
-1. **A stop of Python has a value in Python.** A program written in Python that stops on an error ends with a status and with the outputs before it. Its target in C has no value there, and gcc gives no stop. The way from C to Python has no such gap, since C allows a stop there.
+1. **A stop that Python gives.** No form of C stops as Python does, and so each such stop is a question. A form of C with a check of its own answers it.
 
 2. **Comments and some words do not cross.** The reader drops comments, and it drops `const`, `register`, `inline`, `static` and `extern` before a type. No output depends on them.
 

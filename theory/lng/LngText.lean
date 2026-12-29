@@ -1033,7 +1033,9 @@ def fair (word : String) : Bool :=
 /-- What the reader knows at a statement. `known` holds each variable of the function with its type, and `sure` each
 one with a value for every input. `seen` holds each one whose scope is open. `lifted` holds those that a block declares
 first. `step` holds what a turn of a `for` ends with, and it is none outside a loop. `stale` holds each one that C
-declares again with no value, where Python keeps the last value. -/
+declares again with no value, where Python keeps the last value.
+
+`marked` is 0 for a source of Python that does not say that it holds the steps of C. -/
 structure State where
   rest : List Placed := []
   known : List (String × Ty) := []
@@ -1047,6 +1049,7 @@ structure State where
   step : Option Program := none
   arrays : List Array_ := []
   stale : List String := []
+  marked : Bool := true
   chains : List String := []
   deriving Inhabited
 
@@ -1140,6 +1143,41 @@ def mended (language : Language) (syntax_ : Syntax_) (placed : List Placed) : Op
         let form := fillForm d.form { gaps with raws := kept }
         some ((tokensOf syntax_.block form).map (fun p => { p with place := place }) ++ after)
 
+/-- The first line of a Python source whose stops are the steps that C gives no value. -/
+def markText : String := "\"\"\"C11 gives some steps no value, and this program stops at each of them.\"\"\"\n"
+
+/-- Each step of an expression that can stop Python. C has no stop there, and it can go on with any value. -/
+def Expr.stopping (arrays : List Array_) : Expr → List String
+  | .var .. | .num .. | .none | .ref .. => []
+  | .bin op t l r =>
+    let divides := op == .div || op == .rem
+    -- a word that takes a constant with `|` is not 0
+    let zero : Bool := match r with
+      | .num _ n => n == 0 || (n == -1 && t == .int)
+      | .bin .bitor .word _ (.num _ n) | .bin .bitor .word (.num _ n) _ => n == 0
+      | _ => true
+    let own := if divides then (if zero then ["a quotient that can have no value"] else [])
+      else if op.shifts && !below r then ["a count that can be past 31"]
+      else if t == .int && [Bin.add, .sub, .mul, .shl].contains op then ["a signed result that can be past its type"] else []
+    own ++ Expr.stopping arrays l ++ Expr.stopping arrays r
+  | .un op t l => (if op == .neg && t == .int then ["a signed result that can be past its type"] else []) ++ Expr.stopping arrays l
+  | .at_ _ x is =>
+    let sizes := ((arrays.find? (·.name == x)).map (·.sizes)).getD []
+    let within := (argumentsOf is).length == sizes.length && ((argumentsOf is).zip sizes).all fun (i, size) =>
+      match i, size with | .num _ n, some size => 0 ≤ n && n < size | _, _ => false
+    (if within then [] else [s!"an index of {x} that can be past its size"]) ++ Expr.stopping arrays is
+  | .cmp _ _ l r | .both l r | .either l r | .arg l r => Expr.stopping arrays l ++ Expr.stopping arrays r
+  | .cast _ l | .unless l | .call _ _ l => Expr.stopping arrays l
+  | .pick _ t a b => Expr.stopping arrays t ++ Expr.stopping arrays a ++ Expr.stopping arrays b
+
+/-- 1 where C can hold the expression of a source, and else a question for each stop of Python in it. -/
+def going (block : Bool) (place : Nat) (e : Expr) : Read Bool := do
+  let state ← get
+  if !block || state.marked then return true
+  let found := (Expr.stopping state.names.arrays e).eraseDups
+  for one in found do askAt place s!"{one}, where Python stops and C does not"
+  return found.isEmpty
+
 /-- 1 where the reader can take each name, and else a question for each other one. A read of a variable with no value is a
 part of the program, and it stops the run in each language. Two reads do not stop Python, and they are questions. One is of
 a variable that C declares again with no value. The other is of a name that Python gives a value itself. -/
@@ -1150,7 +1188,7 @@ def valued (block : Bool) (place : Nat) (names : List String) : Read Bool := do
     if !(if block then (state.known.lookup x).isSome else state.seen.contains x) then
       askAt place (if block then s!"{x}, which has no value on a line before it" else s!"{x}, which no declaration in scope gives")
       whole := false
-    else if !state.sure.contains x && (state.stale.contains x || (!state.inside && isGiven x)) then
+    else if !state.sure.contains x && ((block && !state.marked) || state.stale.contains x || (!state.inside && isGiven x)) then
       askAt place s!"{x}, which has no value on each path to here"
       whole := false
   return whole
@@ -1170,7 +1208,8 @@ def valueOf (forms : Forms) (place : Nat) (raw : Raw) : Read (Option (Expr × Bo
   let names := state.names
   let made : Made := if forms.syntax_.block then exprPython forms names raw else (exprC forms names raw).map (·, false)
   match made with
-  | .ok (e, loose) => if ← valued forms.syntax_.block place (Expr.names e) then return some (e, loose) else return none
+  | .ok (e, loose) =>
+    if (← valued forms.syntax_.block place (Expr.names e)) && (← going forms.syntax_.block place e) then return some (e, loose) else return none
   | .error "" => return none
   | .error question => askAt place question; return none
 
@@ -1195,7 +1234,7 @@ def testOf (forms : Forms) (place : Nat) (raw : Raw) : Read (Option Expr) := do
   if !forms.syntax_.block then return (← valueOf forms place raw).map (fun e => tested e.1)
   let state ← get
   match testPython forms state.names raw with
-  | .ok e => if ← valued true place (Expr.names e) then return some e else return none
+  | .ok e => if (← valued true place (Expr.names e)) && (← going true place e) then return some e else return none
   | .error "" => return none
   | .error question => askAt place question; return none
 
@@ -1243,10 +1282,11 @@ def shared (language : Language) (forms : Forms) (placed : List Placed) : Read (
           return none
         let e ← if !op.shifts then valueAs forms place type raw
           else match countPython forms state.names raw with
-            | .ok e => if ← valued true place (Expr.names e) then pure (some e) else pure none
+            | .ok e => if (← valued true place (Expr.names e)) && (← going true place e) then pure (some e) else pure none
             | .error question => if question != "" then askAt place question
                                  pure none
         let some e := e | return none
+        if !(← going true place (.bin op type (.var type x) e)) then return none
         if type == .word then return some (.update op x e .done, after)
         return some (.set .int x (.bin op .int (.var .int x) e) .done, after)
   return none
@@ -1343,7 +1383,7 @@ def jumps (forms : Forms) (placed : List Placed) (ends : List Placed → Option 
             if block then typed t (← exprPython forms names a) else return castTo t (← exprC forms names a)) f (rawArguments args)
         match made with
         | .ok (function, chain) =>
-          if ← valued block place (Expr.names chain) then return some (.act function.name chain .done, after) else return none
+          if (← valued block place (Expr.names chain)) && (← going block place chain) then return some (.act function.name chain .done, after) else return none
         | .error question => if question != "" then askAt place question
                              return none
       | _ => return none
@@ -1934,7 +1974,11 @@ def arrayPython (forms : Forms) (t : Ty) (x : String) (unset : Bool) (placed : L
   for raw in raws do
     let size ← match raw with
       | .num .. => valueAs forms place .int raw
-      | .bin "or" raw (.name "None") => valueAs forms place .int raw
+      | .bin "or" raw (.name "None") =>
+        if !state.marked then
+          askAt place s!"a size of {x} that can be below 1, where Python stops and C does not"
+          return none
+        valueAs forms place .int raw
       | _ =>
         askAt place s!"{x}, an array whose size can be 0"
         return none
@@ -2184,8 +2228,11 @@ def nested (words : List Placed) : Nat :=
     | _ => (depth, most)) (0, 0)).2
 
 def sourcePython (language : Language) (forms : Forms) (text : String) : Read Source := do
+  let mark := linesOf markText
   let lines := linesOf text
-  let lines := lines.dropWhile fun line => match line.words with
+  let marked := (lines.take 1).map (bare ·.words) == mark.map (bare ·.words)
+  modify ({ · with marked := marked })
+  let lines := (if marked then lines.drop 1 else lines).dropWhile fun line => match line.words with
     | [⟨.name "import", _⟩, ⟨.name module, _⟩] => ["ctypes", "math", "sys", "os", "struct"].contains module
     | _ => false
   -- the parts that the writer puts in front of a program, each of them whole
@@ -2646,6 +2693,19 @@ def chainsOf (functions : List Function) : List String :=
   if !left.isEmpty then left
   else if depth.fold (fun most _ n => max most n) 0 ≤ 400 then [] else own
 
+/-- 1 where a program can come to a step that C gives no value. -/
+def Program.stopping : Program → Bool
+  | .done => false
+  | .declare .. => true
+  | .set _ _ e rest | .out e rest | .act _ e rest | .ret e rest | .quit e rest => !(Expr.stopping [] e).isEmpty || Program.stopping rest
+  | .update op x e rest => !(Expr.stopping [] (.bin op .word (.var .word x) e)).isEmpty || Program.stopping rest
+  | .store .. => true
+  | .array _ _ sizes first rest =>
+    first == .none || (argumentsOf sizes).any (fun size => (constant size).isNone) || !(Expr.stopping [] first).isEmpty || Program.stopping rest
+  | .branch t yes no rest => !(Expr.stopping [] t).isEmpty || Program.stopping yes || Program.stopping no || Program.stopping rest
+  | .loop t body rest => !(Expr.stopping [] t).isEmpty || Program.stopping body || Program.stopping rest
+  | .text _ rest | .leave rest | .stop rest | .next rest | .clear _ _ _ rest | .abort rest => Program.stopping rest
+
 /-- The canonical source of a program. -/
 def write (language : Language) (source : Source) : String :=
   let forms := { formsOf language with chains := if language.layout.block then chainsOf source.functions else [] }
@@ -2666,8 +2726,9 @@ def write (language : Language) (source : Source) : String :=
     let front := (if forms.chains.isEmpty then [] else [chainText]) ++ (if classes then [classText language .word, classText language .int] else [])
     let modules := ["ctypes", "math", "os", "struct", "sys"].filter fun module => uses (module ++ ".") || (classes && ["ctypes", "math", "struct"].contains module)
     let program := String.join (front.map (· ++ "\n\n")) ++ program
-    if modules.isEmpty then program
-    else whole (modules.map ("import " ++ ·)) ++ (if source.functions.isEmpty && front.isEmpty then "\n" else "\n\n") ++ program
+    let mark := if (source.main :: source.functions.map (·.body)).any Program.stopping then markText else ""
+    mark ++ if modules.isEmpty then (if mark == "" then "" else "\n") ++ program
+    else (if mark == "" then "" else "\n") ++ whole (modules.map ("import " ++ ·)) ++ (if source.functions.isEmpty && front.isEmpty then "\n" else "\n\n") ++ program
   else
     let functions := source.functions.map fun f => w.heads f ++ "\n{\n" ++ whole (body "    " f) ++ "}\n\n"
     let heads := if ahead source.functions then whole (source.functions.map fun f => w.heads f ++ ";") ++ "\n" else ""

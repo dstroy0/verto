@@ -1,3 +1,5 @@
+"""C11 gives some steps no value, and this program stops at each of them."""
+
 import ctypes
 import os
 import struct

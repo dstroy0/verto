@@ -113,12 +113,14 @@ A trap of gcc says where C has no value. For a read of a place with no value, gc
 \item \textbf{The order of two calls.} C does not give it, and Python does. The transpiler asks where one of the calls does more than give its answer.
 \item \textbf{A name that Python gives a value.} A read of an unset \texttt{sum} in the main program finds the function \texttt{sum}, and does not stop. The transpiler asks there.
 \item \textbf{A second turn.} C takes the value of a variable away where a block declares it again, and Python keeps it. The transpiler asks where a path reads it first.
+\item \textbf{A stop of Python.} A program written in Python that stops on an error has an end in Python. C has none there, and it goes on. The transpiler asks at each step that can stop.
+\item \textbf{A program that came from C.} Its first line in Python says that each stop is a step that C gives no value. The way back then takes the plain forms of C.
 \end{itemize}
 
 \section{\texorpdfstring{Open}{Open}}
 
 \begin{enumerate}
-\item \textbf{A stop of Python has a value in Python.} A program written in Python that stops on an error ends with a status and with the outputs before it. Its target in C has no value there, and gcc gives no stop. The way from C to Python has no such gap, since C allows a stop there.
+\item \textbf{A stop that Python gives.} No form of C stops as Python does, and so each such stop is a question. A form of C with a check of its own answers it.
 \item \textbf{Comments and some words do not cross.} The reader drops comments, and it drops \texttt{const}, \texttt{register}, \texttt{inline}, \texttt{static} and \texttt{extern} before a type. No output depends on them.
 \item \textbf{Types of another width.} \texttt{char}, \texttt{short}, \texttt{long}, structures, other pointers and variables outside a function are questions.
 \end{enumerate}

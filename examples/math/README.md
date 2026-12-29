@@ -54,6 +54,7 @@ python utils/test/harness.py moves stops
 It asks about each other statement, with its line. It also asks where the two languages part:
 
 - a shift of Python whose count can pass 31 with no check of it, since C gives it no value
+- a step that can stop Python, such as an index past its array, since C does not stop there
 - a sum of Python with no mask, since it leaves the word
 - a variable that a second turn of a loop can read with no value, since Python keeps the last one
 - two calls in one expression where one of them does more than give its answer

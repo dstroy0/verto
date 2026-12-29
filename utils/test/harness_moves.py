@@ -617,15 +617,37 @@ VALUE = {
     'shift_top': 'int a = id(1); printf("%d\\n", a << id(30));',
     'size_one': 'int n = id(1); int a[n]; a[0] = 6; printf("%d\\n", a[id(0)]);',
 }
+# programs of Python that stop, which C does not, and beside them some that do not stop
+PYTHON_STOPS = {
+    'index': 'import ctypes\n\na = (ctypes.c_int32 * 3)(1, 2, 3)\ni = 5\nprint(7)\nprint(a[i])\n',
+    'store': 'import ctypes\n\na = (ctypes.c_int32 * 3)(1, 2, 3)\ni = 5\na[i] = 4\nprint(a[0])\n',
+    'divide': 'a = 7\nb = 0\nprint(a // b)\n',
+    'divide_assign': 'a = 7\nb = 0\na //= b\nprint(a)\n',
+    'count': 'a = 7\nb = 40\nprint(a >> range(32).index(b))\n',
+    'signed': 'import struct\nimport ctypes\n\na: ctypes.c_int32 = 2147483647\nprint(struct.unpack("i", struct.pack("i", a + 1))[0])\n',
+    'unset': 'a = 7\nif a < 5:\n    b = 1\nprint(b)\n',
+    'size': 'import ctypes\n\nn: ctypes.c_int32 = 0\na = (ctypes.c_int32 * (n or None))()\nprint(5)\n',
+    'called': 'def f(x):\n    return x\n\n\na = 0\nprint(f(7 // a))\n',
+}
+PYTHON_GOES = {
+    'index': 'import ctypes\n\na = (ctypes.c_int32 * 3)(1, 2, 3)\nprint(a[2])\n',
+    'divide': 'a = 7\nprint(a // 2)\n',
+    'count': 'a = 7\nb = 40\nprint(a >> (b & 31))\n',
+    'wrap': 'import ctypes\n\na: ctypes.c_int32 = 2147483647\nprint(ctypes.c_int32(a + 1).value)\n',
+}
 
 
 def stops():
-    """Each step that C gives no value, and beside it the last steps that have one."""
+    """Each step that C gives no value, and beside it the last steps that have one. A program of Python with a stop of its
+    own must be a question."""
     head = ("#include <stdio.h>\n#include <string.h>\n\nint id(int x)\n{\n    return x;\n}\n\nint first(int *a, int i)\n{\n    return a[i];\n}\n\n"
             "int main(void)\n{\n    printf(\"%%d\\n\", 1);\n    %s\n    return 0;\n}\n")
     for group, cases in (("none", NO_VALUE), ("some", VALUE)):
         for name, body in cases.items():
             yield "stops_%s_%s" % (group, name), "c", head % body
+    for group, cases in (("asked", PYTHON_STOPS), ("goes", PYTHON_GOES)):
+        for name, body in cases.items():
+            yield "stops_%s_%s" % (group, name), "python", body
 
 
 def fuzzedge(count, seed):
@@ -834,6 +856,10 @@ def cmd_moves(a):
     jobs = [(program, name, language, text, folder) for name, language, text in made]
     with concurrent.futures.ThreadPoolExecutor(max(2, (os.cpu_count() or 4) * 5 // 8)) as pool:
         results = list(pool.map(one, jobs))
+    # a program of Python with a stop of its own has no target in C
+    results = [(name, "FAILED", ["it has a stop of Python, and it is no question"]) if name.startswith("stops_asked_") and kind != "asked"
+               else (name, "FAILED", said) if name.startswith("stops_") and kind == "asked" and not name.startswith("stops_asked_") else (name, kind, said)
+               for name, kind, said in results]
     counts = collections.Counter(kind for _, kind, _ in results)
     compared = sum(int(said[0]) for _, kind, said in results if kind == "passed")
     for name, kind, said in results:

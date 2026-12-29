@@ -37,7 +37,8 @@ The proofs leave the following open.
   \item The plain $=$ of \texttt{.g} has no gsm, since its word \texttt{equals} is no core op.
   \item The proofs state the semantics of C and Python as Lean models of their standards. They do not prove a
         compiler or an interpreter correct. The witness checks the tool on the cases, and only there.
-  \item A program of Python that stops on an error has an end in Python, and its target in C has no value there.
+  \item A program of Python that can stop on an error is a question on the way to C, since C does not stop there. A
+        program that came from C says so in its first line, and its stops are the steps with no value.
   \item The theorems on whole programs compare two readings of one reader. No theorem compares a reading with a
         compiler. Random programs test the reader with gcc and Python.
   \item A whole program holds words of 32 places, arrays of them, and functions. A structure, another pointer and a
