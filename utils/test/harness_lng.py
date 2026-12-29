@@ -5,6 +5,10 @@
     harness.py lng witness              every target table's probes run, each witness cell written
     harness.py lng witness c python     the tables of those targets alone
 
+    harness.py lng translate FILE TARGET [--out PATH]  one source written in the language TARGET
+
+    harness.py lng round FILE TARGET    a source taken to TARGET and back, and each program run
+
 A target table is a file src/lng/<target>_lng.tsv with a `witness` column. Each row gives a symbol of the target's
 language and the transpiler word it bridges to. The bridge word's ladder anchor, the `anchor` column of
 src/lng/transpiler_lng.tsv, takes the symbol to gsm. The cases of that anchor in transpiler_ladder_calls.h are its gsm, as gsm_write
@@ -21,6 +25,17 @@ The command harness.py lng prove writes the cases of transpiler_ladder_calls.h i
 rows of gnascor_asm_lng.tsv into theory/lng/Lng/matrix_rows.lean. The high order words go into
 theory/lng/Lng/g_rows.lean. The anchors of the transpiler's words and the cases of each .gsm file go with them. The
 proofs of .g in g_lng.lean read them. Then the command builds theory/lng with lake.
+
+A dirty table, src/lng/<target>_dirty.tsv, gives each known defect of a language and the canonical symbol that it
+stands for. The text `text` in a defect stands for any text. `adds` goes to the end of that text, and a text that
+holds a character of `refuses` is no such defect.
+
+The command harness.py lng translate runs lng_text, which theory/lng/LngText.lean holds. It takes each symbol of a
+source to its canonical symbol and lifts it with the proved lift. It halts on a symbol of neither table, and names
+its line.
+
+The command harness.py lng round takes a source to TARGET and back. It runs the three programs, and their
+outputs must be the same. The source that comes back is canonical. A second trip must then change nothing.
 
 Each target has a Lean file, theory/lng/Lng/<target>_lng.lean. That file has a theorem for each witnessed relation,
 with the name of its bridge word. lng_check reports each relation with none."""
@@ -334,6 +349,25 @@ def write_charts():
     return len(entries)
 
 
+def write_dirty_rows():
+    """Lng/dirty_rows.lean: each row of each dirty table, and the probe of each row of each target table."""
+    lines = ["/-! The rows of each dirty table and the probes of each target table, written by harness.py lng prove. -/", "",
+             "namespace Lng.DirtyRows", "", "structure DirtyRow where", "  target : String", "  defect : String",
+             "  symbol : String", "", "def rows : List DirtyRow := ["]
+    entries = []
+    probes = []
+    for name, path in tables():
+        _, dirty = tsv_rows(path.replace("_lng.tsv", "_dirty.tsv"))
+        entries += ["  ⟨%s, %s, %s⟩" % (lean_text(name), lean_text(row["defect"]), lean_text(row["symbol"])) for row in dirty]
+        _, canonical = tsv_rows(path)
+        probes += ["  (%s, %s)" % (lean_text(name), lean_text(row["probe"])) for row in canonical]
+    lines += [",\n".join(entries), "]", "", "def probes : List (String × String) := [", ",\n".join(probes), "]", "",
+              "end Lng.DirtyRows", ""]
+    with open(os.path.join(THEORY, "Lng", "dirty_rows.lean"), "w", encoding="utf-8", newline="\n") as handle:
+        handle.write("\n".join(lines))
+    return len(entries)
+
+
 def cmd_prove(a):
     """The ladder's cases, the matrix rows and the .g rows written as Lean data, the proofs built, and no proof left
     open."""
@@ -341,15 +375,16 @@ def cmd_prove(a):
     rows = write_matrix_rows()
     words, files = write_g_rows()
     charted = write_charts()
-    print("lng prove: %d ladder cases, %d matrix rows, %d high order words, %d .gsm files and %d chart rows written"
-          % (cases, rows, words, files, charted))
+    dirty = write_dirty_rows()
+    print("lng prove: %d ladder cases, %d matrix rows, %d high order words, %d .gsm files, %d chart rows and %d dirty rows written"
+          % (cases, rows, words, files, charted, dirty))
     built = subprocess.run(["lake", "build"], cwd=THEORY)
     if built.returncode != 0:
         print("lng prove: lake build failed")
         return 1
     # lake build passes a theorem that sorry closes, and only shows a warning; this fails on it
     open_proofs = []
-    for path in glob.glob(os.path.join(THEORY, "Lng", "*.lean")) + [os.path.join(THEORY, "Lng.lean")]:
+    for path in glob.glob(os.path.join(THEORY, "Lng", "*.lean")) + glob.glob(os.path.join(THEORY, "*.lean")):
         with open(path, encoding="utf-8") as handle:
             for number, line in enumerate(handle, start=1):
                 if re.search(r"\bsorry\b", line):
@@ -362,6 +397,101 @@ def cmd_prove(a):
     return 0
 
 
+# the suffix of a source of each language
+SUFFIXES = {".c": "c", ".py": "python"}
+ROUND = os.path.join(ROOT, "build", "lng", "round")
+
+
+def text_program():
+    """The path of lng_text, which lake builds, or None where the build fails."""
+    if subprocess.run(["lake", "build", "lng_text"], cwd=THEORY, stdout=subprocess.DEVNULL).returncode != 0:
+        print("lng: lake did not build lng_text")
+        return None
+    return os.path.join(THEORY, ".lake", "build", "bin", "lng_text" + (".exe" if os.name == "nt" else ""))
+
+
+def language_of(path):
+    """The language of a source by its suffix, or None."""
+    name = SUFFIXES.get(os.path.splitext(path)[1])
+    if name is None:
+        print("lng: no language has the suffix of %s" % path)
+    return name
+
+
+def translated(program, source, origin, target, out):
+    """The source of the language `origin` written to `out` in the language `target`: 1 where lng_text gives it."""
+    os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+    return subprocess.run([program, TABLES, origin, target, source, out]).returncode == 0
+
+
+def cmd_translate(a):
+    """One source written in the language of a.target."""
+    origin = language_of(a.file)
+    program = text_program() if origin else None
+    if program is None:
+        return 2
+    suffix = next(one for one, name in SUFFIXES.items() if name == a.target)
+    out = a.out or os.path.join(ROOT, "build", "lng", "translate", os.path.splitext(os.path.basename(a.file))[0] + suffix)
+    if not translated(program, a.file, origin, a.target, out):
+        return 1
+    print("lng translate: %s" % os.path.relpath(out, ROOT).replace("\\", "/"))
+    return 0
+
+
+def program_output(path, folder, strict):
+    """What the program of the source at `path` writes, or None where it does not build or does not exit 0. A warning
+    fails a source that lng_text wrote, which is `strict`."""
+    command = [sys.executable, "-I", path]
+    if language_of(path) == "c":
+        command = [os.path.join(folder, os.path.basename(path) + ".exe")]
+        built = subprocess.run(["cc", "-std=c11", *(["-Wall", "-Wextra", "-Werror"] if strict else []), "-o", command[0], path])
+        if built.returncode != 0:
+            return None
+    ran = subprocess.run(command, capture_output=True, text=True)
+    return ran.stdout if ran.returncode == 0 else None
+
+
+def cmd_round(a):
+    """The source taken to a.target and back twice, each program run, and each file beside the source compared."""
+    origin = language_of(a.file)
+    program = text_program() if origin else None
+    if program is None:
+        return 2
+    there = next(one for one, name in SUFFIXES.items() if name == a.target)
+    here = os.path.splitext(a.file)[1]
+    stem = os.path.splitext(os.path.basename(a.file))[0]
+    folder = os.path.join(ROUND, stem)
+    first, back = os.path.join(folder, stem + there), os.path.join(folder, stem + "_back" + here)
+    second, again = os.path.join(folder, stem + "_second" + there), os.path.join(folder, stem + "_again" + here)
+    trips = ((a.file, origin, a.target, first), (first, a.target, origin, back), (back, origin, a.target, second),
+             (second, a.target, origin, again))
+    if not all(translated(program, *trip) for trip in trips):
+        return 1
+    failed = 0
+
+    def check(passed, what):
+        nonlocal failed
+        failed += 0 if passed else 1
+        print("  %s %s" % ("ok  " if passed else "FAIL", what))
+
+    def same(left, right):
+        with open(left, "rb") as one, open(right, "rb") as other:
+            return one.read() == other.read()
+
+    outputs = [program_output(path, folder, path != a.file) for path in (a.file, first, back)]
+    check(outputs[0] is not None and outputs.count(outputs[0]) == 3, "the three programs write the same: %r" % outputs[0])
+    check(same(first, second) and same(back, again), "a second trip changes nothing")
+    checks = 2
+    # the example holds the two files that the trip writes
+    for made in (first, back):
+        kept = os.path.join(os.path.dirname(os.path.abspath(a.file)), os.path.basename(made))
+        if os.path.isfile(kept):
+            checks += 1
+            check(same(made, kept), "%s is the file of the tree" % os.path.basename(made))
+    print("lng round: %d checks, %d failed, %s" % (checks, failed, os.path.relpath(folder, ROOT).replace("\\", "/")))
+    return 1 if failed else 0
+
+
 def register(sub):
     """The lng group's commands added to harness.py's subparsers."""
     group = sub.add_parser("lng", help="the target tables of src/lng, each symbol bridged to a transpiler word")
@@ -372,3 +502,12 @@ def register(sub):
     p = lng.add_parser("prove", help="the ladder's cases and the matrix rows written as Lean data, and the proofs of "
                        "theory/lng built with no proof open")
     p.set_defaults(fn=cmd_prove)
+    p = lng.add_parser("translate", help="one source written in another language")
+    p.add_argument("file", help="the source, whose suffix gives its language")
+    p.add_argument("target", choices=sorted(SUFFIXES.values()), help="the language to write")
+    p.add_argument("--out", default="", help="the file written, under build/lng/translate where none is named")
+    p.set_defaults(fn=cmd_translate)
+    p = lng.add_parser("round", help="a source taken to another language and back, and each program run")
+    p.add_argument("file", help="the source, whose suffix gives its language")
+    p.add_argument("target", choices=sorted(SUFFIXES.values()), help="the language in the middle")
+    p.set_defaults(fn=cmd_round)

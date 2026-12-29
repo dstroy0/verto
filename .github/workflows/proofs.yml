@@ -21,6 +21,7 @@ on:
       - "src/lng/**"
       - "utils/test/harness_lng.py"
       - "utils/test/src/lng/**"
+      - "examples/**"
       - ".github/workflows/proofs.yml"
   pull_request:
     paths:
@@ -28,6 +29,7 @@ on:
       - "src/lng/**"
       - "utils/test/harness_lng.py"
       - "utils/test/src/lng/**"
+      - "examples/**"
       - ".github/workflows/proofs.yml"
   workflow_dispatch:
 
@@ -91,3 +93,6 @@ jobs:
 
       - name: The witness of each target table
         run: python utils/test/harness.py lng witness
+
+      - name: The hello world of the examples, from C to Python to C
+        run: python utils/test/harness.py lng round examples/hello_world/hello.c python

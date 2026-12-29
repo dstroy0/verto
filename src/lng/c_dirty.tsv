@@ -1,0 +1,7 @@
+defect	symbol	adds	refuses
+int main()	main		
+int main(int argc, char **argv)	main		
+int main(int argc, char *argv[])	main		
+printf("text");	stdout		%
+puts("text");	stdout	\n	
+fprintf(stdout, "text");	stdout		%

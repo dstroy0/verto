@@ -111,6 +111,26 @@ Let the legend over C hold the typo \texttt{ad} for add, the idiom \texttt{x = x
 is the error that names that hole. The idiom gives the value of the Python add\_assign on every pair of words.
 \end{proposition}
 
+\section{The dirty tables of the tree}
+
+Each language has its defect legend as a table, \texttt{src/lng/<target>\_dirty.tsv}. A row gives a defect and the
+symbol of the canonical table that it stands for. The defect \texttt{printf("text");} of C stands for the symbol
+\texttt{stdout}, whose canonical form is \texttt{fputs("text", stdout);}.
+
+\begin{theorem}[\texttt{disjoint}, \texttt{target\_closure}, \texttt{one\_to\_one} of \texttt{Lng.Dirty}]
+No defect of a dirty table is a symbol or a probe of its canonical table. Each defect stands for a symbol of that
+table, and no defect has two rows.
+\end{theorem}
+
+The program \texttt{lng\_text} reads a source through the two tables of its language. It lifts each symbol with
+\texttt{LngLift.lift}, and it writes the canonical forms of the target. A source with a hole gives each hole with its
+line, and no target. The first example of the repository takes a program from C to Python and back to C.
+
+\begin{theorem}[\texttt{read\_write}]
+Let $t$ be a text of characters that a source can hold. The reader gives back $t$ from the text that the writer
+writes for $t$.
+\end{theorem}
+
 \section{The lift that runs}
 
 The code of \texttt{lng\_lift} is \texttt{LngLift.lift}, in \texttt{theory/lng/LngLift.lean}. Lean compiles that

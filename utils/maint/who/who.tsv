@@ -2046,3 +2046,5 @@ number	source
 0x07fd	deps/orior/src/cu/engine/analysis/exact_counts/exact_counts_frames_level.c
 0x07fe	deps/orior/src/cu/engine/analysis/exact_counts/exact_counts_frames_transfer.c
 0x07ff	deps/orior/src/cu/engine/analysis/exact_counts/exact_counts_tower.c
+0x0800	examples/hello_world/hello.c
+0x0801	examples/hello_world/hello_back.c

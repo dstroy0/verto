@@ -1,5 +1,5 @@
 name = "Lng"
-defaultTargets = ["Lng", "LngLift"]
+defaultTargets = ["Lng", "LngLift", "LngText", "lng_text"]
 
 [[lean_lib]]
 name = "Lng"
@@ -7,3 +7,10 @@ name = "Lng"
 [[lean_lib]]
 name = "LngLift"
 defaultFacets = ["static"]
+
+[[lean_lib]]
+name = "LngText"
+
+[[lean_exe]]
+name = "lng_text"
+root = "LngTextMain"

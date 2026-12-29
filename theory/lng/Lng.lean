@@ -13,4 +13,6 @@ import Lng.atlas
 import Lng.lift
 import Lng.any
 import Lng.legend
+import Lng.dirty_rows
+import Lng.dirty
 import Lng.lift_code

@@ -20,8 +20,8 @@ transform in one pass.
 \end{enumerate}
 
 The project uses the core of Lean 4.35 and \texttt{Std.Tactic.BVDecide}, and no other library. At the time of
-writing, the build closes every proof in 23 jobs. The language check reports no defect, 29 operators of
-\texttt{.g} with gsm, and 13 mnemonics with a transpiler form. Lean reads 76 rows of two charts. It proves three
+writing, the build closes every proof in 31 jobs. The language check reports no defect, 29 operators of
+\texttt{.g} with gsm, and 13 mnemonics with a transpiler form. Lean reads 80 rows of two charts. It proves three
 charts sound and fail-closed, \texttt{.g} at every width and sign and C and Python on \texttt{uint32\_t}. It
 proves the lift between any two sound charts, and the soundness and the exact hole report of a defect legend.
 
@@ -37,6 +37,8 @@ The proofs leave the following open.
   \item The plain $=$ of \texttt{.g} has no gsm, since its word \texttt{equals} is no core op.
   \item The proofs state the semantics of C and Python as Lean models of their standards. They do not prove a
         compiler or an interpreter correct. The witness checks the tool on the cases, and only there.
+  \item The reader of a program as text takes texts that a program writes to its output, and no other statement. A run
+        tests its whole trip, and no theorem states it.
   \item For C, a shift by 32 or more and a quotient by 0 have no value. The lift carries no meaning on those words.
   \item The lift that runs is Lean code, and Chapter~\ref{ch:legend} proves it. Its proof trusts the compiler and
         the runtime of Lean, and the C wrapper that passes the columns of the tables to it.
