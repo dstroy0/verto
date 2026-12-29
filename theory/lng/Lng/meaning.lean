@@ -10,11 +10,15 @@ int: from 0 to 2^32 - 1 for a word, and from -2^31 to 2^31 - 1 for a signed word
 operators of one language, and `run` is the same control for both.
 
 A function takes an array as itself, and so the arrays lie in one heap. A run ends with its outputs and its status,
-or as a failure, or it has no value, or it has no fuel left. A quotient by 0 has no value, and an index past its array
-has none.
+or as a failure, or it has no value, or it has no fuel left.
+
+C gives no value to some steps, and here each of them has none. One is a signed result that does not fit, and one is a
+quotient by 0. A count of a shift that is not below 32 has none. An index past its own size and a size below 1 have none.
+A read of a variable or an element with no value yet has none. No target gives a value where the source has none.
 
 * `word_moves`, `int_moves`: each operator of Python on two ints gives the int of the word that C gives.
-* `signed_c`: each signed operator of C is the relation of its anchor, read signed (`Lng/relation.lean`).
+* `signed_c`: where C gives a signed operator a value, that value is the relation of its anchor, read signed
+  (`Lng/relation.lean`).
 * `chart_c`, `chart_python`: the operators with no sign are the semantics of the two charts of `Lng/any.lean`.
 * `moves`: each expression and each program of a safe source moves, for each state and each count of steps.
 * `same_outputs`: a safe source ends the same way in C and in Python, with the same outputs.
@@ -30,7 +34,7 @@ open LngProgram Lng.Ladder
 structure Machine (V : Type) where
   num : Ty → Int → V
   bin : Bin → Ty → V → V → Option V
-  un : Un → Ty → V → V
+  un : Un → Ty → V → Option V
   cast : Ty → V → V
   cmp : Cmp → Ty → V → V → Bool
   holds : V → Bool
@@ -51,16 +55,27 @@ def cWord : Bin → Word → Word → Option Word
   | .shl, x, y => if y.toNat < 32 then some (x <<< y.toNat) else none
   | .shr, x, y => if y.toNat < 32 then some (x >>> y.toNat) else none
 
-/-- C on `int32_t`, in the forms of c_signed.tsv. Each of them wraps, and none leaves the values of the type. -/
-def cInt : Bin → Word → Word → Option Word
-  | .div, x, y => if y = 0 then none else some (x.sdiv y)
-  | .rem, x, y => if y = 0 then none else some (x.srem y)
-  | .shr, x, y => if y.toNat < 32 then some (x.sshiftRight y.toNat) else none
-  | op, x, y => cWord op x y
+/-- The word of an int that `int32_t` holds. C gives no value to a signed result that does not fit (C11 6.5 paragraph 5). -/
+def fit (n : Int) : Option Word := if -2147483648 ≤ n ∧ n < 2147483648 then some (BitVec.ofInt 32 n) else none
 
-def cUn : Un → Word → Word
-  | .neg, x => -x
-  | .not, x => ~~~x
+/-- C on `int32_t` (C11 6.5.5 to 6.5.7). A remainder has a value only where its quotient has one. A shift up has none for
+a word below 0. -/
+def cInt : Bin → Word → Word → Option Word
+  | .add, x, y => fit (x.toInt + y.toInt)
+  | .sub, x, y => fit (x.toInt - y.toInt)
+  | .mul, x, y => fit (x.toInt * y.toInt)
+  | .div, x, y => if y = 0 then none else fit (x.toInt.tdiv y.toInt)
+  | .rem, x, y => if y = 0 then none else (fit (x.toInt.tdiv y.toInt)).map fun _ => x.srem y
+  | .shl, x, y => if y.toNat < 32 ∧ 0 ≤ x.toInt then fit (x.toInt * 2 ^ y.toNat) else none
+  | .shr, x, y => if y.toNat < 32 then some (x.sshiftRight y.toNat) else none
+  | .bitand, x, y => some (x &&& y)
+  | .bitor, x, y => some (x ||| y)
+  | .bitxor, x, y => some (x ^^^ y)
+
+def cUn : Un → Ty → Word → Option Word
+  | .neg, .word, x => some (-x)
+  | .neg, .int, x => fit (-x.toInt)
+  | .not, _, x => some (~~~x)
 
 def cCmp : Cmp → Ty → Word → Word → Bool
   | .lt, .word, x, y => x.ult y
@@ -82,7 +97,7 @@ def rep : Ty → Word → Int
 def c : Machine Word where
   num := fun _ n => BitVec.ofInt 32 n
   bin := fun op t => match t with | .word => cWord op | .int => cInt op
-  un := fun op _ => cUn op
+  un := cUn
   cast := fun _ x => x
   cmp := cCmp
   holds := fun x => x != 0
@@ -96,7 +111,11 @@ def masked (x : Int) : Int := rep .word (BitVec.ofInt 32 x)
 /-- `ctypes.c_int32(x).value` of an int: its low 32 places, read signed. -/
 def wrapped (x : Int) : Int := rep .int (BitVec.ofInt 32 x)
 
-/-- Python on the ints of words with no sign (the Python reference, sections 6.6 to 6.9). -/
+/-- `array.array("i", [x])[0]` of an int: the int itself, and an error where 32 places do not hold it. -/
+def exact (x : Int) : Option Int := if -2147483648 ≤ x ∧ x < 2147483648 then some x else none
+
+/-- Python on the ints of words with no sign (the Python reference, sections 6.6 to 6.9). `range(32).index(y)` is the
+count itself, and an error where the count is not in the range. -/
 def pyWord : Bin → Int → Int → Option Int
   | .add, x, y => some (masked (x + y))
   | .sub, x, y => some (masked (x - y))
@@ -106,32 +125,32 @@ def pyWord : Bin → Int → Int → Option Int
   | .bitand, x, y => some ((x.toNat &&& y.toNat : Nat) : Int)
   | .bitor, x, y => some ((x.toNat ||| y.toNat : Nat) : Int)
   | .bitxor, x, y => some ((x.toNat ^^^ y.toNat : Nat) : Int)
-  | .shl, x, y => some (masked (x * 2 ^ y.toNat))
-  | .shr, x, y => some (Int.fdiv x (2 ^ y.toNat))
+  | .shl, x, y => if 0 ≤ y ∧ y < 32 then some (masked (x * 2 ^ y.toNat)) else none
+  | .shr, x, y => if 0 ≤ y ∧ y < 32 then some (Int.fdiv x (2 ^ y.toNat)) else none
 
 /-- Python on the ints of signed words, in the forms of python_signed.tsv. `&`, `|` and `^` read an int with its sign
 repeated without end. Two ints of 32 places thus give the word operator on their words.
 
 `int(x / y)` is the quotient cut toward 0. The double of `x / y` is off by at most 2^-22 / |y|, since both ints have 32
 places. A quotient that is no whole number is at least 1 / |y| from the next one, and so the cut is exact. `math.fmod`
-has no error, and it keeps the sign of the first int. -/
+has no error, and it keeps the sign of the first int. `range(2147483648).index(x)` stops at an int below 0. -/
 def pyInt : Bin → Int → Int → Option Int
-  | .add, x, y => some (wrapped (x + y))
-  | .sub, x, y => some (wrapped (x - y))
-  | .mul, x, y => some (wrapped (x * y))
-  | .div, x, y => if y = 0 then none else some (wrapped (x.tdiv y))
-  | .rem, x, y => if y = 0 then none else some (x.tmod y)
+  | .add, x, y => exact (x + y)
+  | .sub, x, y => exact (x - y)
+  | .mul, x, y => exact (x * y)
+  | .div, x, y => if y = 0 then none else exact (x.tdiv y)
+  | .rem, x, y => if y = 0 then none else (exact (x.tdiv y)).map fun _ => x.tmod y
   | .bitand, x, y => some (rep .int (BitVec.ofInt 32 x &&& BitVec.ofInt 32 y))
   | .bitor, x, y => some (rep .int (BitVec.ofInt 32 x ||| BitVec.ofInt 32 y))
   | .bitxor, x, y => some (rep .int (BitVec.ofInt 32 x ^^^ BitVec.ofInt 32 y))
-  | .shl, x, y => some (wrapped (x * 2 ^ y.toNat))
-  | .shr, x, y => some (Int.fdiv x (2 ^ y.toNat))
+  | .shl, x, y => if (0 ≤ y ∧ y < 32) ∧ 0 ≤ x then exact (x * 2 ^ y.toNat) else none
+  | .shr, x, y => if 0 ≤ y ∧ y < 32 then some (Int.fdiv x (2 ^ y.toNat)) else none
 
-def pyUn : Un → Ty → Int → Int
-  | .neg, .word, x => masked (-x)
-  | .not, .word, x => masked (-x - 1)
-  | .neg, .int, x => wrapped (-x)
-  | .not, .int, x => -x - 1
+def pyUn : Un → Ty → Int → Option Int
+  | .neg, .word, x => some (masked (-x))
+  | .not, .word, x => some (masked (-x - 1))
+  | .neg, .int, x => exact (-x)
+  | .not, .int, x => some (-x - 1)
 
 def pyCmp : Cmp → Int → Int → Bool
   | .lt, x, y => decide (x < y)
@@ -160,14 +179,21 @@ inductive Output
   | text (value : String)
   deriving DecidableEq
 
-/-- What a run holds outside its variables: each array with the type of its elements, and the outputs. -/
+/-- An array: the type of its elements, its sizes and its elements. An element with no value yet is none. -/
+structure Row (V : Type) where
+  type : Ty
+  sizes : List Nat
+  elements : List (Option V)
+
+/-- What a run holds outside its variables: each array, and the outputs. -/
 structure World (V : Type) where
-  heap : List (Ty × List V)
+  heap : List (Row V)
   outputs : List Output
 
-/-- The variables of a function: the values, and the place of each array in the heap. -/
+/-- The variables of a function: the values, and the place of each array in the heap. A variable with no value yet is
+none. -/
 structure State (V : Type) where
-  values : String → V
+  values : String → Option V
   refs : String → Option Nat
 
 /-- An argument: a value, or the place of an array. -/
@@ -196,16 +222,16 @@ inductive End (V : Type)
   | turned (state : State V) (world : World V)
   | over (why : Over)
 
-def put {V : Type} (s : State V) (x : String) (v : V) : State V := { s with values := fun y => if y = x then v else s.values y }
+def put {V : Type} (s : State V) (x : String) (v : Option V) : State V := { s with values := fun y => if y = x then v else s.values y }
 
 def putRef {V : Type} (s : State V) (x : String) (r : Option Nat) : State V := { s with refs := fun y => if y = x then r else s.refs y }
 
-/-- The state in which a function starts: each parameter with its argument, and 0 for each other name. -/
-def entered {V : Type} (zero : V) : List Parameter → List (Arg V) → State V
+/-- The state in which a function starts: each parameter with its argument, and no value for each other name. -/
+def entered {V : Type} : List Parameter → List (Arg V) → State V
   | p :: more, a :: as => match a with
-    | .value v => if p.array then entered zero more as else put (entered zero more as) p.name v
-    | .ref r => if p.array then putRef (entered zero more as) p.name r else entered zero more as
-  | _, _ => ⟨fun _ => zero, fun _ => none⟩
+    | .value v => if p.array then entered more as else put (entered more as) p.name (some v)
+    | .ref r => if p.array then putRef (entered more as) p.name r else entered more as
+  | _, _ => ⟨fun _ => none, fun _ => none⟩
 
 def Got.then {V W U : Type} (got : Got V W) (next : W → World V → Got V U) : Got V U :=
   match got with
@@ -222,29 +248,48 @@ def orUndefined {V : Type} (v : Option V) (w : World V) : Got V V :=
   | some v => .value v w
   | none => .over .undefined
 
-/-- The array of a name: its place, its type and its elements. -/
-def World.array {V : Type} (w : World V) (s : State V) (x : String) : Option (Nat × Ty × List V) :=
+/-- The array of a name, with its place in the heap. -/
+def World.array {V : Type} (w : World V) (s : State V) (x : String) : Option (Nat × Row V) :=
   match s.refs x with
   | none => none
-  | some r => (w.heap[r]?).map fun a => (r, a.1, a.2)
+  | some r => (w.heap[r]?).map fun a => (r, a)
 
-/-- One element, where the array holds the type `t`. None where the index is past the array. -/
-def World.load {V : Type} (w : World V) (s : State V) (t : Ty) (x : String) (i : Nat) : Option V :=
+/-- The place of an element from its indexes. None where one of them is past its own size, as C has it (C11 6.5.6
+paragraph 8), or where their number is wrong. -/
+def spot : List Nat → List Nat → Option Nat
+  | [], [] => some 0
+  | size :: sizes, i :: more => if i < size then (spot sizes more).map (i * sizes.foldl (· * ·) 1 + ·) else none
+  | _, _ => none
+
+/-- One element, where the array holds the type `t`. None where the element is not there or has no value yet. -/
+def World.load {V : Type} (w : World V) (s : State V) (t : Ty) (x : String) (indexes : List Nat) : Option V :=
   match w.array s x with
-  | some (_, u, vs) => if u = t then vs[i]? else none
+  | some (_, a) => if a.type = t then (spot a.sizes indexes).bind fun i => (a.elements[i]?).join else none
   | none => none
 
 /-- The world after one element takes the value `v`, where the array holds the type `t`. -/
-def World.save {V : Type} (w : World V) (s : State V) (t : Ty) (x : String) (i : Nat) (v : V) : Option (World V) :=
+def World.save {V : Type} (w : World V) (s : State V) (t : Ty) (x : String) (indexes : List Nat) (v : V) : Option (World V) :=
   match w.array s x with
-  | some (r, u, vs) => if u = t ∧ i < vs.length then some { w with heap := w.heap.set r (u, vs.set i v) } else none
+  | some (r, a) => if a.type = t then (spot a.sizes indexes).map fun i =>
+      { w with heap := w.heap.set r ⟨a.type, a.sizes, a.elements.set i (some v)⟩ } else none
   | none => none
 
 /-- The world after each element takes the value `v`, where the array holds the type `t`. -/
 def World.fill {V : Type} (w : World V) (s : State V) (t : Ty) (x : String) (v : V) : Option (World V) :=
   match w.array s x with
-  | some (r, u, vs) => if u = t then some { w with heap := w.heap.set r (u, vs.map fun _ => v) } else none
+  | some (r, a) => if a.type = t then some { w with heap := w.heap.set r ⟨a.type, a.sizes, a.elements.map fun _ => some v⟩ } else none
   | none => none
+
+/-- The sizes of an array, where each of them is 1 or more (C11 6.7.6.2 paragraph 5). -/
+def sized : List Int → Option (List Nat)
+  | [] => some []
+  | n :: more => if 1 ≤ n then (sized more).map (n.toNat :: ·) else none
+
+/-- The elements of a new array: none of them has a value, or the first ones have theirs and the others are 0. -/
+def elements {V : Type} (zero : V) (vs : List V) (count : Nat) : Option (List (Option V)) :=
+  if vs.length ≤ count then
+    some (if vs.isEmpty then List.replicate count none else vs.map some ++ List.replicate (count - vs.length) (some zero))
+  else none
 
 /-- The values among the arguments. -/
 def valuesOf {V : Type} : List (Arg V) → List V
@@ -259,10 +304,10 @@ def eval {V : Type} (M : Machine V) (fs : List Function) : Nat → Expr → Stat
   | 0, _, _, _ => .over .unfinished
   | n + 1, e, s, w =>
     match e with
-    | .var _ x => .value (s.values x) w
+    | .var _ x => orUndefined (s.values x) w
     | .num t k => .value (M.num t k) w
     | .bin op t l r => (eval M fs n l s w).then fun x w => (eval M fs n r s w).then fun y w => orUndefined (M.bin op t x y) w
-    | .un op t l => (eval M fs n l s w).then fun x w => .value (M.un op t x) w
+    | .un op t l => (eval M fs n l s w).then fun x w => orUndefined (M.un op t x) w
     | .cast t l => (eval M fs n l s w).then fun x w => .value (M.cast t x) w
     | .cmp op t l r => (eval M fs n l s w).then fun x w => (eval M fs n r s w).then fun y w => .value (M.flag (M.cmp op t x y)) w
     | .unless l => (eval M fs n l s w).then fun x w => .value (M.flag (!M.holds x)) w
@@ -271,12 +316,12 @@ def eval {V : Type} (M : Machine V) (fs : List Function) : Nat → Expr → Stat
     | .either l r => (eval M fs n l s w).then fun x w =>
       if M.holds x then .value (M.flag true) w else (eval M fs n r s w).then fun y w => .value (M.flag (M.holds y)) w
     | .pick _ t a b => (eval M fs n t s w).then fun x w => if M.holds x then eval M fs n a s w else eval M fs n b s w
-    | .at_ t x i => (eval M fs n i s w).then fun i w => orUndefined (w.load s t x (M.place i)) w
+    | .at_ t x is => (evalArgs M fs n is s w).then fun is w => orUndefined (w.load s t x ((valuesOf is).map M.place)) w
     | .call _ f args =>
       match called fs f with
       | none => .over .undefined
       | some f => (evalArgs M fs n args s w).then fun vs w =>
-        match run M fs n f.body (entered (M.num .word 0) f.parameters vs) w with
+        match run M fs n f.body (entered f.parameters vs) w with
         | .answered (some v) w => .value v w
         | .over why => .over why
         | _ => .over .undefined
@@ -298,10 +343,11 @@ def run {V : Type} (M : Machine V) (fs : List Function) : Nat → Program → St
   | n + 1, p, s, w =>
     match p with
     | .done => .ended s w
-    | .set _ x e rest => (eval M fs n e s w).end fun v w => run M fs n rest (put s x v) w
+    | .set _ x e rest => (eval M fs n e s w).end fun v w => run M fs n rest (put s x (some v)) w
+    | .declare _ x rest => run M fs n rest (put s x none) w
     | .update op x e rest => (eval M fs n e s w).end fun v w =>
-      match M.bin op .word (s.values x) v with
-      | some v => run M fs n rest (put s x v) w
+      match (s.values x).bind fun u => M.bin op .word u v with
+      | some v => run M fs n rest (put s x (some v)) w
       | none => .over .undefined
     | .out e rest => (eval M fs n e s w).end fun v w => run M fs n rest s { w with outputs := w.outputs ++ [.value (M.shown e.type v)] }
     | .text t rest => run M fs n rest s { w with outputs := w.outputs ++ [.text t] }
@@ -309,7 +355,7 @@ def run {V : Type} (M : Machine V) (fs : List Function) : Nat → Program → St
       match called fs f with
       | none => .over .undefined
       | some f => (evalArgs M fs n args s w).end fun vs w =>
-        match run M fs n f.body (entered (M.num .word 0) f.parameters vs) w with
+        match run M fs n f.body (entered f.parameters vs) w with
         | .answered _ w => run M fs n rest s w
         | .ended _ w => run M fs n rest s w
         | .over why => .over why
@@ -330,14 +376,14 @@ def run {V : Type} (M : Machine V) (fs : List Function) : Nat → Program → St
     | .leave _ => .answered none w
     | .stop _ => .stopped s w
     | .next _ => .turned s w
-    | .array t x size first rest => (eval M fs n size s w).end fun k w => (evalArgs M fs n first s w).end fun vs w =>
-      let vs := valuesOf vs
-      if vs.length ≤ M.place k then
-        let elements := vs ++ List.replicate (M.place k - vs.length) (M.num .word 0)
-        run M fs n rest (putRef s x (some w.heap.length)) { w with heap := w.heap ++ [(t, elements)] }
-      else .over .undefined
-    | .store t x i e rest => (eval M fs n e s w).end fun v w => (eval M fs n i s w).end fun i w =>
-      match w.save s t x (M.place i) v with
+    | .array t x sizes first rest => (evalArgs M fs n sizes s w).end fun ns w => (evalArgs M fs n first s w).end fun vs w =>
+      match sized ((valuesOf ns).map (M.shown .int)) with
+      | some sizes => match elements (M.num .word 0) (valuesOf vs) (sizes.foldl (· * ·) 1) with
+        | some made => run M fs n rest (putRef s x (some w.heap.length)) { w with heap := w.heap ++ [⟨t, sizes, made⟩] }
+        | none => .over .undefined
+      | none => .over .undefined
+    | .store t x is e rest => (eval M fs n e s w).end fun v w => (evalArgs M fs n is s w).end fun is w =>
+      match w.save s t x ((valuesOf is).map M.place) v with
       | some w => run M fs n rest s w
       | none => .over .undefined
     | .clear t x b rest =>
@@ -370,7 +416,33 @@ theorem ofInt_rep (t : Ty) (x : Word) : BitVec.ofInt 32 (rep t x) = x := by
     rw [BitVec.ofInt_natCast]; simp
   · exact BitVec.ofInt_toInt
 
-theorem word_moves (op : Bin) (x y : Word) (h : op.shifts = true → y.toNat < 32) :
+theorem exact_fit (n : Int) : exact n = (fit n).map (rep .int) := by
+  unfold exact fit
+  by_cases h : -2147483648 ≤ n ∧ n < 2147483648
+  · simp only [h, and_self, ite_true, Option.map_some]
+    congr 1
+    show n = (BitVec.ofInt 32 n).toInt
+    rw [BitVec.toInt_ofInt, Int.bmod_def]
+    omega
+  · simp [h]
+
+/-- The count of a shift, read by either type, is in the range where its word is. -/
+theorem count_range (t : Ty) (y : Word) : (0 ≤ rep t y ∧ rep t y < 32) ↔ y.toNat < 32 := by
+  have hy := y.isLt
+  cases t
+  · show (0 ≤ (y.toNat : Int) ∧ (y.toNat : Int) < 32) ↔ _
+    omega
+  · show (0 ≤ y.toInt ∧ y.toInt < 32) ↔ _
+    rw [BitVec.toInt_eq_toNat_cond]
+    split <;> omega
+
+theorem count_moves (t : Ty) (y : Word) (h : y.toNat < 32) : (rep t y).toNat = y.toNat := by
+  cases t
+  · rfl
+  · show (y.toInt).toNat = y.toNat
+    rw [BitVec.toInt_eq_toNat_of_lt (by omega)]; simp
+
+theorem word_moves (op : Bin) (x y : Word) (hs : op.shifts = false) :
     pyWord op (rep .word x) (rep .word y) = (cWord op x y).map (rep .word) := by
   have hz : (rep .word y = 0) ↔ y = 0 := rep_zero .word y
   cases op
@@ -394,97 +466,84 @@ theorem word_moves (op : Bin) (x y : Word) (h : op.shifts = true → y.toNat < 3
   case bitand => simp [pyWord, cWord, rep]
   case bitor => simp [pyWord, cWord, rep]
   case bitxor => simp [pyWord, cWord, rep]
-  case shl =>
-    have hc := h rfl
-    have hp := (Lng.python.shl x y hc).trans (Lng.c.shl x y hc).symm
-    simp only [pyWord, cWord, hc, ite_true, Option.map_some]
-    exact congrArg (fun w => some (rep .word w)) hp
-  case shr =>
-    have hc := h rfl
-    simp only [pyWord, cWord, hc, ite_true, Option.map_some]
-    show some (Int.fdiv (x.toNat : Int) (2 ^ ((y.toNat : Int)).toNat)) = some (((x >>> y.toNat).toNat : Nat) : Int)
-    have hp : (2 : Int) ^ ((y.toNat : Int)).toNat = ((2 ^ y.toNat : Nat) : Int) := by simp
-    rw [hp, Int.fdiv_eq_ediv_of_nonneg _ (Int.natCast_nonneg _), ← Int.natCast_ediv, BitVec.toNat_ushiftRight,
-      Nat.shiftRight_eq_div_pow]
-
-theorem wrapped_eq (x : Int) : wrapped x = x.bmod (2 ^ 32) := BitVec.toInt_ofInt x
-
-theorem count_moves (t : Ty) (y : Word) (h : y.toNat < 32) : (rep t y).toNat = y.toNat := by
-  cases t
-  · rfl
-  · show (y.toInt).toNat = y.toNat
-    rw [BitVec.toInt_eq_toNat_of_lt (by omega)]; simp
+  case shl => exact absurd hs (by decide)
+  case shr => exact absurd hs (by decide)
 
 theorem int_moves (op : Bin) (x y : Word) (hs : op.shifts = false) :
     pyInt op (rep .int x) (rep .int y) = (cInt op x y).map (rep .int) := by
   have hz : (rep .int y = 0) ↔ y = 0 := rep_zero .int y
   cases op
-  case add => show some (wrapped (x.toInt + y.toInt)) = some (x + y).toInt; rw [wrapped_eq, BitVec.toInt_add]
-  case sub => show some (wrapped (x.toInt - y.toInt)) = some (x - y).toInt; rw [wrapped_eq, BitVec.toInt_sub]
-  case mul => show some (wrapped (x.toInt * y.toInt)) = some (x * y).toInt; rw [wrapped_eq, BitVec.toInt_mul]
+  case add => exact exact_fit _
+  case sub => exact exact_fit _
+  case mul => exact exact_fit _
   case div =>
     by_cases hy : y = 0
     · simp [pyInt, cInt, hy, rep]
     · have hi : ¬ rep .int y = 0 := fun h => hy (hz.mp h)
-      simp only [pyInt, cInt, hy, hi, ite_false, Option.map_some]
-      show some (wrapped (x.toInt.tdiv y.toInt)) = some (x.sdiv y).toInt
-      rw [wrapped_eq, BitVec.toInt_sdiv]
+      simp only [pyInt, cInt, hy, hi, ite_false]
+      exact exact_fit _
   case rem =>
     by_cases hy : y = 0
     · simp [pyInt, cInt, hy, rep]
     · have hi : ¬ rep .int y = 0 := fun h => hy (hz.mp h)
-      simp only [pyInt, cInt, hy, hi, ite_false, Option.map_some]
-      show some (x.toInt.tmod y.toInt) = some (x.srem y).toInt
-      rw [BitVec.toInt_srem]
+      simp only [pyInt, cInt, hy, hi, ite_false, exact_fit, Option.map_map]
+      show Option.map _ (fit (x.toInt.tdiv y.toInt)) = Option.map _ (fit (x.toInt.tdiv y.toInt))
+      congr 1
+      funext _
+      exact (BitVec.toInt_srem x y).symm
   case bitand => simp only [pyInt, ofInt_rep]; rfl
   case bitor => simp only [pyInt, ofInt_rep]; rfl
   case bitxor => simp only [pyInt, ofInt_rep]; rfl
   case shl => exact absurd hs (by decide)
   case shr => exact absurd hs (by decide)
 
-/-- A shift moves with a count of either type. -/
-theorem shift_moves (op : Bin) (t u : Ty) (x y : Word) (hs : op.shifts = true) (h : y.toNat < 32) :
+/-- A shift moves with a count of either type, and it has no value in either language where the count is not below 32. -/
+theorem shift_moves (op : Bin) (t u : Ty) (x y : Word) (hs : op.shifts = true) :
     python.bin op t (rep t x) (rep u y) = (c.bin op t x y).map (rep t) := by
-  have hc := count_moves u y h
-  have hp : (2 : Int) ^ y.toNat = ((2 ^ y.toNat : Nat) : Int) := by simp
-  cases t
-  · have := word_moves op x y (fun _ => h)
-    have hw := count_moves .word y h
-    cases op <;> first | exact absurd hs (by decide) | skip
-    · simp only [python, pyWord, hc]; simp only [pyWord, hw] at this; exact this
-    · simp only [python, pyWord, hc]; simp only [pyWord, hw] at this; exact this
-  · cases op <;> first | exact absurd hs (by decide) | skip
-    · simp only [python, c, pyInt, cInt, cWord, hc, h, ite_true, Option.map_some]
-      show some (wrapped (x.toInt * 2 ^ y.toNat)) = some (rep .int (x <<< y.toNat))
-      have : BitVec.ofInt 32 (x.toInt * 2 ^ y.toNat) = x <<< y.toNat := by
-        rw [BitVec.ofInt_mul, BitVec.ofInt_toInt, hp, BitVec.ofInt_natCast, BitVec.shiftLeft_eq_mul_twoPow]
-        congr 1
-        apply BitVec.eq_of_toNat_eq
-        simp [BitVec.toNat_twoPow]
-      unfold wrapped; rw [this]
-    · simp only [python, c, pyInt, cInt, hc, h, ite_true, Option.map_some]
-      show some (Int.fdiv x.toInt (2 ^ y.toNat)) = some (x.sshiftRight y.toNat).toInt
-      rw [hp, Int.fdiv_eq_ediv_of_nonneg _ (Int.natCast_nonneg _), BitVec.toInt_sshiftRight, Int.shiftRight_eq_div_pow]
+  have hr := count_range u y
+  by_cases h : y.toNat < 32
+  · have hc := count_moves u y h
+    have hr' := hr.mpr h
+    have hp : (2 : Int) ^ y.toNat = ((2 ^ y.toNat : Nat) : Int) := by simp
+    cases t
+    · cases op <;> first | exact absurd hs (by decide) | skip
+      · have hm := (Lng.python.shl x y h).trans (Lng.c.shl x y h).symm
+        simp only [python, c, pyWord, cWord, hc, hr', h, and_self, ite_true, Option.map_some]
+        exact congrArg (fun w => some (rep .word w)) hm
+      · simp only [python, c, pyWord, cWord, hc, hr', h, and_self, ite_true, Option.map_some]
+        show some (Int.fdiv (x.toNat : Int) (2 ^ y.toNat)) = some (((x >>> y.toNat).toNat : Nat) : Int)
+        rw [hp, Int.fdiv_eq_ediv_of_nonneg _ (Int.natCast_nonneg _), ← Int.natCast_ediv, BitVec.toNat_ushiftRight,
+          Nat.shiftRight_eq_div_pow]
+    · cases op <;> first | exact absurd hs (by decide) | skip
+      · simp only [python, c, pyInt, cInt, hc, hr', h, and_self, true_and]
+        show (if 0 ≤ x.toInt then exact (x.toInt * 2 ^ y.toNat) else none) = _
+        by_cases hx : 0 ≤ x.toInt
+        · simp only [hx, ite_true]; exact exact_fit _
+        · simp [hx]
+      · simp only [python, c, pyInt, cInt, hc, hr', h, and_self, ite_true, Option.map_some]
+        show some (Int.fdiv x.toInt (2 ^ y.toNat)) = some (x.sshiftRight y.toNat).toInt
+        rw [hp, Int.fdiv_eq_ediv_of_nonneg _ (Int.natCast_nonneg _), BitVec.toInt_sshiftRight, Int.shiftRight_eq_div_pow]
+  · have hr' : ¬ (0 ≤ rep u y ∧ rep u y < 32) := fun e => h (hr.mp e)
+    cases t <;> cases op <;> first | exact absurd hs (by decide) | simp only [python, c, pyWord, cWord, pyInt, cInt, hr', h, false_and, ite_false, Option.map_none]
 
-theorem bin_moves (op : Bin) (t u : Ty) (x y : Word) (h : if op.shifts then y.toNat < 32 else u = t) :
+theorem bin_moves (op : Bin) (t u : Ty) (x y : Word) (h : op.shifts = true ∨ u = t) :
     python.bin op t (rep t x) (rep u y) = (c.bin op t x y).map (rep t) := by
   cases hs : op.shifts
-  · simp only [hs, Bool.false_eq_true, ite_false] at h
-    subst h
+  · have hu : u = t := by simpa [hs] using h
+    subst hu
     cases u
-    · exact word_moves op x y (fun h => absurd h (by simp [hs]))
+    · exact word_moves op x y hs
     · exact int_moves op x y hs
-  · simp only [hs, ite_true] at h
-    exact shift_moves op t u x y hs h
+  · exact shift_moves op t u x y hs
 
-theorem un_moves (op : Un) (t : Ty) (x : Word) : python.un op t (rep t x) = rep t (c.un op t x) := by
+theorem un_moves (op : Un) (t : Ty) (x : Word) : python.un op t (rep t x) = (c.un op t x).map (rep t) := by
   cases op <;> cases t
-  · exact congrArg (rep .word) (Lng.python.neg x)
-  · show wrapped (-x.toInt) = (-x).toInt
-    rw [wrapped_eq, BitVec.toInt_neg]
-  · exact congrArg (rep .word) (Lng.python.not x)
-  · show -x.toInt - 1 = (~~~x).toInt
+  · exact congrArg (fun w => some (rep .word w)) (Lng.python.neg x)
+  · exact exact_fit _
+  · exact congrArg (fun w => some (rep .word w)) (Lng.python.not x)
+  · show some (-x.toInt - 1) = some (~~~x).toInt
     have hx := x.isLt
+    congr 1
     rw [BitVec.toInt_eq_toNat_cond, BitVec.toInt_eq_toNat_cond, BitVec.toNat_not]
     split <;> split <;> omega
 
@@ -544,16 +603,63 @@ def anchor : Bin → String
   | .add => "add" | .sub => "take" | .mul => "product" | .div => "quotient" | .rem => "remainder" | .bitand => "both"
   | .bitor => "either" | .bitxor => "differ" | .shl => "up" | .shr => "down"
 
-theorem signed_c (op : Bin) (x y : Word) (h : op.shifts = true → y.toNat < 32) :
-    c.bin op .int x y = Lng.Relation.relation true (anchor op) x y := by
+theorem fit_word (n : Int) (z : Word) (h : fit n = some z) : z = BitVec.ofInt 32 n := by
+  unfold fit at h
+  split at h
+  · exact (Option.some.inj h).symm
+  · simp at h
+
+/-- Where C gives a signed operator a value, that value is the relation of its anchor, read signed. -/
+theorem signed_c (op : Bin) (x y z : Word) (h : c.bin op .int x y = some z) :
+    Lng.Relation.relation true (anchor op) x y = some z := by
+  have hz : BitVec.ofInt 32 x.toInt = x := BitVec.ofInt_toInt
+  have hw : BitVec.ofInt 32 y.toInt = y := BitVec.ofInt_toInt
   cases op
+  case add =>
+    rw [fit_word _ z h, BitVec.ofInt_add, hz, hw]; rfl
+  case sub =>
+    rw [fit_word _ z h, Int.sub_eq_add_neg, BitVec.ofInt_add, BitVec.ofInt_neg, hz, hw, ← BitVec.sub_eq_add_neg]; rfl
+  case mul =>
+    rw [fit_word _ z h, BitVec.ofInt_mul, hz, hw]; rfl
+  case div =>
+    simp only [c, cInt] at h
+    by_cases hy : y = 0
+    · simp [hy] at h
+    · simp only [hy, ite_false] at h
+      have hd : z = x.sdiv y := by
+        rw [fit_word _ z h]
+        apply BitVec.eq_of_toInt_eq
+        rw [BitVec.toInt_ofInt, BitVec.toInt_sdiv]
+      simp [anchor, Lng.Relation.relation, hd]
+      exact hy
+  case rem =>
+    simp only [c, cInt] at h
+    by_cases hy : y = 0
+    · simp [hy] at h
+    · simp only [hy, ite_false, Option.map_eq_some_iff] at h
+      obtain ⟨_, _, hd⟩ := h
+      simp [anchor, Lng.Relation.relation, hd]
+      exact hy
   case shl =>
-    have hc := h rfl
-    simp [c, cInt, cWord, anchor, Lng.Relation.relation, Lng.Relation.count, hc, Nat.mod_eq_of_lt hc]
+    simp only [c, cInt] at h
+    split at h
+    · rename_i hc
+      have hp : (2 : Int) ^ y.toNat = ((2 ^ y.toNat : Nat) : Int) := by simp
+      have hd : z = x <<< y.toNat := by
+        rw [fit_word _ z h, BitVec.ofInt_mul, hz, hp, BitVec.ofInt_natCast, BitVec.shiftLeft_eq_mul_twoPow]
+        congr 1
+        apply BitVec.eq_of_toNat_eq
+        simp [BitVec.toNat_twoPow]
+      simp [anchor, Lng.Relation.relation, Lng.Relation.count, hc.1, Nat.mod_eq_of_lt hc.1, hd]
+    · simp at h
   case shr =>
-    have hc := h rfl
-    simp [c, cInt, anchor, Lng.Relation.relation, Lng.Relation.count, hc, Nat.mod_eq_of_lt hc]
-  all_goals rfl
+    simp only [c, cInt] at h
+    split at h
+    · rename_i hc
+      have hd := Option.some.inj h
+      simp [anchor, Lng.Relation.relation, Lng.Relation.count, hc, Nat.mod_eq_of_lt hc, hd]
+    · simp at h
+  all_goals exact h
 
 theorem chart_c (op : Bin) (x y : Word) (h : op.shifts = true → y.toNat < 32) :
     Lng.Any.c.sem op.word x y = c.bin op .word x y := by
@@ -566,16 +672,19 @@ theorem chart_python (op : Bin) (x y : Word) (h : op.shifts = true → y.toNat <
     intro hs
     apply h
     cases op <;> first | rfl | exact absurd hs (by decide)
-  have hw : python.bin op .word (rep .word x) (rep .word y) = (c.bin op .word x y).map (rep .word) := word_moves op x y h
+  have hw : python.bin op .word (rep .word x) (rep .word y) = (c.bin op .word x y).map (rep .word) :=
+    bin_moves op .word .word x y (Or.inr rfl)
   rw [hw, ← chart_c op x y h, Lng.Any.lift Lng.Any.c Lng.Any.python _ _ hm hm rfl x y hd hd]
 
 /-! ## Each safe source moves -/
 
 /-- The state of Python that holds the ints of a state of C, each read by the type of its name. -/
-def State.ints (types : Types) (s : State Word) : State Int := ⟨fun x => rep (types x) (s.values x), s.refs⟩
+def State.ints (types : Types) (s : State Word) : State Int := ⟨fun x => (s.values x).map (rep (types x)), s.refs⟩
+
+def Row.ints (a : Row Word) : Row Int := ⟨a.type, a.sizes, a.elements.map (Option.map (rep a.type))⟩
 
 /-- The world of Python that holds the ints of a world of C. Each array has the type of its elements. -/
-def World.ints (w : World Word) : World Int := ⟨w.heap.map fun a => (a.1, a.2.map (rep a.1)), w.outputs⟩
+def World.ints (w : World Word) : World Int := ⟨w.heap.map Row.ints, w.outputs⟩
 
 def Arg.ints (t : Ty) : Arg Word → Arg Int
   | .value v => .value (rep t v)
@@ -597,8 +706,8 @@ def End.ints (types : Types) (answer : Option Ty) : End Word → End Int
   | .turned s w => .turned (s.ints types) w.ints
   | .over why => .over why
 
-theorem ints_put (types : Types) (s : State Word) (x : String) (v : Word) :
-    put (s.ints types) x (rep (types x) v) = (put s x v).ints types := by
+theorem ints_put (types : Types) (s : State Word) (x : String) (v : Option Word) :
+    put (s.ints types) x (v.map (rep (types x))) = (put s x v).ints types := by
   unfold put State.ints
   congr 1
   funext y
@@ -607,12 +716,12 @@ theorem ints_put (types : Types) (s : State Word) (x : String) (v : Word) :
 theorem ints_putRef (types : Types) (s : State Word) (x : String) (r : Option Nat) :
     putRef (s.ints types) x r = (putRef s x r).ints types := rfl
 
-theorem place_moves (x : Word) : python.place (rep .word x) = c.place x := by
-  show ((x.toNat : Int)).toNat = x.toNat
-  simp
+theorem places_moves (vs : List Word) : (vs.map (rep .word)).map python.place = vs.map c.place := by
+  rw [List.map_map]
+  congr 1
 
 theorem array_moves (types : Types) (w : World Word) (s : State Word) (x : String) :
-    w.ints.array (s.ints types) x = (w.array s x).map fun a => (a.1, a.2.1, a.2.2.map (rep a.2.1)) := by
+    w.ints.array (s.ints types) x = (w.array s x).map fun a => (a.1, a.2.ints) := by
   unfold World.array World.ints State.ints
   cases s.refs x with
   | none => rfl
@@ -620,37 +729,42 @@ theorem array_moves (types : Types) (w : World Word) (s : State Word) (x : Strin
     simp only [List.getElem?_map]
     cases w.heap[r]? <;> rfl
 
-theorem load_moves (types : Types) (w : World Word) (s : State Word) (t : Ty) (x : String) (i : Nat) :
-    w.ints.load (s.ints types) t x i = (w.load s t x i).map (rep t) := by
+theorem load_moves (types : Types) (w : World Word) (s : State Word) (t : Ty) (x : String) (is : List Nat) :
+    w.ints.load (s.ints types) t x is = (w.load s t x is).map (rep t) := by
   unfold World.load
   rw [array_moves]
   cases w.array s x with
   | none => rfl
   | some a =>
-    obtain ⟨r, u, vs⟩ := a
-    simp only [Option.map_some]
+    obtain ⟨r, ⟨u, sizes, vs⟩⟩ := a
+    simp only [Option.map_some, Row.ints]
     by_cases h : u = t
-    · subst h; simp
+    · subst h
+      simp only [ite_true]
+      cases spot sizes is with
+      | none => rfl
+      | some i =>
+        simp only [Option.bind_some, List.getElem?_map]
+        cases vs[i]? with
+        | none => rfl
+        | some v => cases v <;> rfl
     · simp [h]
 
-theorem heap_set (heap : List (Ty × List Word)) (r : Nat) (u : Ty) (vs : List Word) :
-    (heap.map fun a => (a.1, a.2.map (rep a.1))).set r (u, vs.map (rep u)) = (heap.set r (u, vs)).map fun a => (a.1, a.2.map (rep a.1)) := by
-  rw [List.map_set]
-
-theorem save_moves (types : Types) (w : World Word) (s : State Word) (t : Ty) (x : String) (i : Nat) (v : Word) :
-    w.ints.save (s.ints types) t x i (rep t v) = (w.save s t x i v).map World.ints := by
+theorem save_moves (types : Types) (w : World Word) (s : State Word) (t : Ty) (x : String) (is : List Nat) (v : Word) :
+    w.ints.save (s.ints types) t x is (rep t v) = (w.save s t x is v).map World.ints := by
   unfold World.save
   rw [array_moves]
   cases w.array s x with
   | none => rfl
   | some a =>
-    obtain ⟨r, u, vs⟩ := a
-    simp only [Option.map_some, List.length_map]
-    by_cases h : u = t ∧ i < vs.length
-    · obtain ⟨h1, h2⟩ := h
-      subst h1
-      simp only [h2, and_self, ite_true, Option.map_some, World.ints, Option.some.injEq, World.mk.injEq, and_true]
-      rw [← List.map_set, heap_set]
+    obtain ⟨r, ⟨u, sizes, vs⟩⟩ := a
+    simp only [Option.map_some, Row.ints]
+    by_cases h : u = t
+    · subst h
+      simp only [ite_true]
+      cases spot sizes is with
+      | none => rfl
+      | some i => simp [World.ints, Row.ints, List.map_set]
     · simp [h]
 
 theorem fill_moves (types : Types) (w : World Word) (s : State Word) (t : Ty) (x : String) (v : Word) :
@@ -660,13 +774,10 @@ theorem fill_moves (types : Types) (w : World Word) (s : State Word) (t : Ty) (x
   cases w.array s x with
   | none => rfl
   | some a =>
-    obtain ⟨r, u, vs⟩ := a
-    simp only [Option.map_some]
+    obtain ⟨r, ⟨u, sizes, vs⟩⟩ := a
+    simp only [Option.map_some, Row.ints]
     by_cases h : u = t
-    · subst h
-      simp only [ite_true, Option.map_some, World.ints, Option.some.injEq, World.mk.injEq, and_true]
-      have hm : (vs.map (rep u)).map (fun _ => rep u v) = (vs.map fun _ => v).map (rep u) := by simp
-      rw [hm, heap_set]
+    · subst h; simp [World.ints, Row.ints, List.map_set, Function.comp_def]
     · simp [h]
 
 theorem values_moves (t : Ty) : ∀ as : List (Arg Word), valuesOf (as.map (Arg.ints t)) = (valuesOf as).map (rep t)
@@ -678,25 +789,26 @@ theorem zero_rep (t : Ty) : python.num .word 0 = rep t (c.num .word 0) := by
   show (0 : Int) = rep t 0
   exact ((rep_zero t 0).mpr rfl).symm
 
+theorem sizes_moves (vs : List Word) : (vs.map (rep .int)).map (python.shown .int) = vs.map (c.shown .int) := by
+  rw [List.map_map]
+  congr 1
+
 theorem elements_moves (t : Ty) (vs : List Word) (n : Nat) :
-    vs.map (rep t) ++ List.replicate n (python.num .word 0) = (vs ++ List.replicate n (c.num .word 0)).map (rep t) := by
-  rw [List.map_append, List.map_replicate, ← zero_rep t]
+    elements (python.num .word 0) (vs.map (rep t)) n = (elements (c.num .word 0) vs n).map (List.map (Option.map (rep t))) := by
+  unfold elements
+  rw [List.length_map]
+  by_cases h : vs.length ≤ n
+  · simp only [h, ite_true, Option.map_some, zero_rep t]
+    cases vs with
+    | nil => simp
+    | cons v more => simp
+  · simp [h]
 
 theorem entered_moves (types : Types) :
     ∀ (parameters : List Parameter) (vs : List (Arg Word)), (∀ p ∈ parameters, p.array = true ∨ types p.name = p.type) →
-      entered (python.num .word 0) parameters (repAll parameters vs) = (entered (c.num .word 0) parameters vs).ints types
-  | [], vs, _ => by
-    show (⟨fun _ => python.num .word 0, fun _ => none⟩ : State Int) = _
-    unfold entered State.ints
-    congr 1
-    funext x
-    exact zero_rep (types x)
-  | p :: more, [], _ => by
-    show (⟨fun _ => python.num .word 0, fun _ => none⟩ : State Int) = _
-    unfold entered State.ints
-    congr 1
-    funext x
-    exact zero_rep (types x)
+      entered parameters (repAll parameters vs) = (entered parameters vs).ints types
+  | [], vs, _ => rfl
+  | p :: more, [], _ => rfl
   | p :: more, a :: as, h => by
     have ih := entered_moves types more as (fun q hq => h q (List.mem_cons_of_mem _ hq))
     have hp := h p (List.mem_cons_self ..)
@@ -711,7 +823,7 @@ theorem entered_moves (types : Types) :
       cases ha : p.array
       · have ht : types p.name = p.type := by simpa [ha] using hp
         simp only [Bool.false_eq_true, ite_false]
-        rw [ih, ← ht, ints_put]
+        rw [ih, ← ht, ← ints_put, Option.map_some]
       · simpa using ih
 
 /-- The value of a count that `below` holds is below 32. -/
@@ -790,16 +902,12 @@ theorem below_moves (fs : List Function) :
           · simp at h
   | _ => intro h; simp [below] at h
 
-/-- `t.type` of the operand of a shift, and of each other operator. -/
-theorem side_moves (fs : List Function) (op : Bin) (t : Ty) (r : Expr) (n : Nat) (s : State Word) (o o' : World Word)
-    (x y : Word) (h : (if op.shifts then below r else r.type == t) = true) (hy : eval c fs n r s o = .value y o') :
+/-- An operator moves with a count of either type, and with two words of one type. -/
+theorem side_moves (op : Bin) (t : Ty) (r : Expr)
+    (x y : Word) (h : (op.shifts || r.type == t) = true) :
     python.bin op t (rep t x) (rep r.type y) = (c.bin op t x y).map (rep t) := by
   apply bin_moves
-  cases hs : op.shifts
-  · simp only [hs, Bool.false_eq_true, ite_false, beq_iff_eq] at h
-    simpa using h
-  · simp only [hs, ite_true] at h
-    simpa using below_moves fs r h n s o o' y hy
+  simpa [Bool.or_eq_true] using h
 
 /-! The type of each form of an expression. -/
 
@@ -846,29 +954,33 @@ theorem moves (fs : List Function) (hf : ∀ f ∈ fs, f.safe fs = true) : ∀ n
       cases e with
       | var t x =>
         simp only [Expr.safe, beq_iff_eq] at h
-        simp only [Meaning.eval, Got.ints, type_var, State.ints, h]
+        simp only [Meaning.eval, type_var, State.ints, h]
+        cases s.values x <;> rfl
       | num t k =>
         simp only [Expr.safe] at h
         simp only [Meaning.eval, Got.ints, type_num, num_moves t k h]
       | bin op t l r =>
-        simp only [Expr.safe, Bool.and_eq_true, beq_iff_eq] at h
+        simp only [Expr.safe, Bool.and_eq_true] at h
         obtain ⟨⟨⟨hl, hr⟩, ht⟩, hs⟩ := h
+        have ht := beq_iff_eq.mp ht
         simp only [Meaning.eval, ih.eval types l s o hl, type_bin]
         cases hx : Meaning.eval c fs n l s o with
         | over why => rfl
         | value x o1 =>
           simp only [Got.ints, Got.then, ih.eval types r s o1 hr]
-          cases hy : Meaning.eval c fs n r s o1 with
+          cases Meaning.eval c fs n r s o1 with
           | over why => rfl
           | value y o2 =>
-            simp only [Got.ints, ht, side_moves fs op t r n s o1 o2 x y hs hy]
+            simp only [Got.ints, ht, side_moves op t r x y hs]
             cases c.bin op t x y <;> rfl
       | un op t l =>
         simp only [Expr.safe, Bool.and_eq_true, beq_iff_eq] at h
         simp only [Meaning.eval, ih.eval types l s o h.1, type_un]
         cases Meaning.eval c fs n l s o with
         | over why => rfl
-        | value x o1 => simp only [Got.ints, Got.then, h.2, un_moves]
+        | value x o1 =>
+          simp only [Got.ints, Got.then, h.2, un_moves]
+          cases c.un op t x <;> rfl
       | cast t l =>
         simp only [Expr.safe] at h
         simp only [Meaning.eval, ih.eval types l s o h, type_cast]
@@ -943,17 +1055,17 @@ theorem moves (fs : List Function) (hf : ∀ f ∈ fs, f.safe fs = true) : ∀ n
           | value vs o1 =>
             simp only [Got.ints, Got.then]
             rw [entered_moves f.types f.parameters vs hpar, ih.run f.types f.answer f.body _ o1 hbody]
-            cases Meaning.run c fs n f.body (entered (c.num .word 0) f.parameters vs) o1 with
+            cases Meaning.run c fs n f.body (entered f.parameters vs) o1 with
             | answered v o2 => cases v <;> simp [End.ints, Got.ints, hans]
             | _ => rfl
       | at_ t x i =>
-        simp only [Expr.safe, Bool.and_eq_true, beq_iff_eq] at h
-        simp only [Meaning.eval, ih.eval types i s o h.1, type_at]
-        cases Meaning.eval c fs n i s o with
+        simp only [Expr.safe, Bool.and_eq_true] at h
+        simp only [Meaning.eval, ih.each types .word i s o h.1 h.2, type_at]
+        cases evalArgs c fs n i s o with
         | over why => rfl
         | value k w1 =>
-          simp only [Got.ints, Got.then, h.2, place_moves, load_moves]
-          cases w1.load s t x (c.place k) <;> rfl
+          simp only [Got.ints, Got.then, values_moves, places_moves, load_moves]
+          cases w1.load s t x ((valuesOf k).map c.place) <;> rfl
       | ref _ _ => rfl
       | arg _ _ => rfl
       | none => rfl
@@ -1018,25 +1130,37 @@ theorem moves (fs : List Function) (hf : ∀ f ∈ fs, f.safe fs = true) : ∀ n
         | over why => rfl
         | value v o1 =>
           simp only [Got.ints, Got.end]
-          rw [ht, ← hx, ints_put]
+          have hp := ints_put types s x (some v)
+          rw [Option.map_some, hx] at hp
+          rw [ht, hp]
           exact ih.run types answer rest _ o1 hr
+      | declare t x rest =>
+        simp only [Program.safe, Bool.and_eq_true] at h
+        simp only [Meaning.run]
+        rw [show (put (s.ints types) x none) = (put s x none).ints types from ints_put types s x none]
+        exact ih.run types answer rest _ o h.2
       | update op x e rest =>
-        simp only [Program.safe, Bool.and_eq_true, beq_iff_eq] at h
+        simp only [Program.safe, Bool.and_eq_true] at h
         obtain ⟨⟨⟨hx, he⟩, hs⟩, hr⟩ := h
+        have hx := beq_iff_eq.mp hx
         simp only [Meaning.run, ih.eval types e s o he]
-        cases hv : Meaning.eval c fs n e s o with
+        cases Meaning.eval c fs n e s o with
         | over why => rfl
         | value v o1 =>
-          have hb := side_moves fs op .word e n s o o1 (s.values x) v hs hv
-          have hi : (s.ints types).values x = rep .word (s.values x) := by simp only [State.ints, hx]
-          simp only [Got.ints, Got.end, hi, hb]
-          cases c.bin op .word (s.values x) v with
+          have hi : (s.ints types).values x = (s.values x).map (rep .word) := by simp only [State.ints, hx]
+          simp only [Got.ints, Got.end, hi]
+          cases s.values x with
           | none => rfl
-          | some w =>
-            simp only [Option.map_some]
-            have hw : rep .word w = rep (types x) w := by rw [hx]
-            rw [hw, ints_put]
-            exact ih.run types answer rest _ o1 hr
+          | some u =>
+            simp only [Option.map_some, Option.bind_some, side_moves op .word e u v hs]
+            cases c.bin op .word u v with
+            | none => rfl
+            | some w =>
+              have hp := ints_put types s x (some w)
+              rw [Option.map_some, hx] at hp
+              simp only [Option.map_some]
+              rw [hp]
+              exact ih.run types answer rest _ o1 hr
       | out e rest =>
         simp only [Program.safe, Bool.and_eq_true] at h
         simp only [Meaning.run, ih.eval types e s o h.1]
@@ -1062,7 +1186,7 @@ theorem moves (fs : List Function) (hf : ∀ f ∈ fs, f.safe fs = true) : ∀ n
           | value vs o1 =>
             simp only [Got.ints, Got.end]
             rw [entered_moves f.types f.parameters vs hpar, ih.run f.types f.answer f.body _ o1 hbody]
-            cases Meaning.run c fs n f.body (entered (c.num .word 0) f.parameters vs) o1 with
+            cases Meaning.run c fs n f.body (entered f.parameters vs) o1 with
             | answered v o2 => exact ih.run types answer rest s o2 hr
             | ended s' o2 => exact ih.run types answer rest s o2 hr
             | _ => rfl
@@ -1109,41 +1233,45 @@ theorem moves (fs : List Function) (hf : ∀ f ∈ fs, f.safe fs = true) : ∀ n
       | leave rest => rfl
       | stop rest => rfl
       | next rest => rfl
-      | array t x size first rest =>
-        simp only [Program.safe, Bool.and_eq_true, beq_iff_eq] at h
+      | array t x sizes first rest =>
+        simp only [Program.safe, Bool.and_eq_true] at h
         obtain ⟨⟨⟨⟨hn, ht⟩, hf1⟩, hf2⟩, hr⟩ := h
-        simp only [Meaning.run, ih.eval types size s o hn]
-        cases Meaning.eval c fs n size s o with
+        simp only [Meaning.run, ih.each types .int sizes s o hn ht]
+        cases evalArgs c fs n sizes s o with
         | over why => rfl
-        | value k o1 =>
-          simp only [Got.ints, Got.end, ht, place_moves, ih.each types t first s o1 hf1 hf2]
+        | value ns o1 =>
+          simp only [Got.ints, Got.end, ih.each types t first s o1 hf1 hf2]
           cases evalArgs c fs n first s o1 with
           | over why => rfl
           | value vs o2 =>
-            simp only [values_moves, List.length_map]
-            split
-            · have hh : (⟨o2.ints.heap ++ [(t, (valuesOf vs).map (rep t) ++ List.replicate (c.place k - (valuesOf vs).length) (python.num .word 0))],
-                  o2.ints.outputs⟩ : World Int) =
-                World.ints ⟨o2.heap ++ [(t, valuesOf vs ++ List.replicate (c.place k - (valuesOf vs).length) (c.num .word 0))], o2.outputs⟩ := by
-                rw [elements_moves]
-                simp [World.ints]
-              have hl : o2.ints.heap.length = o2.heap.length := by simp [World.ints]
-              rw [hh, hl, ints_putRef]
-              exact ih.run types answer rest _ _ hr
-            · rfl
+            simp only [values_moves, sizes_moves]
+            cases sized ((valuesOf ns).map (c.shown .int)) with
+            | none => rfl
+            | some sizes =>
+              simp only [elements_moves]
+              cases elements (c.num .word 0) (valuesOf vs) (sizes.foldl (· * ·) 1) with
+              | none => rfl
+              | some made =>
+                simp only [Option.map_some]
+                have hh : (⟨o2.ints.heap ++ [⟨t, sizes, made.map (Option.map (rep t))⟩], o2.ints.outputs⟩ : World Int) =
+                    World.ints ⟨o2.heap ++ [⟨t, sizes, made⟩], o2.outputs⟩ := by simp [World.ints, Row.ints]
+                have hl : o2.ints.heap.length = o2.heap.length := by simp [World.ints]
+                rw [hh, hl, ints_putRef]
+                exact ih.run types answer rest _ _ hr
       | store t x i e rest =>
-        simp only [Program.safe, Bool.and_eq_true, beq_iff_eq] at h
+        simp only [Program.safe, Bool.and_eq_true] at h
         obtain ⟨⟨⟨⟨hi, hw⟩, he⟩, ht⟩, hr⟩ := h
+        have ht := beq_iff_eq.mp ht
         simp only [Meaning.run, ih.eval types e s o he]
         cases Meaning.eval c fs n e s o with
         | over why => rfl
         | value v o1 =>
-          simp only [Got.ints, Got.end, ih.eval types i s o1 hi]
-          cases Meaning.eval c fs n i s o1 with
+          simp only [Got.ints, Got.end, ih.each types .word i s o1 hi hw]
+          cases evalArgs c fs n i s o1 with
           | over why => rfl
           | value k o2 =>
-            simp only [ht, hw, place_moves, save_moves]
-            cases o2.save s t x (c.place k) v with
+            simp only [ht, values_moves, places_moves, save_moves]
+            cases o2.save s t x ((valuesOf k).map c.place) v with
             | none => rfl
             | some o3 => exact ih.run types answer rest s o3 hr
       | clear t x b rest =>
@@ -1166,23 +1294,17 @@ def result {V : Type} : End V → Over
   | .ended _ w | .answered _ w | .stopped _ w | .turned _ w => .quit 0 w.outputs
   | .over why => why
 
-/-- The result of a source after at most `fuel` steps. Each variable starts at 0, and the reader refuses a source that
-reads one before it has a value. -/
+/-- The result of a source after at most `fuel` steps. No variable has a value at the start. -/
 def results {V : Type} (M : Machine V) (fuel : Nat) (source : Source) : Over :=
-  result (run M source.functions fuel source.main ⟨fun _ => M.num .word 0, fun _ => none⟩ ⟨[], []⟩)
+  result (run M source.functions fuel source.main ⟨fun _ => none, fun _ => none⟩ ⟨[], []⟩)
 
 theorem same_outputs (source : Source) (h : source.safe = true) (fuel : Nat) :
     results python fuel source = results c fuel source := by
   simp only [Source.safe, Bool.and_eq_true, List.all_eq_true] at h
-  have hz : (⟨fun _ => python.num .word 0, fun _ => none⟩ : State Int) =
-      State.ints (typesOf source.main.sets) ⟨fun _ => c.num .word 0, fun _ => none⟩ := by
-    unfold State.ints
-    congr 1
-    funext x
-    exact zero_rep _
+  have hz : (⟨fun _ => none, fun _ => none⟩ : State Int) = State.ints (typesOf source.main.sets) ⟨fun _ => none, fun _ => none⟩ := rfl
   have hw : (⟨[], []⟩ : World Int) = World.ints ⟨[], []⟩ := rfl
   unfold results
   rw [hz, hw, (moves source.functions h.1 fuel).run _ none source.main _ _ h.2]
-  cases run c source.functions fuel source.main ⟨fun _ => c.num .word 0, fun _ => none⟩ ⟨[], []⟩ <;> rfl
+  cases run c source.functions fuel source.main ⟨fun _ => none, fun _ => none⟩ ⟨[], []⟩ <;> rfl
 
 end Lng.Meaning

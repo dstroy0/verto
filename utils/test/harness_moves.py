@@ -12,6 +12,10 @@
 
     harness.py moves deep [--count N] [--seed S]      programs that pass the limits of Python on calls and parentheses
 
+    harness.py moves stops          each step that C gives no value, and the last step beside it that has one
+
+    harness.py moves fuzzedge [--count N] [--seed S]  random programs of C close to those steps
+
     harness.py moves torture        the execution tests of GCC, as they are
 
     harness.py moves delight        the reference functions of the Hacker's Delight files of SyGuS
@@ -28,7 +32,7 @@ The random programs hold edge values and long expressions with few parentheses. 
 marks hold. The two sets come from their repositories at the commits of SETS_AT, into build/sets.
 
 A source that leaves the values of C is no judge, as a signed sum past its type is. Where the runs differ, gcc builds the
-source with its trap for such a step. The command counts a source that stops there as undefined."""
+source with its trap for such a step. Python must stop there too, and a target that gives a value there fails."""
 
 import collections
 import concurrent.futures
@@ -573,33 +577,192 @@ def fuzzint(count, seed):
         yield "fuzzint_%d_%d" % (seed, at), "c", "#include <stdio.h>\n\n" + "\n".join(lines) + "\n"
 
 
+NO_VALUE = {
+    'unset_element': 'int a[3]; a[0] = 1; printf("%d\\n", a[id(1)]);',
+    'unset_row': 'int a[2][2]; a[0][0] = 1; printf("%d\\n", a[id(1)][0]);',
+    'unset_name': 'int x; if (id(0)) x = 1; printf("%d\\n", x);',
+    'unset_passed': 'int a[4]; a[0] = 3; printf("%d\\n", first(a, id(0))); printf("%d\\n", first(a, id(2)));',
+    'add': 'int a = id(2147483647); printf("%d\\n", a + 1);',
+    'sub': 'int a = id(-2147483647); printf("%d\\n", a - 2);',
+    'mul': 'int a = id(65536); printf("%d\\n", a * a);',
+    'neg': 'int a = id(-2147483647) - 1; printf("%d\\n", -a);',
+    'div': 'int a = id(-2147483647) - 1; printf("%d\\n", a / id(-1));',
+    'rem': 'int a = id(-2147483647) - 1; printf("%d\\n", a % id(-1));',
+    'div_zero': 'int a = id(1); printf("%d\\n", a / id(0));',
+    'increment': 'int a = id(2147483647); a++; printf("%d\\n", a);',
+    'add_assign': 'int a = id(2147483647); a += id(1); printf("%d\\n", a);',
+    'count': 'unsigned a = 1; printf("%u\\n", a << id(33));',
+    'count_below': 'unsigned a = 8; printf("%u\\n", a >> id(-1));',
+    'count_assign': 'unsigned a = 8; a <<= id(32); printf("%u\\n", a);',
+    'count_signed': 'int a = id(8); printf("%d\\n", a >> id(32));',
+    'shift_below': 'int a = id(-1); printf("%d\\n", a << 1);',
+    'shift_out': 'int a = id(1); printf("%d\\n", a << 31);',
+    'index': 'int a[3] = {1, 2, 3}; printf("%d\\n", a[id(3)]);',
+    'index_below': 'int a[3] = {1, 2, 3}; printf("%d\\n", a[id(-1)]);',
+    'index_row': 'int a[2][2] = {{1, 2}, {3, 4}}; printf("%d\\n", a[0][id(2)]);',
+    'index_store': 'int a[2][2] = {{1, 2}, {3, 4}}; a[0][id(2)] = 5; printf("%d\\n", a[1][0]);',
+    'size_below': 'int n = id(-1); int a[n]; printf("%d\\n", 5);',
+    'size_zero': 'int n = id(0); int a[n]; printf("%d\\n", 5);',
+}
+VALUE = {
+    'unset_unread': 'int x; int a[3]; if (id(0)) x = 1; a[0] = 2; printf("%d\\n", a[id(0)]);',
+    'set_late': 'int x; if (id(1)) x = 4; printf("%d\\n", x);',
+    'unset_filled': 'int a[2][3]; memset(a, 255, sizeof(a)); printf("%d\\n", a[id(1)][2]);',
+    'unset_zeros': 'int n = id(3); int a[n][n + 1]; memset(a, 0, sizeof(a)); a[2][3] = 7; printf("%d\\n", a[id(2)][3] + a[0][0]);',
+    'row_of_one': 'int a[3][1] = {{4}, {5}}; printf("%d\\n", a[id(1)][0] + a[2][0]);',
+    'add_top': 'int a = id(2147483646); printf("%d\\n", a + 1);',
+    'wrap_words': 'int a = id(2147483647); printf("%d\\n", (int)((unsigned)a + 1u));',
+    'rem_low': 'int a = id(-2147483647) - 1; printf("%d\\n", a % id(-2));',
+    'count_top': 'unsigned a = 1; printf("%u\\n", a << id(31));',
+    'shift_top': 'int a = id(1); printf("%d\\n", a << id(30));',
+    'size_one': 'int n = id(1); int a[n]; a[0] = 6; printf("%d\\n", a[id(0)]);',
+}
+
+
+def stops():
+    """Each step that C gives no value, and beside it the last steps that have one."""
+    head = ("#include <stdio.h>\n#include <string.h>\n\nint id(int x)\n{\n    return x;\n}\n\nint first(int *a, int i)\n{\n    return a[i];\n}\n\n"
+            "int main(void)\n{\n    printf(\"%%d\\n\", 1);\n    %s\n    return 0;\n}\n")
+    for group, cases in (("none", NO_VALUE), ("some", VALUE)):
+        for name, body in cases.items():
+            yield "stops_%s_%s" % (group, name), "c", head % body
+
+
+def fuzzedge(count, seed):
+    """Random programs of C close to each step that has no value. Many of them reach one, and the others do not. Each step
+    shows its value, so that a stop at the wrong step shows too. It also shows each element that it reads before it reads it.
+    A read of one with no value then reaches the outputs of C."""
+    for at in range(count):
+        dice = random.Random("edge %d %d" % (seed, at))
+        near = lambda: dice.choice([2147483647, 2147483646, -2147483647, 1073741823, 1073741824, 65535, 65536, 46340, 46341, -46341, 1, 2, -1, -2, 0, 3, 31, 7])
+        size = dice.randrange(2, 5)
+        lines = ["    int a = %d, b = %d, c = %d;" % (near(), near(), dice.randrange(-3, 9)), "    unsigned u = %du;" % dice.choice(EDGES),
+                 "    int k = %d;" % dice.randrange(size), "    int n = %d;" % dice.choice([1, 2, 3, 3, 4, 5, 0, -1] if dice.random() < 0.3 else [2, 3, 4]),
+                 "    int late;", "    int part[%d];" % size, "    int full[2][%d] = {{%d}, {%d, %d}};" % (size, near(), near(), near()), "    int open[n];",
+                 "    for (int i = 0; i < %d; i++)" % dice.choice([size, size - 1]), "        part[i] = i * %d;" % near(),
+                 "    for (int i = 0; i < n; i++)", "        open[i] = i;",
+                 "    if (%s)" % dice.choice(["a > 0", "b > 0", "c > 0", "u > 5u"]), "        late = c;"]
+        index = lambda: dice.choice(["k", "k", "0", "1", "c", "k + 1", "%d - 1" % size])
+        read = []
+
+        def signed():
+            side = dice.choice(["a", "b", "c", "full[%s][%s]" % (dice.choice(["0", "1"]), index()), "part[%s]" % index(), str(near()), "c"])
+            read.extend([side] if "[" in side else [])
+            return side
+
+        for step in range(dice.randrange(6, 14)):
+            pick, start = dice.random(), len(lines)
+            read.clear()
+            if pick < 0.30:
+                lines.append("    %s = %s %s %s;" % (dice.choice("abc"), signed(), dice.choice(["+", "-", "*", "/", "%"]), signed()))
+            elif pick < 0.38:
+                lines.append("    %s %s %s;" % (dice.choice("abc"), dice.choice(["+=", "-="]), signed()))
+            elif pick < 0.46:
+                lines.append("    a = %s %s %s;" % (dice.choice(["c", "k", "b", "1"]), dice.choice(["<<", ">>"]), dice.choice(["c", "k", "31", "30", "k + 28"])))
+            elif pick < 0.54:
+                lines.append("    u = u %s %s;" % (dice.choice(["<<", ">>"]), dice.choice(["c", "k", "(u & 31)", "(k + 29)", "(b & 63)"])))
+            elif pick < 0.60:
+                lines.append("    b = -%s;" % dice.choice(["a", "b", "c"]))
+            elif pick < 0.70:
+                lines.append("    full[%s][%s] = %s;" % (dice.choice(["0", "1", "k %% 2" .replace("%%", "%")]), index(), signed()))
+            elif pick < 0.76:
+                lines.append("    part[%s] = %s;" % (index(), signed()))
+            elif pick < 0.80:
+                lines.append('    printf("%d\\n", late);')
+            elif pick < 0.86:
+                lines.append('    printf("%%d\\n", open[%s]);' % index())
+            elif pick < 0.93:
+                lines.append("    a = (int)((unsigned)a %s (unsigned)%s);" % (dice.choice("+-*"), signed()))
+            else:
+                lines.append("    c = c %s;" % dice.choice(["% 5", "+ 1", "/ 2"]))
+            lines[start:start] = ['    printf("%%d\\n", %s);' % side for side in read]
+            lines.append('    printf("%%d\\n", %s);' % dice.choice(["a", "b", "c", "(int)(u >> 1)", signed()]))
+        yield "fuzzedge_%d_%d" % (seed, at), "c", "#include <stdio.h>\n\nint main(void)\n{\n" + "\n".join(lines) + "\n    return 0;\n}\n"
+
+
 SUFFIX = {"c": ".c", "python": ".py"}
 
 
-def undefined(path, folder):
-    """1 where a source of C does what the standard gives no value, as the trap of gcc sees it."""
-    program = folder / (path.stem + "-trap" + EXE)
-    flags = ["-O0", "-fsanitize=undefined", "-fsanitize-trap=all"]
-    built = subprocess.run(["gcc", "-std=c11", "-w", *flags, "-o", str(program), str(path)], capture_output=True, text=True)
-    if built.returncode != 0:
-        return False
+def built(path, program, flags):
+    """1 where gcc builds the source of C. An old source leaves out the type of main, and a source of TransCoder is C++."""
+    old = "\nmain" in path.read_text(encoding="utf-8", errors="replace")
+    return any(subprocess.run(["gcc", *words, "-w", *flags, "-o", str(program), str(path)], capture_output=True, text=True).returncode == 0
+               for words in (["-std=gnu89" if old else "-std=gnu11"], ["-x", "c++"]))
+
+
+def ran(command):
+    """The end of a command, or None where it does not end in time."""
     try:
-        return subprocess.run([str(program)], capture_output=True, text=True, timeout=40).returncode != 0
+        return subprocess.run(command, capture_output=True, text=True, timeout=40)
     except subprocess.TimeoutExpired:
+        return None
+
+
+TRAPS = (3221225620, 3221225501, 3221225725, 3221225477, -8, -4, -5, -11)
+
+
+def trapped(path, folder):
+    """1 where a source of C reaches a step with no value that gcc has a trap for."""
+    program = folder / (path.stem + "-trap" + EXE)
+    if not built(path, program, ["-O0", "-fsanitize=undefined", "-fsanitize-trap=all"]):
         return False
+    end = ran([str(program)])
+    return end is not None and end.returncode in TRAPS
+
+
+def unset(path, folder):
+    """1 where a source of C reads a variable or an element with no value. gcc has no trap for it. Its runs then differ
+    where gcc gives such places zeros and where it gives them another value. The value can also have no effect on the
+    outputs, and there the warning of gcc is the witness."""
+    seen = []
+    for kind in ("zero", "pattern"):
+        program = folder / (path.stem + "-" + kind + EXE)
+        if not built(path, program, ["-O0", "-ftrivial-auto-var-init=" + kind]):
+            return False
+        end = ran([str(program)])
+        seen.append(None if end is None else (end.stdout, end.returncode))
+    if seen[0] != seen[1]:
+        return True
+    said = [subprocess.run(["gcc", "-std=gnu11", level, "-Wuninitialized", "-Wmaybe-uninitialized", "-c", "-o", os.devnull, str(path)],
+                           capture_output=True, text=True).stderr for level in ("-O1", "-O2", "-O3")]
+    return any("uninitialized" in one_ for one_ in said)
+
+
+# the errors of Python at the steps with no value
+STOPS = re.compile(r"^(struct\.error|IndexError|ZeroDivisionError|UnboundLocalError|NameError): |^ValueError: (range\.index|PyObject is NULL|Array length|"
+                   r"expected a nonzero|math domain)|^TypeError: can't multiply sequence by non-int of type 'NoneType'", re.M)
+READS = re.compile(r"^(UnboundLocalError|NameError|ValueError: PyObject is NULL)", re.M)
+
+
+def steps(source, target, back, language, folder):
+    """None where each program has a value at each step. Empty where each language has none at the same step, and else what
+    differs there."""
+    python = target if language == "c" else source
+    end = ran([sys.executable, "-I", str(python)])
+    stop = end is not None and end.returncode != 0 and STOPS.search(end.stderr)
+    sources = [source, back] if language == "c" else [target]
+    traps = [trapped(path, folder) for path in sources]
+    if not stop:
+        return None if not any(traps) else "C has no value at a step, and Python gives one: " + ("it does not end" if end is None else repr(end.stdout[-60:]))
+    if not all(traps) and not (READS.search(end.stderr) and all(unset(path, folder) for path in sources)):
+        return "Python stops, and C has a value at each step: " + end.stderr.strip().splitlines()[-1]
+    # each output before the stop is an output of C too
+    for path in sources:
+        program = folder / (path.stem + "-whole" + EXE)
+        if built(path, program, ["-O0"]):
+            whole = ran([str(program)])
+            if whole is not None and whole.returncode not in TRAPS and not whole.stdout.startswith(end.stdout):
+                return "the outputs before the stop differ: " + repr(end.stdout[-60:])
+    return ""
 
 
 def ended(ran):
-    """How a run ended: its status, a failure, or a step with no value."""
+    """How a run ended: with a status, with a failure, or with an error of Python."""
 
-    # the traps of a quotient by 0, and the error of Python for one or for an index past its array
-    if ran.returncode in (3221225620, 3221225501, -8, -4) or "ZeroDivisionError" in ran.stderr or "math domain error" in ran.stderr \
-            or "expected a nonzero" in ran.stderr:
-        return "no value"
     # abort ends a run with a signal on Linux, and with the status 3 or a code of its own on Windows
     if ran.returncode in (-6, 134, 3, 3221226505):
         return "aborted"
-    return "status %d" % (ran.returncode & 0xff) if "Error" not in ran.stderr else "error " + ran.stderr[-200:]
+    return "status %d" % (ran.returncode & 0xff) if "Error" not in ran.stderr and "error" not in ran.stderr else "error " + ran.stderr[-200:]
 
 
 def outputs(path, language, folder):
@@ -645,15 +808,16 @@ def one(job):
     ran = move(other, language, target, back)
     if ran.returncode != 0:
         return name, "FAILED", ["the way back asked: " + ran.stderr[:300]]
+    stopped = steps(source, target, back, language, folder)
+    if stopped is not None:
+        return (name, "stopped", []) if stopped == "" else (name, "FAILED", [stopped])
     found = outputs(source, language, folder) + outputs(target, other, folder) + outputs(back, language, folder)
     ends = {one_ for one_ in found if one_ != "timeout"}
     if any(one_.startswith("gcc:") or "error " in one_ for one_ in found) or len(ends) > 1:
-        if language == "c" and undefined(source, folder):
-            return name, "undefined", []
         return name, "FAILED", [one_[-90:] for one_ in found]
     if "timeout" in found:
         return name, "slow", []
-    return name, "passed", ["0" if found[0] in ("no value", "aborted") else str(found[0].count("\n") + 1)]
+    return name, "passed", ["0" if found[0].endswith("aborted") else str(found[0].count("\n") + 1)]
 
 
 def cmd_moves(a):
@@ -666,7 +830,7 @@ def cmd_moves(a):
     made = {"transcoder": transcoder, "delight": delight, "fuzz": lambda: fuzz(a.count, a.seed),
             "fuzzpy": lambda: fuzzpy(a.count, a.seed),
             "fuzzint": lambda: fuzzint(a.count, a.seed), "fuzzarray": lambda: fuzzarray(a.count, a.seed),
-            "deep": lambda: deep(a.count, a.seed), "torture": torture}[a.command]()
+            "deep": lambda: deep(a.count, a.seed), "torture": torture, "stops": stops, "fuzzedge": lambda: fuzzedge(a.count, a.seed)}[a.command]()
     jobs = [(program, name, language, text, folder) for name, language, text in made]
     with concurrent.futures.ThreadPoolExecutor(max(2, (os.cpu_count() or 4) * 5 // 8)) as pool:
         results = list(pool.map(one, jobs))
@@ -681,9 +845,9 @@ def cmd_moves(a):
             asked.update({re.sub(r"^line \d+: \w+ has no symbol for ", "", line)[:70] for line in said})
     for line, count in asked.most_common(a.asked):
         print("  %4d asked %s" % (count, line))
-    print("moves %s: %d checks, %d failed, %d passed, %d asked, %d slow, %d undefined, %d outputs compared" % (
-        a.command, len(results) - counts["asked"] - counts["slow"] - counts["undefined"], counts["FAILED"], counts["passed"], counts["asked"],
-        counts["slow"], counts["undefined"], compared))
+    print("moves %s: %d checks, %d failed, %d passed, %d stopped at one step in each language, %d asked, %d slow, %d outputs compared" % (
+        a.command, len(results) - counts["asked"] - counts["slow"], counts["FAILED"], counts["passed"], counts["stopped"], counts["asked"],
+        counts["slow"], compared))
     return 1 if counts["FAILED"] or not results else 0
 
 
@@ -695,6 +859,8 @@ def register(sub):
                        ("fuzzint", "random programs of C with signed words and functions"),
                        ("fuzzarray", "random programs of C with arrays"),
                        ("deep", "programs that pass the limits of Python"),
+                       ("stops", "each step that C gives no value, and the last step beside it that has one"),
+                       ("fuzzedge", "random programs of C close to the steps with no value"),
                        ("torture", "the execution tests of GCC"),
                        ("delight", "the Hacker's Delight functions of SyGuS"),
                        ("transcoder", "the functions of the TransCoder evaluation set")):

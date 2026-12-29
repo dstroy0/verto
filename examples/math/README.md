@@ -19,7 +19,7 @@ The theorems are in [moves.lean](../../theory/lng/Lng/moves.lean) and [meaning.l
 They hold for each translation that gives a target.
 
 - **`translated_outputs`:** the source and the target read as one program. That program writes the same outputs in C and
-  in Python, for each count of steps. A division by 0 has no value in either language.
+  in Python, for each count of steps. Where the source has no value, the target has none.
 - **`one_to_one` and `back`:** the way back gives the canonical source of that program. The way there again gives the
   same target.
 - **`same_source`:** two sources with one target read as one program.
@@ -39,6 +39,8 @@ python utils/test/harness.py moves fuzz --count 300
 python utils/test/harness.py moves fuzzpy --count 200
 python utils/test/harness.py moves fuzzint --count 200
 python utils/test/harness.py moves fuzzarray --count 200
+python utils/test/harness.py moves fuzzedge --count 150
+python utils/test/harness.py moves stops
 ```
 
 ## What the reader takes
@@ -51,9 +53,9 @@ python utils/test/harness.py moves fuzzarray --count 200
 
 It asks about each other statement, with its line. It also asks where the two languages part:
 
-- a shift of Python whose count can pass 31, since C gives it no value
+- a shift of Python whose count can pass 31 with no check of it, since C gives it no value
 - a sum of Python with no mask, since it leaves the word
-- a variable that has no value on some path
+- a variable that a second turn of a loop can read with no value, since Python keeps the last one
 - two calls in one expression where one of them does more than give its answer
 
 A person answers a question in the canonical table or in the dirty table.

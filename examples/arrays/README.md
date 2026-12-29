@@ -16,8 +16,8 @@ python utils/test/harness.py lng round examples/arrays/arrays.c python
   and not a copy.
 - C gives no value to an index past its array. Python stops there, and it counts an index below 0 from the end. An index
   thus has no sign here, and one below 0 lies past the array.
-- A C array with two sizes is one row after another.
-- A C array starts with no values, and here it starts with zeros. The two agree at each point where C gives a value.
+- A C array with two sizes has two sizes in Python too. An index past its row stops there.
+- A C array with no first values has none in Python. Its elements are then objects, and a read of one with no value stops.
 
 ## Chains
 

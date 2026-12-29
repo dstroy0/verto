@@ -1,0 +1,124 @@
+\chapter{\texorpdfstring{Whole programs}{Whole programs}}
+\label{chap:programs}
+
+\textbf{Purpose:} How a whole program goes from one language to another with its intent, and what proves it.
+
+\textbf{Scope:} the program between C and Python, in \texttt{theory/\allowbreak{}lng}. The tables are in \texttt{src/\allowbreak{}lng}, and the tests are in \texttt{utils/\allowbreak{}test/\allowbreak{}harness\_\allowbreak{}moves.\allowbreak{}py}.
+
+\textbf{Status:} Runs in both directions between C and Python. Lean closes each proof below.
+
+\section{\texorpdfstring{The rule}{The rule}}
+
+A translation keeps the intent of its source. No target says a thing that its source does not say.
+
+\begin{itemize}
+\item \textbf{No value stays no value.} Where the source gives a step no value, the target gives it none. The run stops there.
+\item \textbf{No difference is a note.} Where the two languages part, the transpiler carries the difference whole, or it asks.
+\item \textbf{A question goes to a person.} The answer goes in the canonical table or in the dirty table of the language.
+\end{itemize}
+
+\section{\texorpdfstring{The steps with no value}{The steps with no value}}
+
+C gives no value to each step in this table. The plain form of Python gives most of them one, and so Python takes a form that stops.
+
+{\small
+\setlength{\tabcolsep}{6pt}
+\begin{longtable}{>{\RaggedRight\arraybackslash}p{\dimexpr0.3626\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.1901\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.4473\linewidth-2\tabcolsep\relax}}
+\toprule
+step in C & C11 & form of Python that stops \\
+\midrule
+\endhead
+a signed sum, difference, product or negation that does not fit & 6.5 p5 & \texttt{struct.\allowbreak{}unpack("i", struct.\allowbreak{}pack("i", a + b))[0]} \\
+a signed quotient that does not fit & 6.5.5 p6 & the same form on \texttt{int(a /\allowbreak{} b)} \\
+the remainder of that quotient & 6.5.5 p6 & a \texttt{lambda} that packs the quotient first \\
+a quotient or a remainder by 0 & 6.5.5 p5 & the plain form, which stops by itself \\
+a count of a shift that is not from 0 to 31 & 6.5.7 p3 & \texttt{range(32).\allowbreak{}index(n)} \\
+a signed shift up of a word below 0, or one that does not fit & 6.5.7 p4 & \texttt{range(2147483648).\allowbreak{}index(a)}, and then the form of a sum \\
+a read of a variable with no value yet & 6.3.2.1 p2 & a note with no value, \texttt{x: ctypes.\allowbreak{}c\_\allowbreak{}int32} \\
+a read of an element with no value yet & 6.7.9 p10 & elements that are objects, \texttt{(ctypes.\allowbreak{}py\_\allowbreak{}object * n)()} \\
+an index past its own size, in each row & 6.5.6 p8 & \texttt{a[i \& 0xffffffff]}, with a row for each row of C \\
+a size of an array below 1 & 6.7.6.2 p5 & \texttt{(n or None)} as the size \\
+\bottomrule
+\end{longtable}
+}
+
+The C of the way back has the plain form of C in each row. The step has no value there again.
+
+A sum of words with no sign wraps in C, and it wraps in Python. A cast to \texttt{int} of such a sum is another program than a signed sum, and the two stay apart.
+
+\section{\texorpdfstring{The program between the languages}{The program between the languages}}
+
+A source reads as a program with no text of any language in it. These parts carry the steps above:
+
+{\small
+\setlength{\tabcolsep}{6pt}
+\begin{longtable}{>{\RaggedRight\arraybackslash}p{\dimexpr0.3264\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.6736\linewidth-2\tabcolsep\relax}}
+\toprule
+part & what it holds \\
+\midrule
+\endhead
+\texttt{declare} & a variable with no value \\
+\texttt{array} & a type, a size for each row in each other, and the first values. With no first values, no element has a value \\
+\texttt{at\_\allowbreak{}}, \texttt{store} & one index for each size of the array \\
+\texttt{bin}, \texttt{un} & an operator with its type. A signed one has no value where its result does not fit \\
+\texttt{clear} & one value in each byte of an array \\
+\bottomrule
+\end{longtable}
+}
+
+\section{\texorpdfstring{What Lean proves}{What Lean proves}}
+
+{\small
+\setlength{\tabcolsep}{6pt}
+\begin{longtable}{>{\RaggedRight\arraybackslash}p{\dimexpr0.3323\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.3206\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.3470\linewidth-2\tabcolsep\relax}}
+\toprule
+theorem & file & what it says \\
+\midrule
+\endhead
+\texttt{translated\_\allowbreak{}outputs} & \texttt{Lng/\allowbreak{}moves.\allowbreak{}lean} & the source and the target read as one program, and it ends the same way in C and in Python \\
+\texttt{one\_\allowbreak{}to\_\allowbreak{}one}, \texttt{back}, \texttt{same\_\allowbreak{}source} & \texttt{Lng/\allowbreak{}moves.\allowbreak{}lean} & the way back gives the canonical source, and two sources with one target read as one program \\
+\texttt{same\_\allowbreak{}outputs} & \texttt{Lng/\allowbreak{}meaning.\allowbreak{}lean} & a program has no value in C exactly where it has none in Python \\
+\texttt{signed\_\allowbreak{}c} & \texttt{Lng/\allowbreak{}meaning.\allowbreak{}lean} & where C gives a signed operator a value, that value is the relation of its anchor \\
+\texttt{exact\_\allowbreak{}fit}, \texttt{count\_\allowbreak{}range} & \texttt{Lng/\allowbreak{}meaning.\allowbreak{}lean} & the check of a signed result, and the check of a count, stop in both languages at the same words \\
+\bottomrule
+\end{longtable}
+}
+
+The proofs trust the model of each language in Lean, and they trust the reader. The runs below test both.
+
+\section{\texorpdfstring{What the runs check}{What the runs check}}
+
+{\small
+\setlength{\tabcolsep}{6pt}
+\begin{longtable}{>{\RaggedRight\arraybackslash}p{\dimexpr0.4499\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.5501\linewidth-2\tabcolsep\relax}}
+\toprule
+command & what it checks \\
+\midrule
+\endhead
+\texttt{lng witness} & each form of the tables gives the value of its anchor, and each pair of words with no value stops it \\
+\texttt{moves stops} & each step of the table above, and beside it the last step that has a value \\
+\texttt{moves fuzzedge} & random programs close to those steps \\
+\texttt{moves fuzz}, \texttt{fuzzpy}, \texttt{fuzzint}, \texttt{fuzzarray}, \texttt{deep} & random programs whose steps have values \\
+\texttt{moves torture}, \texttt{transcoder}, \texttt{delight} & sources from outside the project, as they are \\
+\bottomrule
+\end{longtable}
+}
+
+A trap of gcc says where C has no value. For a read of a place with no value, gcc has no trap. There two runs with other values in such places are the witness, or the warning of gcc is. Python must stop at that step, with the outputs before it the same. A target that gives a value there is a failure.
+
+\section{\texorpdfstring{Where Python parts from C}{Where Python parts from C}}
+
+\begin{itemize}
+\item \textbf{Calls that wait.} Python bounds them at about 1000, and it bounds the parentheses in each other at 200. A chain of calls breaks neither rule. The writer gives one only where the plain form breaks a rule.
+\item \textbf{The order of two calls.} C does not give it, and Python does. The transpiler asks where one of the calls does more than give its answer.
+\item \textbf{A name that Python gives a value.} A read of an unset \texttt{sum} in the main program finds the function \texttt{sum}, and does not stop. The transpiler asks there.
+\item \textbf{A second turn.} C takes the value of a variable away where a block declares it again, and Python keeps it. The transpiler asks where a path reads it first.
+\end{itemize}
+
+\section{\texorpdfstring{Open}{Open}}
+
+\begin{enumerate}
+\item \textbf{A stop of Python has a value in Python.} A program written in Python that stops on an error ends with a status and with the outputs before it. Its target in C has no value there, and gcc gives no stop. The way from C to Python has no such gap, since C allows a stop there.
+\item \textbf{Comments and some words do not cross.} The reader drops comments, and it drops \texttt{const}, \texttt{register}, \texttt{inline}, \texttt{static} and \texttt{extern} before a type. No output depends on them.
+\item \textbf{Types of another width.} \texttt{char}, \texttt{short}, \texttt{long}, structures, other pointers and variables outside a function are questions.
+\end{enumerate}

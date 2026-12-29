@@ -40,6 +40,7 @@ outputs must be the same. The source that comes back is canonical. A second trip
 Each target has a Lean file, theory/lng/Lng/<target>_lng.lean. That file has a theorem for each witnessed relation,
 with the name of its bridge word. lng_check reports each relation with none."""
 
+import concurrent.futures
 import glob
 import os
 import platform
@@ -213,7 +214,11 @@ def witness(name, path):
 SIGNED_EDGES = (0, 1, 2, 7, 31, 0x7fffffff, 0x80000000, 0x80000001, 0xfffffff9, 0xfffffffe, 0xffffffff)
 SIGNED_CASE = {
     "c": '{ int32_t left = (int32_t)%du; int32_t right = (int32_t)%du; int32_t answer = 0; %s printf("%%u\\n", (unsigned)answer); }',
-    "python": "import ctypes, math; left = %d; right = %d; %s; print(int(answer) & 0xffffffff)"}
+    "python": "import ctypes, math, struct; left = %d; right = %d; %s; print(int(answer) & 0xffffffff)"}
+# the same probe where C gives no value: the C program stops on a trap of gcc, and the line of Python on an error
+SIGNED_STOP = {
+    "c": "case %d: { int32_t left = (int32_t)%du; int32_t right = (int32_t)%du; int32_t answer = 0; %s return (unsigned)answer == 77u; }",
+    "python": "try:\n    left = %d; right = %d; %s\n    print('value')\nexcept (ArithmeticError, ValueError, struct.error):\n    print('stop')"}
 
 
 def signed(word):
@@ -222,17 +227,40 @@ def signed(word):
 
 
 def signed_answer(anchor, a, b):
-    """The answer of the anchor on two words read signed, as Lng/relation.lean gives it, or None where it has none. A
-    predicate gives 1 or 0."""
+    """The answer of the anchor on two words read signed, or None where C gives it no value. A predicate gives 1 or 0."""
     x, y, count = signed(a), signed(b), b % 32
     if anchor in ("quotient", "remainder"):
         if y == 0:
             return None
         cut = abs(x) // abs(y) * (-1 if (x < 0) != (y < 0) else 1)
-        return (cut if anchor == "quotient" else x - cut * y) & 0xffffffff
-    return {"add": x + y, "take": x - y, "product": x * y, "both": a & b, "either": a | b, "differ": a ^ b, "up": a << count,
-            "down": x >> count, "negate": -x, "invert": ~a, "less": x < y, "at_max": x <= y, "more": x > y,
-            "at_least": x >= y, "same": x == y, "apart": x != y, "zero": x == 0}[anchor] & 0xffffffff
+        # C11 6.5.5 paragraph 6: the remainder has a value only where the quotient has one
+        return None if cut > 0x7fffffff else (cut if anchor == "quotient" else x - cut * y) & 0xffffffff
+    if anchor == "up" and x < 0:
+        return None
+    answer = {"add": x + y, "take": x - y, "product": x * y, "both": x & y, "either": x | y, "differ": x ^ y, "up": x << count,
+              "down": x >> count, "negate": -x, "invert": ~x, "less": x < y, "at_max": x <= y, "more": x > y,
+              "at_least": x >= y, "same": x == y, "apart": x != y, "zero": x == 0}[anchor]
+    return answer & 0xffffffff if -0x80000000 <= answer <= 0x7fffffff else None
+
+
+def signed_given(name, probe, pairs, folder, stem):
+    """The pairs with no value on which the probe gives one."""
+    if not pairs:
+        return []
+    if name != "c":
+        body = "import ctypes, math, struct\n" + "\n".join(SIGNED_STOP[name] % (signed(a), signed(b), probe) for a, b in pairs)
+        said = (RUNNERS[name][1](body, folder, stem) or "").split()
+        return [pair for pair, word in zip(pairs, said + ["value"] * len(pairs)) if word != "stop"]
+    source, program = os.path.join(folder, stem + ".c"), os.path.join(folder, stem + (".exe" if os.name == "nt" else ""))
+    cases = "\n".join(SIGNED_STOP["c"] % (at_, a, b, probe) for at_, (a, b) in enumerate(pairs))
+    with open(source, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write("#include <stdint.h>\n#include <stdlib.h>\nint main(int count, char **words)\n{\nswitch (atoi(words[count - 1])) {\n%s\n}\nreturn 0;\n}\n" % cases)
+    built = subprocess.run(["gcc", "-std=c11", "-w", "-O0", "-fsanitize=undefined", "-fsanitize-trap=all", "-o", program, source], capture_output=True, text=True)
+    if built.returncode != 0:
+        return pairs
+    with concurrent.futures.ThreadPoolExecutor(8) as pool:
+        ends = list(pool.map(lambda at_: subprocess.run([program, str(at_)], capture_output=True).returncode, range(len(pairs))))
+    return [pair for pair, end in zip(pairs, ends) if end in (0, 1)]
 
 
 def witness_signed(name):
@@ -249,14 +277,15 @@ def witness_signed(name):
     at = {column: place for place, column in enumerate(lines[0].split("\t"))}
     folder = os.path.join(OUT, name)
     os.makedirs(folder, exist_ok=True)
-    rows = witnessed = 0
+    rows = witnessed = stops = 0
     for number, line in enumerate(lines[1:], start=1):
         if line == "":
             continue
         cells = line.split("\t")
         anchor = anchor_of[cells[at["transpiler"]]]
         pairs = [(words[0], words[1] if len(words) > 1 else 0) for words, _ in cases.get(anchor, [])]
-        pairs += [(a, b) for a in SIGNED_EDGES for b in SIGNED_EDGES]
+        edges = [(a, b) for a in SIGNED_EDGES for b in SIGNED_EDGES] + pairs
+        pairs = edges
         # a shift takes a count below 32
         pairs = [(a, b) for a, b in pairs if signed_answer(anchor, a, b) is not None and (anchor not in ("up", "down") or b < 32)]
         probe = cells[at["probe"]]
@@ -270,13 +299,19 @@ def witness_signed(name):
         if got is not None and not passed:
             wrong = next((pair, g, w) for pair, g, w in zip(pairs, got.split(), want) if g != w)
             print("  %s signed %s: %s answers %s, and the relation answers %s" % (name, cells[0], wrong[0], wrong[1], wrong[2]))
+        gone = [(a, b) for a, b in dict.fromkeys(edges) if signed_answer(anchor, a, b) is None and (anchor not in ("up", "down") or b < 32)]
+        given = signed_given(name, probe, gone, folder, "signed_stop_%d" % number)
+        for a, b in given:
+            print("  %s signed %s: %d and %d have no value, and the probe gives one" % (name, cells[0], signed(a), signed(b)))
+        passed = passed and not given
+        stops += len(gone)
         cells[at["witness"]] = text if passed else ""
         lines[number] = "\t".join(cells)
         rows += 1
         witnessed += 1 if passed else 0
     with open(path, "w", encoding="utf-8", newline="") as handle:
         handle.write("\n".join(lines))
-    print("lng witness: %s signed, %d rows, %d witnessed by %s" % (name, rows, witnessed, text))
+    print("lng witness: %s signed, %d rows, %d witnessed by %s, and %d steps with no value stop" % (name, rows, witnessed, text, stops))
     return 0
 
 

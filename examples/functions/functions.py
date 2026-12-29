@@ -1,5 +1,6 @@
 import ctypes
 import math
+import struct
 
 
 def chain(call):
@@ -15,18 +16,18 @@ def chain(call):
 
 
 def gcd(a: ctypes.c_int32, b: ctypes.c_int32) -> ctypes.c_int32:
-    return a if (b == 0) else (yield gcd(b, int(math.fmod(a, b))))
+    return a if (b == 0) else (yield gcd(b, (lambda a, b: struct.pack("i", int(a / b)) and int(math.fmod(a, b)))(a, b)))
 
 
 def is_prime(n: ctypes.c_int32) -> ctypes.c_int32:
     if n < 2:
         return 0
-    d: ctypes.c_int32 = 0
+    d: ctypes.c_int32
     d = 2
-    while ctypes.c_int32(d * d).value <= n:
-        if int(math.fmod(n, d)) == 0:
+    while struct.unpack("i", struct.pack("i", d * d))[0] <= n:
+        if (lambda a, b: struct.pack("i", int(a / b)) and int(math.fmod(a, b)))(n, d) == 0:
             return 0
-        d = ctypes.c_int32(d + 1).value
+        d = struct.unpack("i", struct.pack("i", d + 1))[0]
     return 1
 
 
@@ -42,8 +43,8 @@ def divide(a: ctypes.c_int32, b: ctypes.c_int32):
     if b == 0:
         print("no quotient\n", end="")
         return
-    print(ctypes.c_int32(int(a / b)).value)
-    print(int(math.fmod(a, b)))
+    print(struct.unpack("i", struct.pack("i", int(a / b)))[0])
+    print((lambda a, b: struct.pack("i", int(a / b)) and int(math.fmod(a, b)))(a, b))
 
 
 divide(7, 2)
@@ -53,14 +54,14 @@ divide(-7, -2)
 divide(7, 0)
 print(chain(gcd(1071, -462)))
 primes: ctypes.c_int32 = 0
-n: ctypes.c_int32 = 0
+n: ctypes.c_int32
 n = -5
 while n < 100:
     if (n > 50) and (not (n & 1)):
-        n = ctypes.c_int32(n + 1).value
+        n = struct.unpack("i", struct.pack("i", n + 1))[0]
         continue
-    primes = ctypes.c_int32(primes + is_prime(n)).value
-    n = ctypes.c_int32(n + 1).value
+    primes = struct.unpack("i", struct.pack("i", primes + is_prime(n)))[0]
+    n = struct.unpack("i", struct.pack("i", n + 1))[0]
 print(primes)
 print(collatz(27))
 low: ctypes.c_int32 = -17

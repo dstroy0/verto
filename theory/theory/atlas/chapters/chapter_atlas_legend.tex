@@ -150,21 +150,25 @@ Let $T_{L,M}(s) = t$. Then $T_{M,L}(t) = c$ for a source $c$, and $T_{L,M}(c) = 
 C holds a value as a word, and its type tells how an operator reads it: with no sign, or signed. Python holds a value
 as an integer in the range of its type. A program can hold functions, and a function can call itself. The arrays of a
 run lie in one heap, and a function takes an array as itself. A run ends with its outputs and a status, or as a failure,
-or it has no value, or it has no steps left. An index past its array has no value.
+or it has no value, or it has no steps left.
+
+C gives no value to some steps, and no target gives one there. They are a signed result that does not fit, a quotient by
+0, a count of a shift that is not below 32, an index past its own size, a size below 1, and a read of a place with no
+value yet. Python has a plain form for most of them that gives a value. The writer takes a form that stops.
 
 \begin{theorem}[\texttt{same\_outputs}, \texttt{translated\_outputs}]
 Let $T_{L,M}(s) = t$. The program of $s$ and $t$ has the same outputs in C and in Python, for each count of steps. It
 has no value in C exactly where it has none in Python.
 \end{theorem}
 
-The theorem needs a program whose types agree and whose shifts take counts below 32, and the translation checks both.
+The theorem needs a program whose types agree, and the translation checks it.
 
 \begin{theorem}[\texttt{signed\_c}]
-Each signed operator of a program is the relation $R^{\mathrm{s}}_a$ of its anchor $a$.
+Where C gives a signed operator a value, that value is the relation $R^{\mathrm{s}}_a$ of its anchor $a$.
 \end{theorem}
 
-The signed relations wrap. C gives no value to a signed sum that leaves its type, and there the program gives the sum
-that wraps. The two agree at each point where C gives a value.
+The signed relations wrap, and C gives no value to a signed sum that leaves its type. The program has no value there
+too. A sum that wraps is another program, with a sum of words with no sign and a change of type.
 
 A semantics reads each operand of a form once. The translation therefore refuses a form that holds an operand twice,
 since a call in that operand would run twice.

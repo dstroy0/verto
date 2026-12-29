@@ -1,3 +1,5 @@
+import ctypes
+
 a = 4294967280
 b = 123456789
 print((a + b) & 0xffffffff)
@@ -6,7 +8,7 @@ print((b - a) & 0xffffffff)
 print((-b) & 0xffffffff)
 x = 3528
 y = 3780
-r = 0
+r: ctypes.c_uint32
 while y != 0:
     r = x % y
     x = y
@@ -24,8 +26,8 @@ while power != 0:
 print(result)
 state = 2463534242
 ones = 0
-i = 0
-bits = 0
+i: ctypes.c_uint32
+bits: ctypes.c_uint32
 i = 0
 while i < 5:
     state ^= (state << 13) & 0xffffffff

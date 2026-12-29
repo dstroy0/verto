@@ -11,7 +11,7 @@ int main(void)
     printf("%u\n", -b);
     uint32_t x = 3528u;
     uint32_t y = 3780u;
-    uint32_t r = 0u;
+    uint32_t r;
     while (y != 0u)
     {
         r = x % y;
@@ -35,8 +35,8 @@ int main(void)
     printf("%u\n", result);
     uint32_t state = 2463534242u;
     uint32_t ones = 0u;
-    uint32_t i = 0u;
-    uint32_t bits = 0u;
+    uint32_t i;
+    uint32_t bits;
     i = 0u;
     while (i < 5u)
     {

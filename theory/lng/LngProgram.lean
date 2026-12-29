@@ -6,8 +6,8 @@ bridge word of the transpiler, and each value is a word of 32 places. A type tel
 with no sign, or signed.
 
 `Source.safe` holds the programs that have the same outputs in each language of the atlas. Each expression has the
-type that its place asks for. A constant is a word of its type. The count of a shift is below 32 for every input,
-since C gives no value to another count.
+type that its place asks for. A constant is a word of its type. A step that has no value in C has none here, and no
+program gives it one.
 -/
 
 namespace LngProgram
@@ -56,8 +56,8 @@ def Cmp.all : List Cmp := [.lt, .le, .gt, .ge, .eq, .ne]
 def Bin.shifts (op : Bin) : Bool := op == .shl || op == .shr
 
 /-- An expression. `call` takes its arguments as one `arg` after another up to `none`. A comparison and the three
-forms after it give 1 or 0. `at_` is an element of an array, and its index has no sign. `ref` is an array as an
-argument. -/
+forms after it give 1 or 0. `at_` is an element of an array. It takes an index for each size of the array, as one `arg`
+after another, and no index has a sign. `ref` is an array as an argument. -/
 inductive Expr
   | var (type : Ty) (name : String)
   | num (type : Ty) (value : Int)
@@ -70,7 +70,7 @@ inductive Expr
   | either (left right : Expr)
   | pick (type : Ty) (test yes no : Expr)
   | call (type : Ty) (name : String) (args : Expr)
-  | at_ (type : Ty) (name : String) (index : Expr)
+  | at_ (type : Ty) (name : String) (indexes : Expr)
   | ref (type : Ty) (name : String)
   | arg (first rest : Expr)
   | none
@@ -85,7 +85,8 @@ def Expr.type : Expr → Ty
 /-- A program: its first statement, and then the program after it. `act` is a call whose answer nothing reads. `ret`
 ends a function with an answer, and `leave` ends one that has none. `stop` ends a loop, and `next` ends one turn.
 
-`array` makes a new array of a type and a size, with its first elements. The others are 0. `store` gives an element a
+`declare` gives a variable no value. `array` makes a new array of a type, with a size for each of its rows in each other.
+With no first elements, no element has a value. With one or more, the others are 0. `store` gives an element a
 value, and `clear` gives each byte of an array one value. `quit` ends the whole run with a status, and `abort` ends it
 as a failure. -/
 inductive Program
@@ -101,18 +102,21 @@ inductive Program
   | leave (rest : Program)
   | stop (rest : Program)
   | next (rest : Program)
-  | array (type : Ty) (name : String) (size first : Expr) (rest : Program)
-  | store (type : Ty) (name : String) (index value : Expr) (rest : Program)
+  | declare (type : Ty) (name : String) (rest : Program)
+  | array (type : Ty) (name : String) (sizes first : Expr) (rest : Program)
+  | store (type : Ty) (name : String) (indexes value : Expr) (rest : Program)
   | clear (type : Ty) (name : String) (byte : Nat) (rest : Program)
   | quit (status : Expr) (rest : Program)
   | abort (rest : Program)
   deriving DecidableEq, Inhabited
 
-/-- A parameter: its name and its type. An array goes to a function as itself, and not as a copy. -/
+/-- A parameter: its name and its type. An array goes to a function as itself, and not as a copy. `rows` holds its sizes
+after the first one. -/
 structure Parameter where
   name : String
   type : Ty
   array : Bool
+  rows : List Nat := []
   deriving DecidableEq, Inhabited
 
 /-- A function: its name, its parameters, the type of its answer and its body. -/
@@ -143,6 +147,7 @@ def Program.append : Program → Program → Program
   | .leave rest, second => .leave (rest.append second)
   | .stop rest, second => .stop (rest.append second)
   | .next rest, second => .next (rest.append second)
+  | .declare t x rest, second => .declare t x (rest.append second)
   | .array t x n first rest, second => .array t x n first (rest.append second)
   | .store t x i e rest, second => .store t x i e (rest.append second)
   | .clear t x b rest, second => .clear t x b (rest.append second)
@@ -151,7 +156,7 @@ def Program.append : Program → Program → Program
 
 /-! ## The programs that move -/
 
-/-- 1 where the value of the count is below 32 for every input. -/
+/-- 1 where the value of the count is below 32 for every input. The text of Python then needs no check of it. -/
 def below : Expr → Bool
   | .num _ n => 0 ≤ n && n < 32
   | .bin .bitand _ left (.num _ n) => (0 ≤ n && n < 32) || below left
@@ -192,8 +197,7 @@ def Expr.safe (functions : List Function) (types : Types) : Expr → Bool
   | .var t x => types x == t
   | .num t n => inRange t n
   | .bin op t left right =>
-    left.safe functions types && right.safe functions types && left.type == t &&
-      (if op.shifts then below right else right.type == t)
+    left.safe functions types && right.safe functions types && left.type == t && (op.shifts || right.type == t)
   | .un _ t left => left.safe functions types && left.type == t
   | .cast _ left => left.safe functions types
   | .cmp _ t left right =>
@@ -206,7 +210,7 @@ def Expr.safe (functions : List Function) (types : Types) : Expr → Bool
     args.safe functions types && (match called functions name with
       | some f => fits f.parameters args && f.answer == some t
       | Option.none => false)
-  | .at_ _ _ i => i.safe functions types && i.type == .word
+  | .at_ _ _ i => i.safe functions types && i.each .word
   | .ref .. => true
   | .arg first rest => first.safe functions types && rest.safe functions types
   | .none => true
@@ -217,7 +221,7 @@ def Program.safe (functions : List Function) (types : Types) (answer : Option Ty
   | .set t x e rest =>
     types x == t && e.type == t && e.safe functions types && rest.safe functions types answer
   | .update op x e rest =>
-    types x == .word && e.safe functions types && (if op.shifts then below e else e.type == .word) &&
+    types x == .word && e.safe functions types && (op.shifts || e.type == .word) &&
       rest.safe functions types answer
   | .out e rest => e.safe functions types && rest.safe functions types answer
   | .text _ rest => rest.safe functions types answer
@@ -231,18 +235,19 @@ def Program.safe (functions : List Function) (types : Types) (answer : Option Ty
   | .loop c body rest => c.safe functions types && body.safe functions types answer && rest.safe functions types answer
   | .ret e rest => e.safe functions types && answer == some e.type && rest.safe functions types answer
   | .leave rest | .stop rest | .next rest | .abort rest => rest.safe functions types answer
+  | .declare t x rest => types x == t && rest.safe functions types answer
   | .array t _ n first rest =>
-    n.safe functions types && n.type == .word && first.safe functions types && first.each t &&
+    n.safe functions types && n.each .int && first.safe functions types && first.each t &&
       rest.safe functions types answer
   | .store t _ i e rest =>
-    i.safe functions types && i.type == .word && e.safe functions types && e.type == t && rest.safe functions types answer
+    i.safe functions types && i.each .word && e.safe functions types && e.type == t && rest.safe functions types answer
   | .clear t _ b rest => inRange t (spread t b) && rest.safe functions types answer
   | .quit e rest => e.safe functions types && rest.safe functions types answer
 
 /-- Each variable that a program sets, with its type. -/
 def Program.sets : Program → List (String × Ty)
   | .done => []
-  | .set t x _ rest => (x, t) :: rest.sets
+  | .set t x _ rest | .declare t x rest => (x, t) :: rest.sets
   | .branch _ yes no rest => yes.sets ++ no.sets ++ rest.sets
   | .loop _ body rest => body.sets ++ rest.sets
   | .update _ _ _ rest | .out _ rest | .text _ rest | .act _ _ rest | .ret _ rest | .leave rest | .stop rest
@@ -289,6 +294,7 @@ def Program.words : Program → List (Ty × String)
   | .ret e rest => (.word, "unit") :: (e.words ++ rest.words)
   | .leave rest => (.word, "unit") :: rest.words
   | .stop rest | .next rest => (.word, "loop") :: rest.words
+  | .declare t _ rest => (.word, t.word_) :: rest.words
   | .array t _ n first rest => (.word, t.word_) :: (.word, "words") :: (n.words ++ first.words ++ rest.words)
   | .store t _ i e rest => (.word, t.word_) :: (.word, "words") :: (i.words ++ e.words ++ rest.words)
   | .clear t _ _ rest => (.word, t.word_) :: (.word, "words") :: rest.words

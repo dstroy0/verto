@@ -1,15 +1,15 @@
 word	type	names	probe	witness	transpiler
-+	core op	the sum of two signed words, which wraps	answer = (int32_t)((uint32_t)left + (uint32_t)right);	cc 16.1.0 -std=c11 -O0	add
--	core op	the difference of two signed words, which wraps	answer = (int32_t)((uint32_t)left - (uint32_t)right);	cc 16.1.0 -std=c11 -O0	sub
-*	core op	the product of two signed words, which wraps	answer = (int32_t)((uint32_t)left * (uint32_t)right);	cc 16.1.0 -std=c11 -O0	mul
-/	core op	the quotient of two signed words, cut toward 0	answer = (int32_t)((int64_t)left / right);	cc 16.1.0 -std=c11 -O0	div
-%	core op	the remainder of that quotient, with the sign of the first word	answer = (int32_t)((int64_t)left % right);	cc 16.1.0 -std=c11 -O0	rem
++	core op	the sum of two signed words, where a signed word holds it	answer = left + right;	cc 16.1.0 -std=c11 -O0	add
+-	core op	the difference of two signed words, where a signed word holds it	answer = left - right;	cc 16.1.0 -std=c11 -O0	sub
+*	core op	the product of two signed words, where a signed word holds it	answer = left * right;	cc 16.1.0 -std=c11 -O0	mul
+/	core op	the quotient of two signed words, cut toward 0, where a signed word holds it	answer = left / right;	cc 16.1.0 -std=c11 -O0	div
+%	core op	the remainder of that quotient, with the sign of the first word, where the quotient has a value	answer = left % right;	cc 16.1.0 -std=c11 -O0	rem
 &	core op	the places that hold a one in both words	answer = left & right;	cc 16.1.0 -std=c11 -O0	bitand
 |	core op	the places that hold a one in either word	answer = left | right;	cc 16.1.0 -std=c11 -O0	bitor
 ^	core op	the places where the two words differ	answer = left ^ right;	cc 16.1.0 -std=c11 -O0	bitxor
-<<	core op	a signed word moved up by a count below 32	answer = (int32_t)((uint32_t)left << right);	cc 16.1.0 -std=c11 -O0	shl
+<<	core op	a signed word that is not below 0 moved up by a count below 32, where a signed word holds it	answer = left << right;	cc 16.1.0 -std=c11 -O0	shl
 >>	core op	a signed word moved down by a count below 32, with its sign in the empty places	answer = left >> right;	cc 16.1.0 -std=c11 -O0	shr
--x	core op	the word whose sum with this one is 0	answer = (int32_t)(0u - (uint32_t)left);	cc 16.1.0 -std=c11 -O0	neg
+-x	core op	the word whose sum with this one is 0, where a signed word holds it	answer = -left;	cc 16.1.0 -std=c11 -O0	neg
 ~x	core op	the word with each place inverted	answer = ~left;	cc 16.1.0 -std=c11 -O0	not
 <	core op	true where the first signed word is less	answer = left < right;	cc 16.1.0 -std=c11 -O0	lt
 <=	core op	true where the first signed word is not more	answer = left <= right;	cc 16.1.0 -std=c11 -O0	le
