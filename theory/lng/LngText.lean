@@ -500,6 +500,15 @@ def unwrapped (said : List (String × String)) (placed : List Placed) : List Pla
     | none => (placed, [])
   | _ => (placed, [])
 
+/-- The mark of a value that a step leaves behind: `x++` in C, and `(x, x := x + 1)[0]` in Python. -/
+def beforeMark : String := "before"
+
+/-- The operator that an assignment holds: `none` for a plain one. None where the mark is no assignment. -/
+def assignMark (mark : String) : Option (Option String) :=
+  if mark == "=" then some none
+  else if ["+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>="].contains mark then some (some (String.ofList mark.toList.dropLast))
+  else none
+
 /-- What follows `form` at the start of `placed`. -/
 def past (form : List Token) (placed : List Placed) : Option (List Placed) :=
   if bare (placed.take form.length) == form then some (placed.drop form.length) else none
@@ -508,7 +517,12 @@ mutual
 
 /-- An operand with each link of a chain after it. -/
 partial def operand (syntax_ : Syntax_) (source : List Placed) : Option (Raw × List Placed) :=
-  (single syntax_ source).bind fun (raw, rest) => if syntax_.block then links syntax_ raw rest else some (raw, rest)
+  (single syntax_ source).bind fun (raw, rest) =>
+    if syntax_.block then links syntax_ raw rest
+    else match rest with
+      | ⟨.mark "++", _⟩ :: after => some (.bin beforeMark raw (.name "+"), after)
+      | ⟨.mark "--", _⟩ :: after => some (.bin beforeMark raw (.name "-"), after)
+      | _ => some (raw, rest)
 
 /-- The links of a chain: a dot, a name and at most one argument. -/
 partial def links (syntax_ : Syntax_) (raw : Raw) (source : List Placed) : Option (Raw × List Placed) :=
@@ -564,8 +578,17 @@ partial def single (syntax_ : Syntax_) (source : List Placed) : Option (Raw × L
       | true, "U32", .arg only .none => (.un "U32" only, after)
       | true, "I32", .arg only .none => (.un "I32" only, after)
       | _, _, _ => (.call word args, after)
+  | ⟨.name word, _⟩ :: ⟨.mark ".", _⟩ :: ⟨.name "_length_", _⟩ :: rest => if syntax_.block then some (.un "length" (.name word), rest) else none
   | ⟨.name word, _⟩ :: rest => some (.name word, rest)
   | ⟨.num shown, _⟩ :: rest => (numberOf syntax_.block shown).map (·, rest)
+  | ⟨.mark "(", _⟩ :: ⟨.name x, _⟩ :: ⟨.mark ":=", _⟩ :: rest =>
+    match if syntax_.block then expression syntax_ rest else none with
+    | some (raw, ⟨.mark ")", _⟩ :: after) => some (.bin ":=" (.name x) raw, after)
+    | _ => none
+  | ⟨.mark "(", _⟩ :: ⟨.name x, _⟩ :: ⟨.mark ",", _⟩ :: ⟨.name y, _⟩ :: ⟨.mark ":=", _⟩ :: rest =>
+    match if syntax_.block && x == y then expression syntax_ rest else none with
+    | some (raw, ⟨.mark ")", _⟩ :: ⟨.mark "[", _⟩ :: ⟨.num "0", _⟩ :: ⟨.mark "]", _⟩ :: after) => some (.bin beforeMark (.name x) raw, after)
+    | _ => none
   | ⟨.mark "(", _⟩ :: ⟨.name "lambda", _⟩ :: _ =>
     match if syntax_.block then past remainderForm source else none with
     | some (⟨.mark "(", _⟩ :: rest) => match arguments syntax_ rest with
@@ -582,7 +605,7 @@ partial def single (syntax_ : Syntax_) (source : List Placed) : Option (Raw × L
       | some (raw, ⟨.mark ")", _⟩ :: after) => some (raw, after)
       | _ => none
   | ⟨.mark mark, _⟩ :: rest =>
-    if mark == "-" || mark == "~" || (mark == "!" && !syntax_.block) then
+    if mark == "-" || mark == "~" || ((mark == "!" || mark == "++" || mark == "--") && !syntax_.block) then
       (operand syntax_ rest).map fun (raw, after) => (.un mark raw, after)
     else none
   | _ => none
@@ -624,6 +647,11 @@ partial def expression (syntax_ : Syntax_) (source : List Placed) : Option (Raw 
       else match expression syntax_ rest with
         | some (yes, ⟨.mark ":", _⟩ :: rest) => (expression syntax_ rest).map fun (no, after) => (.pick false first yes no, after)
         | _ => none
+    | ⟨.mark mark, at_⟩ :: rest =>
+      -- an assignment of C is a value too, and it takes all that follows it
+      match if syntax_.block then none else assignMark mark with
+      | some _ => (expression syntax_ rest).map fun (raw, after) => (.bin (mark ++ " as a value") first raw, after)
+      | none => some (first, ⟨.mark mark, at_⟩ :: rest)
     | ⟨.name "if", _⟩ :: rest =>
       if !syntax_.block then some (first, ⟨.name "if", 0⟩ :: rest)
       else match binary syntax_ 1 rest with
@@ -640,6 +668,11 @@ each other operand has them. -/
 partial def Raw.shown : Raw → String
   | .name word => word
   | .num _ _ shown => shown
+  | .bin ":=" left right => "(" ++ left.shown ++ " := " ++ right.shown ++ ")"
+  | .bin "before" left (.name "+") => left.shown ++ "++"
+  | .bin "before" left (.name "-") => left.shown ++ "--"
+  | .bin "before" left right => "(" ++ left.shown ++ ", " ++ left.shown ++ " := " ++ right.shown ++ ")[0]"
+  | .bin "= as a value" left right => "(" ++ left.shown ++ " = " ++ right.shown ++ ")"
   | .bin "fmod" left right => remainderText ++ "(" ++ left.shown ++ ", " ++ right.shown ++ ")"
   | .bin mark left right =>
     if mark.startsWith "." then left.shown ++ mark ++ "(" ++ right.shown ++ ")"
@@ -648,6 +681,7 @@ partial def Raw.shown : Raw → String
   | .un "int" left => "int(" ++ left.shown ++ ")"
   | .un "ctypes.c_int32" left => "ctypes.c_int32(" ++ left.shown ++ ").value"
   | .un "struct" left => "struct.unpack(\"i\", struct.pack(\"i\", " ++ left.shown ++ "))[0]"
+  | .un "length" left => left.shown ++ "._length_"
   | .un "U32" left => "U32(" ++ left.shown ++ ")"
   | .un "I32" left => "I32(" ++ left.shown ++ ")"
   | .un "yield" left => "(yield " ++ left.shown ++ ")"
@@ -664,10 +698,10 @@ partial def Raw.shown : Raw → String
 
 partial def Raw.side : Raw → String
   | .bin mark left right =>
-    if mark.startsWith "." || mark == "fmod" then (Raw.bin mark left right).shown else "(" ++ (Raw.bin mark left right).shown ++ ")"
+    if mark.startsWith "." || ["fmod", ":=", "before", "= as a value"].contains mark then (Raw.bin mark left right).shown else "(" ++ (Raw.bin mark left right).shown ++ ")"
   | .pick block test yes no => "(" ++ (Raw.pick block test yes no).shown ++ ")"
   | .un mark left =>
-    if ["abs", "int", "ctypes.c_int32", "struct", "U32", "I32", "yield"].contains mark || mark.startsWith "." || mark.startsWith "range(" then (Raw.un mark left).shown
+    if ["length", "abs", "int", "ctypes.c_int32", "struct", "U32", "I32", "yield"].contains mark || mark.startsWith "." || mark.startsWith "range(" then (Raw.un mark left).shown
     else "(" ++ (Raw.un mark left).shown ++ ")"
   | raw => raw.shown
 
@@ -781,6 +815,7 @@ structure Names where
   functions : List Function
   arrays : List Array_
   chains : List String
+  consts : List String
   deriving Inhabited
 
 /-- An expression, and 1 where its place gives its type: a number of Python, or a comparison there. The error is a
@@ -871,6 +906,14 @@ def arrayOf (names : Names) (x : String) : Except String Array_ :=
   | some held => .ok held
   | none => .error s!"{x}, which is no array here"
 
+/-- The type of a variable that an expression changes. -/
+def changing (names : Names) (x : String) : Except String Ty :=
+  if names.consts.contains x then .error s!"a second value of {x}, which is const"
+  else if names.arrays.any (·.name == x) then .error s!"{x}, an array where a value belongs"
+  else match names.types.lookup x with
+    | some t => .ok t
+    | none => .error s!"{x}, which has no value on a line before it"
+
 /-- An expression of C. Each value there has one type. -/
 partial def exprC (forms : Forms) (names : Names) (raw : Raw) : Except String Expr := do
   match raw with
@@ -881,11 +924,19 @@ partial def exprC (forms : Forms) (names : Names) (raw : Raw) : Except String Ex
     let held ← arrayOf names x
     let places ← (rawArguments indexes).mapM (exprC forms names)
     return .at_ held.type x (← placeIn held places)
+  | .bin "before" (.name x) (.name sign) =>
+    let t ← changing names x
+    return .post (if sign == "+" then .add else .sub) t x
+  | .un "++" (.name x) =>
+    let t ← changing names x
+    return .assign t x (castTo t (joined .add (.var t x) (.num .int 1)))
+  | .un "--" (.name x) =>
+    let t ← changing names x
+    return .assign t x (castTo t (joined .sub (.var t x) (.num .int 1)))
   | .bin "/" (.call "sizeof" (.arg (.name x) .none)) (.call "sizeof" (.arg (.at_ y (.arg _ .none)) .none)) =>
     let held ← arrayOf names x
-    match held.sizes with
-    | some n :: _ => if x == y then return .num .word n else .error ""
-    | _ => .error ""
+    -- the size of an argument is that of a pointer
+    if x == y && !held.parameter then return .length x else .error ""
   | .num n unsigned _ => return .num (if unsigned then .word else .int) n
   | .un "(uint32_t)" l => return castTo .word (← exprC forms names l)
   | .un "(int32_t)" l => return castTo .int (← exprC forms names l)
@@ -902,6 +953,16 @@ partial def exprC (forms : Forms) (names : Names) (raw : Raw) : Except String Ex
     | some t => return .call t f.name chain
     | none => .error s!"the answer of {f.name}, which gives none"
   | _ =>
+    if let .bin mark (.name x) r := raw then
+      if let some op := assignMark ((mark.splitOn " as a value").headD "") then
+        if mark.endsWith " as a value" then
+          let t ← changing names x
+          let r ← exprC forms names r
+          match op with
+          | none => return .assign t x (castTo t r)
+          | some word => match forms.bins.find? (fun (_, form) => match form with | .bin m _ _ => m == word | _ => false) with
+            | some (op, _) => return .assign t x (castTo t (joined op (.var t x) r))
+            | none => .error ""
     for (op, form) in forms.bins do
       if let some held := form.against raw [] then
         if let (some l, some r) := (held.lookup "left", held.lookup "right") then
@@ -982,6 +1043,18 @@ partial def exprPython (forms : Forms) (names : Names) (raw : Raw) : Made := do
       if i.type == .int && !(loose && condition i) then .error s!"an index of {x} that can be less than 0, where Python counts from the end"
       typed .word (i, loose)
     return (.at_ held.type x (← placeIn held places), false)
+  | .un "length" (.name x) =>
+    if (← arrayOf names x).parameter then .error s!"the length of {x}, which C does not give to a function"
+    return (.length x, false)
+  | .bin ":=" (.name x) r =>
+    let t ← changing names x
+    return (.assign t x (← typed t (← exprPython forms names r)), false)
+  | .bin "before" (.name x) r =>
+    let t ← changing names x
+    match ← typed t (← exprPython forms names r) with
+    | .bin op u (.var _ y) (.num _ 1) =>
+      if (op == .add || op == .sub) && u == t && y == x then return (.post op t x, false) else .error ""
+    | _ => .error ""
   | .un "U32" l => return (castTo .word (← exprPython forms names l).1, false)
   | .un "I32" l => return (castTo .int (← exprPython forms names l).1, false)
   | .un "yield" (.call f args) =>
@@ -1124,13 +1197,34 @@ end
 
 /-- The variables of an expression. -/
 def Expr.names : Expr → List String
-  | .var _ x => [x]
-  | .num .. | .none | .ref .. => []
+  | .var _ x | .post _ _ x => [x]
+  | .assign _ x e => x :: Expr.names e
+  | .num .. | .none | .ref .. | .length _ => []
   | .at_ _ _ i => Expr.names i
   | .bin _ _ l r | .cmp _ _ l r | .both l r | .either l r | .arg l r => Expr.names l ++ Expr.names r
   | .un _ _ l | .cast _ l | .unless l => Expr.names l
   | .pick _ t a b => Expr.names t ++ Expr.names a ++ Expr.names b
   | .call _ _ args => Expr.names args
+
+/-- Each variable that an expression changes. -/
+def Expr.changed : Expr → List String
+  | .assign _ x e => x :: Expr.changed e
+  | .post _ _ x => [x]
+  | .var .. | .num .. | .none | .ref .. | .length _ => []
+  | .bin _ _ l r | .cmp _ _ l r | .both l r | .either l r | .arg l r => Expr.changed l ++ Expr.changed r
+  | .un _ _ l | .cast _ l | .unless l | .at_ _ _ l | .call _ _ l => Expr.changed l
+  | .pick _ t a b => Expr.changed t ++ Expr.changed a ++ Expr.changed b
+
+/-- Each variable that one side of an operator changes and the other side reads or changes too. C fixes no order of the two,
+and it gives the expression no value (C11 6.5 paragraph 2). -/
+def Expr.clashes : Expr → List String
+  | .bin _ _ l r | .cmp _ _ l r | .arg l r =>
+    (Expr.changed l).filter (Expr.names r).contains ++ (Expr.changed r).filter (Expr.names l).contains ++ Expr.clashes l ++ Expr.clashes r
+  | .assign _ x e => (if (Expr.changed e).contains x then [x] else []) ++ Expr.clashes e
+  | .both l r | .either l r => Expr.clashes l ++ Expr.clashes r
+  | .un _ _ l | .cast _ l | .unless l | .at_ _ _ l | .call _ _ l => Expr.clashes l
+  | .pick _ t a b => Expr.clashes t ++ Expr.clashes a ++ Expr.clashes b
+  | .var .. | .num .. | .none | .ref .. | .post .. | .length _ => []
 
 /-! ## The read -/
 
@@ -1222,7 +1316,7 @@ structure State where
 
 /-- The names in scope, for an expression. -/
 def State.names (s : State) : Names :=
-  ⟨s.known, s.functions, s.arrays.filter (fun a => s.seen.contains a.name), s.chains⟩
+  ⟨s.known, s.functions, s.arrays.filter (fun a => s.seen.contains a.name), s.chains, s.consts⟩
 
 abbrev Read := StateM State
 
@@ -1317,7 +1411,7 @@ def markText : String := "\"\"\"" ++ markSaid ++ "\"\"\"\n"
 
 /-- Each step of an expression that can stop Python. C has no stop there, and it can go on with any value. -/
 def Expr.stopping (arrays : List Array_) : Expr → List String
-  | .var .. | .num .. | .none | .ref .. => []
+  | .var .. | .num .. | .none | .ref .. | .length _ => []
   | .bin op t l r =>
     let divides := op == .div || op == .rem
     -- a word that takes a constant with `|` is not 0
@@ -1329,6 +1423,8 @@ def Expr.stopping (arrays : List Array_) : Expr → List String
       else if op.shifts && !below r then ["a count that can be past 31"]
       else if t == .int && [Bin.add, .sub, .mul, .shl].contains op then ["a signed result that can be past its type"] else []
     own ++ Expr.stopping arrays l ++ Expr.stopping arrays r
+  | .assign _ _ e => Expr.stopping arrays e
+  | .post _ t _ => if t == .int then ["a signed result that can be past its type"] else []
   | .un op t l => (if op == .neg && t == .int then ["a signed result that can be past its type"] else []) ++ Expr.stopping arrays l
   | .at_ _ x is =>
     let sizes := ((arrays.find? (·.name == x)).map (·.sizes)).getD []
@@ -1428,10 +1524,14 @@ where
 /-- Each variable that a program gives a value or takes one from. -/
 partial def Program.changes (p : Program) : List String :=
   match p with
-  | .set _ x _ rest | .bind _ x _ rest | .declare _ x rest | .update _ x _ rest => x :: Program.changes rest
-  | .branch _ yes no rest => Program.changes yes ++ Program.changes no ++ Program.changes rest
-  | .loop _ body rest => Program.changes body ++ Program.changes rest
-  | .for_ first _ step body rest => Program.changes first ++ Program.changes step ++ Program.changes body ++ Program.changes rest
+  | .set _ x e rest | .bind _ x e rest | .update _ x e rest => x :: Expr.changed e ++ Program.changes rest
+  | .declare _ x rest => x :: Program.changes rest
+  | .out e rest | .act _ e rest | .ret e rest | .quit e rest => Expr.changed e ++ Program.changes rest
+  | .array _ _ sizes first rest => Expr.changed sizes ++ Expr.changed first ++ Program.changes rest
+  | .store _ _ is e rest => Expr.changed is ++ Expr.changed e ++ Program.changes rest
+  | .branch t yes no rest => Expr.changed t ++ Program.changes yes ++ Program.changes no ++ Program.changes rest
+  | .loop t body rest => Expr.changed t ++ Program.changes body ++ Program.changes rest
+  | .for_ first t step body rest => Program.changes first ++ Expr.changed t ++ Program.changes step ++ Program.changes body ++ Program.changes rest
   | p => match Program.split p with | some (_, rest) => Program.changes rest | none => []
 
 /-- The statement that adds 1 to a variable. -/
@@ -1442,8 +1542,8 @@ def oneMore (t : Ty) (x : String) : Program :=
 its variables. -/
 def steady (x : String) (last : Expr) (body : Program) : Bool :=
   let rec plain_ : Expr → Bool
-    | .call .. | .at_ .. | .ref .. => false
-    | .var .. | .num .. | .none => true
+    | .call .. | .at_ .. | .ref .. | .assign .. | .post .. => false
+    | .var .. | .num .. | .none | .length _ => true
     | .bin _ _ l r | .cmp _ _ l r | .both l r | .either l r | .arg l r => plain_ l && plain_ r
     | .un _ _ l | .cast _ l | .unless l => plain_ l
     | .pick _ t a b => plain_ t && plain_ a && plain_ b
@@ -2007,10 +2107,10 @@ def gives (nested : Bool) (place : Nat) (target e : Expr) : Read (Option Program
   | .at_ t x i => return some (.store t x i (castTo t e) .done)
   | _ => return none
 
-/-- 1 where the expression holds a call. -/
+/-- 1 where the expression holds a call or changes a variable, so that it cannot run twice. -/
 def Expr.calling : Expr → Bool
-  | .call .. => true
-  | .var .. | .num .. | .none | .ref .. => false
+  | .call .. | .assign .. | .post .. => true
+  | .var .. | .num .. | .none | .ref .. | .length _ => false
   | .bin _ _ l r | .cmp _ _ l r | .both l r | .either l r | .arg l r => Expr.calling l || Expr.calling r
   | .un _ _ l | .cast _ l | .unless l | .at_ _ _ l => Expr.calling l
   | .pick _ t a b => Expr.calling t || Expr.calling a || Expr.calling b
@@ -2245,12 +2345,13 @@ partial def parametersC (forms : Forms) (placed : List Placed) : Option (List Pa
           | rest => (star, x, false, rest)
     (indexes forms.syntax_ rest).bind fun (sizes, rest) =>
       let sizes := rawArguments sizes
-      -- C reads no more of the first size than its place
+      -- C gives the first size to no one, but it runs its expression at each call (C11 6.9.1 paragraph 10)
+      let still := open_ || (match sizes.head? with | none | some (.num ..) => true | _ => false)
       let rows := (if open_ then sizes else sizes.drop 1).mapM fun size => match size with
         | .num n _ _ => if n == 0 then none else some n
         | _ => none
       rows.bind fun rows =>
-        if star && (open_ || !sizes.isEmpty) then none
+        if !still || (star && (open_ || !sizes.isEmpty)) then none
         else
           let one : Parameter := ⟨x, t, star || open_ || !sizes.isEmpty, rows, marks ++ own⟩
           match rest with
@@ -2898,7 +2999,9 @@ def sourcePython (language : Language) (forms : Forms) (text : String) : Read So
 
 def Expr.calls : Expr → List String
   | .call _ f args => f :: Expr.calls args
-  | .var .. | .num .. | .none | .ref .. => []
+  | .assign _ _ e => Expr.calls e
+  | .post .. => []
+  | .var .. | .num .. | .none | .ref .. | .length _ => []
   | .bin _ _ l r | .cmp _ _ l r | .both l r | .either l r | .arg l r => Expr.calls l ++ Expr.calls r
   | .un _ _ l | .cast _ l | .unless l | .at_ _ _ l => Expr.calls l
   | .pick _ t a b => Expr.calls t ++ Expr.calls a ++ Expr.calls b
@@ -2919,6 +3022,20 @@ def Program.parts : Program → List (Option String × Expr)
 
 /-- The functions that a program calls. -/
 def Program.calls (p : Program) : List String := (Program.parts p).flatMap fun (f, e) => f.toList ++ Expr.calls e
+
+/-- Each variable that a statement gives a value while its own expression changes it too, and each clash in an expression. -/
+partial def Program.clashes (p : Program) : List String :=
+  let own := match p with
+    | .set _ x e _ | .bind _ x e _ | .update _ x e _ => (Expr.changed e).filter (· == x)
+    | _ => []
+  let inner := match p with
+    | .branch _ yes no _ => Program.clashes yes ++ Program.clashes no
+    | .loop _ body _ => Program.clashes body
+    | .for_ first _ step body _ => Program.clashes first ++ Program.clashes step ++ Program.clashes body
+    | _ => []
+  match Program.split p with
+  | some (_, rest) => own ++ inner ++ Program.clashes rest
+  | none => []
 
 /-- 1 where a program does what a caller sees past its answer. That is an output, an end of the run, or a store in one
 of the caller's arrays. -/
@@ -2945,21 +3062,25 @@ def writers (source : Source) : Std.HashSet String :=
 
 /-- 1 where the value of the expression can depend on what a call does. -/
 def Expr.touched : Expr → Bool
+  | .assign _ _ e => Expr.touched e
+  | .post .. => false
   | .call .. | .at_ .. => true
-  | .var .. | .num .. | .none | .ref .. => false
+  | .var .. | .num .. | .none | .ref .. | .length _ => false
   | .bin _ _ l r | .cmp _ _ l r | .both l r | .either l r | .arg l r => Expr.touched l || Expr.touched r
   | .un _ _ l | .cast _ l | .unless l => Expr.touched l
   | .pick _ t a b => Expr.touched t || Expr.touched a || Expr.touched b
 
 /-- 1 where one side of an operator holds a call of `writers`, and the other side can depend on it. -/
 def Expr.mixed (writers : Std.HashSet String) : Expr → Bool
+  | .assign _ _ e => Expr.mixed writers e
+  | .post .. => false
   | .bin _ _ l r | .cmp _ _ l r | .arg l r =>
     let writes := fun (e : Expr) => (Expr.calls e).any writers.contains
     (writes l && Expr.touched r) || (Expr.touched l && writes r) || Expr.mixed writers l || Expr.mixed writers r
   | .both l r | .either l r => Expr.mixed writers l || Expr.mixed writers r
   | .un _ _ l | .cast _ l | .unless l | .at_ _ _ l | .call _ _ l => Expr.mixed writers l
   | .pick _ t a b => Expr.mixed writers t || Expr.mixed writers a || Expr.mixed writers b
-  | .var .. | .num .. | .none | .ref .. => false
+  | .var .. | .num .. | .none | .ref .. | .length _ => false
 
 /-- The questions of a whole source. C does not give the order of two calls in one expression, and Python does. The
 two runs thus differ where one of the calls does more than give its answer. A name also belongs to one thing alone. -/
@@ -2972,6 +3093,8 @@ def whole (source : Source) : List String :=
   let absent := (programs.flatMap Program.calls).eraseDups.filter fun f => !names.contains f
   (absent.map fun f => s!"the function {f}, which the source declares and does not hold") ++
     (mixed.map fun part => s!"two calls in one expression where one does more than answer: {", ".intercalate (Expr.calls part.2)}") ++
+    ((programs.flatMap Program.clashes ++ (programs.flatMap Program.parts).flatMap fun part => Expr.clashes part.2).eraseDups.map
+      fun x => s!"{x}, which one expression changes and reads with no order in C") ++
     ((variables.eraseDups.filter names.contains).map fun x => s!"{x}, which is a variable and a function") ++
     -- Python reads the encoding of a source from its first two lines
     (((source.notes ++ source.functions.flatMap (·.notes) ++ leading source.main).take 2).filter fun t =>
@@ -3013,6 +3136,11 @@ def numberC (t : Ty) (n : Int) : Raw :=
 
 def gapsOf (left right : Raw) (gap : String) : Raw := if gap == "left" then left else right
 
+/-- The sign that C has for the value of `x` after a step of 1. -/
+def oneStep (t : Ty) (x : String) : Expr → Option String
+  | .bin op u (.var _ y) (.num _ 1) => if u == t && y == x then (if op == .add then some "++" else if op == .sub then some "--" else none) else none
+  | _ => none
+
 /-- An expression in the canonical forms of C. -/
 def rawC (forms : Forms) : Expr → Raw
   | .var _ x => .name x
@@ -3029,6 +3157,11 @@ def rawC (forms : Forms) : Expr → Raw
   | .call _ f args => .call f (rawC forms args)
   | .at_ _ x i => .at_ x (stripped i (rawC forms i))
   | .ref _ x => .name x
+  | .length x => .bin "/" (.call "sizeof" (.arg (.name x) .none)) (.call "sizeof" (.arg (.at_ x (.arg (.num 0 false "0") .none)) .none))
+  | .assign t x e =>
+    let raw := rawC forms e
+    match oneStep t x e with | some sign => .un sign (.name x) | none => .bin "= as a value" (.name x) raw
+  | .post op _ x => .bin beforeMark (.name x) (.name (if op == .add then "+" else "-"))
   | .arg first rest => .arg (rawC forms first) (rawC forms rest)
   | .none => .none
 where
@@ -3044,7 +3177,7 @@ where
 
 /-- 1 where the text of a value in Python does not show its type. -/
 def looseIn : Expr → Bool
-  | .at_ .. | .ref .. => false
+  | .at_ .. | .ref .. | .assign .. | .post .. | .length _ => false
   | .num .. => true
   | .cast .word e => condition e
   | e => condition e
@@ -3066,7 +3199,10 @@ mutual
 partial def rawPython (forms : Forms) : Expr → Raw
   | .at_ _ x i => .at_ x (rawPython forms i)
   | .ref _ x => .name x
+  | .length x => .un "length" (.name x)
   | .var _ x => .name x
+  | .assign _ x e => .bin ":=" (.name x) (rawPython forms e)
+  | .post op t x => .bin beforeMark (.name x) (rawPython forms (.bin op t (.var t x) (.num t 1)))
   | .num _ n => if n < 0 then .un "-" (.num (-n).toNat true (toString (-n).toNat)) else .num n.toNat true (toString n.toNat)
   | .bin op t left right =>
     let form := fun forms_ => ((List.lookup op forms_).getD default : Raw)
@@ -3119,7 +3255,8 @@ end
 
 /-- How deep an expression goes. -/
 def Expr.height : Expr → Nat
-  | .var .. | .num .. | .none | .ref .. => 0
+  | .var .. | .num .. | .none | .ref .. | .post .. | .length _ => 0
+  | .assign _ _ e => Expr.height e + 1
   | .bin _ _ l r | .cmp _ _ l r | .both l r | .either l r => max (Expr.height l) (Expr.height r) + 1
   | .arg l r => max (Expr.height l) (Expr.height r)
   | .un _ _ l | .cast _ l | .unless l | .at_ _ _ l | .call _ _ l => Expr.height l + 1

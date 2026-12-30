@@ -57,7 +57,11 @@ def Bin.shifts (op : Bin) : Bool := op == .shl || op == .shr
 
 /-- An expression. `call` takes its arguments as one `arg` after another up to `none`. A comparison and the three
 forms after it give 1 or 0. `at_` is an element of an array. It takes an index for each size of the array, as one `arg`
-after another, and no index has a sign. `ref` is an array as an argument. -/
+after another, and no index has a sign. `ref` is an array as an argument, and `length` is
+the first size of an array.
+
+Two expressions change a variable. `assign` gives it a value, and that is the value of the expression too. `post` adds 1
+to it or takes 1 from it, and gives the value before that. -/
 inductive Expr
   | var (type : Ty) (name : String)
   | num (type : Ty) (value : Int)
@@ -72,15 +76,18 @@ inductive Expr
   | call (type : Ty) (name : String) (args : Expr)
   | at_ (type : Ty) (name : String) (indexes : Expr)
   | ref (type : Ty) (name : String)
+  | length (name : String)
+  | assign (type : Ty) (name : String) (value : Expr)
+  | post (op : Bin) (type : Ty) (name : String)
   | arg (first rest : Expr)
   | none
   deriving DecidableEq, Inhabited
 
 /-- The type of an expression. -/
 def Expr.type : Expr → Ty
-  | .var t _ | .num t _ | .bin _ t _ _ | .un _ t _ | .cast t _ | .pick t _ _ _ | .call t _ _ | .at_ t _ _ | .ref t _ => t
+  | .var t _ | .num t _ | .bin _ t _ _ | .un _ t _ | .cast t _ | .pick t _ _ _ | .call t _ _ | .at_ t _ _ | .ref t _ | .assign t _ _ | .post _ t _ => t
   | .cmp .. | .unless _ | .both .. | .either .. => .int
-  | .arg .. | .none => .word
+  | .arg .. | .none | .length _ => .word
 
 /-- A comment: what stands between its signs, and 1 where it has a sign at each end. -/
 structure Remark where
@@ -242,7 +249,9 @@ def Expr.safe (functions : List Function) (types : Types) : Expr → Bool
       | some f => fits f.parameters args && f.answer == some t
       | Option.none => false)
   | .at_ _ _ i => i.safe functions types && i.each .word
-  | .ref .. => true
+  | .ref .. | .length _ => true
+  | .assign t x e => types x == t && e.type == t && e.safe functions types
+  | .post op t x => types x == t && !op.shifts
   | .arg first rest => first.safe functions types && rest.safe functions types
   | .none => true
 
@@ -314,6 +323,9 @@ def Expr.words : Expr → List (Ty × String)
   | .call _ _ args => (.word, "unit") :: args.words
   | .at_ t _ i => (.word, t.word_) :: (.word, "words") :: i.words
   | .ref t _ => [(.word, t.word_), (.word, "words")]
+  | .length _ => [(.word, "array_length")]
+  | .assign t _ e => (.word, "assigned_value") :: (.word, t.word_) :: e.words
+  | .post op t _ => [(.word, "value_before"), (.word, t.word_), (t, op.word)]
   | .arg first rest => first.words ++ rest.words
   | .none => []
 

@@ -41,6 +41,7 @@ python utils/test/harness.py moves fuzzint --count 200
 python utils/test/harness.py moves fuzzarray --count 200
 python utils/test/harness.py moves fuzzedge --count 150
 python utils/test/harness.py moves fuzznote --count 200
+python utils/test/harness.py moves fuzzstep --count 200
 python utils/test/harness.py moves stops
 ```
 
@@ -50,6 +51,7 @@ python utils/test/harness.py moves stops
 - `if`, `else`, `while`, `break` and `continue`, the `for` of C, and the `for` of Python over a range
 - functions, with calls of a function by itself
 - arrays, `memset`, `exit` and `abort`
+- assignments and steps as values, such as `y = x++`
 - outputs of a word or of a text
 - comments, and `const`, `register`, `static`, `inline` and `extern`
 
@@ -59,6 +61,7 @@ It asks about each other statement, with its line. It also asks where the two la
 - a step that can stop Python, such as an index past its array, since C does not stop there
 - a sum of Python with no mask, since it leaves the word
 - a variable that a second turn of a loop can read with no value, since Python keeps the last one
+- an expression that changes a variable and reads it with no order, such as `x++ + x`
 - two calls in one expression where one of them does more than give its answer
 
 A person answers a question in the canonical table or in the dirty table.

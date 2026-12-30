@@ -271,3 +271,6 @@ internal_linkage	thing	a function that its own file alone can call
 external_linkage	thing	a function that another file can call																																																													
 inline_function	thing	a function that the author wants in the place of its call																																																													
 counted_loop	thing	a loop with a start, a test and a step, and with variables of its own																																																													
+assigned_value	thing	the value that an assignment gives																																																													
+value_before	thing	the value of a variable before the step that changes it																																																													
+array_length	thing	how many elements an array has, or how many rows																																																													

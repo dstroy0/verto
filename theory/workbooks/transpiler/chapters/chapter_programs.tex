@@ -106,13 +106,41 @@ The bridge word is \texttt{counted\_\allowbreak{}loop}. The program holds it as 
 \item \textbf{A name inside itself:} C allows a loop variable with the name of another one in scope. Python has one scope in a function, and so it is a question.
 \end{itemize}
 
+\section{\texorpdfstring{Values that change a variable}{Values that change a variable}}
+
+An expression of C can change a variable and give a value too. The value tells \texttt{x++} from \texttt{++x}.
+
+{\footnotesize
+\setlength{\tabcolsep}{6pt}
+\begin{longtable}{>{\RaggedRight\arraybackslash}p{\dimexpr0.1544\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.1616\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.1544\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.2076\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.3219\linewidth-2\tabcolsep\relax}}
+\toprule
+C & what \texttt{x} holds after it, from 5 & its own value & Python & bridge word \\
+\midrule
+\endhead
+\texttt{x++} & 6 & 5 & \texttt{(x, x := x + 1)[0]} & \texttt{value\_\allowbreak{}before} \\
+\texttt{++x} & 6 & 6 & \texttt{(x := x + 1)} & \texttt{assigned\_\allowbreak{}value} \\
+\texttt{(x += 3)} & 8 & 8 & \texttt{(x := x + 3)} & \texttt{assigned\_\allowbreak{}value} \\
+\texttt{(x = 9)} & 9 & 9 & \texttt{(x := 9)} & \texttt{assigned\_\allowbreak{}value} \\
+\bottomrule
+\end{longtable}
+}
+
+The sums in Python have the checks of the table of steps with no value.
+
+\begin{itemize}
+\item \textbf{On a line of its own}, nothing reads the value, and the four forms with 1 do the same.
+\item \textbf{C fixes no order} of the two sides of an operator, or of two arguments. \texttt{y = x++ + x} and \texttt{x = x++} thus have no value (C11 6.5 p2). Python gives them one, and so each is a question.
+\item \textbf{\texttt{x++} finds its variable once}, and \texttt{x = x + 1} finds it twice. The two part where finding it does something, as in \texttt{a[f()]++}, which is a question.
+\item \textbf{The length of an array}, \texttt{sizeof(a) /\allowbreak{} sizeof(a[0])}, is \texttt{a.\allowbreak{}\_\allowbreak{}length\_\allowbreak{}} in Python, and not a number. The bridge word is \texttt{array\_\allowbreak{}length}.
+\end{itemize}
+
 \section{\texorpdfstring{The program between the languages}{The program between the languages}}
 
 A source reads as a program with no text of any language in it. These parts carry the steps above:
 
 {\small
 \setlength{\tabcolsep}{6pt}
-\begin{longtable}{>{\RaggedRight\arraybackslash}p{\dimexpr0.3017\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.6983\linewidth-2\tabcolsep\relax}}
+\begin{longtable}{>{\RaggedRight\arraybackslash}p{\dimexpr0.3060\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.6940\linewidth-2\tabcolsep\relax}}
 \toprule
 part & what it holds \\
 \midrule
@@ -123,6 +151,7 @@ part & what it holds \\
 \texttt{bin}, \texttt{un} & an operator with its type. A signed one has no value where its result does not fit \\
 \texttt{clear} & one value in each byte of an array \\
 \texttt{for\_\allowbreak{}} & a loop with its start, its test, its step and its body \\
+\texttt{assign}, \texttt{post} & an expression that changes a variable, with the value after or the one before \\
 \texttt{note} & a comment, whether it has a sign at each end, and whether it ends the line before it \\
 \texttt{marks} & the bridge words of the declaration after it \\
 \texttt{bind} & a variable of its own block or loop, with its first value \\
@@ -154,7 +183,7 @@ The proofs trust the model of each language in Lean, and they trust the reader. 
 
 {\small
 \setlength{\tabcolsep}{6pt}
-\begin{longtable}{>{\RaggedRight\arraybackslash}p{\dimexpr0.4228\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.5772\linewidth-2\tabcolsep\relax}}
+\begin{longtable}{>{\RaggedRight\arraybackslash}p{\dimexpr0.4207\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.5793\linewidth-2\tabcolsep\relax}}
 \toprule
 command & what it checks \\
 \midrule
@@ -163,6 +192,7 @@ command & what it checks \\
 \texttt{moves stops} & each step of the table above, and beside it the last step that has a value \\
 \texttt{moves fuzzedge} & random programs close to those steps \\
 \texttt{moves fuzz}, \texttt{fuzzpy}, \texttt{fuzzint}, \texttt{fuzzarray}, \texttt{deep} & random programs whose steps have values \\
+\texttt{moves fuzzstep} & random programs whose expressions change variables \\
 \texttt{moves fuzznote} & random programs with comments in each kind of place, and with the words of a declaration \\
 \texttt{moves torture}, \texttt{transcoder}, \texttt{delight} & sources from outside the project, as they are \\
 \bottomrule
@@ -189,6 +219,6 @@ Each comment must be in the target and in the C of the way back, character for c
 \begin{enumerate}
 \item \textbf{A stop that Python gives.} No form of C stops as Python does, and so each such stop is a question. A form of C with a check of its own answers it.
 \item \textbf{The layout of a source does not cross.} The writer gives each program its own blank lines and margins. On a line of its own, \texttt{x++} comes back as \texttt{x = x + 1}, which does the same there.
-\item \textbf{A step as a value.} \texttt{y = x++} takes the old value of \texttt{x}, and \texttt{y = ++x} takes the new one. Both are questions.
+\item \textbf{A step of an element as a value.} \texttt{y = a[i]++} is a question, since the forms of Python take a variable alone. The first size of an argument, as in \texttt{int a[3]}, does not cross where it is a constant. One that runs an expression is a question.
 \item \textbf{Types of another width.} \texttt{char}, \texttt{short}, \texttt{long}, structures, other pointers and variables outside a function are questions.
 \end{enumerate}

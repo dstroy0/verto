@@ -75,6 +75,24 @@ The bridge word is `counted_loop`. The program holds it as `for_`, with its star
 - **From Python:** `for i in range(a, b):` is the loop of C with the same turns. The transpiler asks where a difference would show.
 - **A name inside itself:** C allows a loop variable with the name of another one in scope. Python has one scope in a function, and so it is a question.
 
+## Values that change a variable
+
+An expression of C can change a variable and give a value too. The value tells `x++` from `++x`.
+
+| C | what `x` holds after it, from 5 | its own value | Python | bridge word |
+|---|---|---|---|---|
+| `x++` | 6 | 5 | `(x, x := x + 1)[0]` | `value_before` |
+| `++x` | 6 | 6 | `(x := x + 1)` | `assigned_value` |
+| `(x += 3)` | 8 | 8 | `(x := x + 3)` | `assigned_value` |
+| `(x = 9)` | 9 | 9 | `(x := 9)` | `assigned_value` |
+
+The sums in Python have the checks of the table of steps with no value.
+
+- **On a line of its own**, nothing reads the value, and the four forms with 1 do the same.
+- **C fixes no order** of the two sides of an operator, or of two arguments. `y = x++ + x` and `x = x++` thus have no value (C11 6.5 p2). Python gives them one, and so each is a question.
+- **`x++` finds its variable once**, and `x = x + 1` finds it twice. The two part where finding it does something, as in `a[f()]++`, which is a question.
+- **The length of an array**, `sizeof(a) / sizeof(a[0])`, is `a._length_` in Python, and not a number. The bridge word is `array_length`.
+
 ## The program between the languages
 
 A source reads as a program with no text of any language in it. These parts carry the steps above:
@@ -87,6 +105,7 @@ A source reads as a program with no text of any language in it. These parts carr
 | `bin`, `un` | an operator with its type. A signed one has no value where its result does not fit |
 | `clear` | one value in each byte of an array |
 | `for_` | a loop with its start, its test, its step and its body |
+| `assign`, `post` | an expression that changes a variable, with the value after or the one before |
 | `note` | a comment, whether it has a sign at each end, and whether it ends the line before it |
 | `marks` | the bridge words of the declaration after it |
 | `bind` | a variable of its own block or loop, with its first value |
@@ -111,6 +130,7 @@ The proofs trust the model of each language in Lean, and they trust the reader. 
 | `moves stops` | each step of the table above, and beside it the last step that has a value |
 | `moves fuzzedge` | random programs close to those steps |
 | `moves fuzz`, `fuzzpy`, `fuzzint`, `fuzzarray`, `deep` | random programs whose steps have values |
+| `moves fuzzstep` | random programs whose expressions change variables |
 | `moves fuzznote` | random programs with comments in each kind of place, and with the words of a declaration |
 | `moves torture`, `transcoder`, `delight` | sources from outside the project, as they are |
 
@@ -134,6 +154,6 @@ Each comment must be in the target and in the C of the way back, character for c
 
 2. **The layout of a source does not cross.** The writer gives each program its own blank lines and margins. On a line of its own, `x++` comes back as `x = x + 1`, which does the same there.
 
-3. **A step as a value.** `y = x++` takes the old value of `x`, and `y = ++x` takes the new one. Both are questions.
+3. **A step of an element as a value.** `y = a[i]++` is a question, since the forms of Python take a variable alone. The first size of an argument, as in `int a[3]`, does not cross where it is a constant. One that runs an expression is a question.
 
 4. **Types of another width.** `char`, `short`, `long`, structures, other pointers and variables outside a function are questions.

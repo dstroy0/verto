@@ -14,6 +14,8 @@
 
     harness.py moves stops          each step that C gives no value, and the last step beside it that has one
 
+    harness.py moves fuzzstep [--count N] [--seed S]  random programs of C whose expressions change variables
+
     harness.py moves fuzznote [--count N] [--seed S]  random programs of C with comments and the words of declarations
 
     harness.py moves fuzzedge [--count N] [--seed S]  random programs of C close to those steps
@@ -582,6 +584,9 @@ def fuzzint(count, seed):
 
 
 NO_VALUE = {
+    'value_post_past': 'int x = id(2147483647); int y = x++; printf("%d\\n", y);',
+    'value_pre_past': 'int x = id(-2147483647) - 1; int y = --x; printf("%d\\n", y);',
+    'value_unset': 'int x; if (id(0)) x = 1; int y = x++; printf("%d\\n", y);',
     'unset_element': 'int a[3]; a[0] = 1; printf("%d\\n", a[id(1)]);',
     'unset_row': 'int a[2][2]; a[0][0] = 1; printf("%d\\n", a[id(1)][0]);',
     'unset_name': 'int x; if (id(0)) x = 1; printf("%d\\n", x);',
@@ -609,6 +614,26 @@ NO_VALUE = {
     'size_zero': 'int n = id(0); int a[n]; printf("%d\\n", 5);',
 }
 VALUE = {
+    'length': 'int a[4] = {0}; int i = 1; int n = sizeof(a) / sizeof(a[0]); printf("%d\\n", n + i);',
+    'length_rows': 'int k = id(3); int a[2][5]; unsigned v[k]; a[1][4] = 7; for (unsigned i = 0; i < sizeof(v) / sizeof(v[0]); i++) v[i] = i; printf("%d\\n", (int)(sizeof(a) / sizeof(a[0]) + v[2]));',
+    'value_post': 'int x = 5; int y = x++; printf("%d\\n", x); printf("%d\\n", y);',
+    'value_pre': 'int x = 5; int y = ++x; printf("%d\\n", x); printf("%d\\n", y);',
+    'value_post_down': 'unsigned x = 0; unsigned y = x--; printf("%u\\n", x); printf("%u\\n", y);',
+    'value_pre_down': 'unsigned x = 0; unsigned y = --x; printf("%u\\n", x); printf("%u\\n", y);',
+    'value_assign': 'int x = 5, z; int y = (x = x + 1) * 2; z = (x = 9); printf("%d\\n", x); printf("%d\\n", y); printf("%d\\n", z);',
+    'value_assign_op': 'int x = 5; int y = (x += 3) + 1; unsigned u = 3; int z = (u <<= 2) > 11; printf("%d\\n", x); printf("%d\\n", y); printf("%d\\n", z);',
+    'value_assign_converts': 'unsigned u; int y = (u = -1) > 0; printf("%d\\n", y); printf("%u\\n", u);',
+    'value_in_test': 'int n = 3; while (n--) printf("%d\\n", n); printf("%d\\n", n);',
+    'value_in_test_assign': 'int n = 20; while ((n = n / 2) != 0) printf("%d\\n", n);',
+    'value_in_index': 'int a[4]; int i = 0; a[i++] = 7; a[i++] = 8; printf("%d\\n", a[0]); printf("%d\\n", a[1]); printf("%d\\n", i); printf("%d\\n", a[--i]);',
+    'value_in_call': 'int x = 2; printf("%d\\n", id(x++)); printf("%d\\n", x);',
+    'value_not_run': 'int x = 1, y = 0; if (y && x++) y = 5; if (x || ++y) x += 0; printf("%d\\n", x); printf("%d\\n", y);',
+    'value_in_choice': 'int x = 1; int y = x > 0 ? x++ : x--; printf("%d\\n", x); printf("%d\\n", y);',
+    'value_two': 'int x = 1, z = 5; int y = x++ + --z; printf("%d\\n", x); printf("%d\\n", y); printf("%d\\n", z);',
+    'value_nested': 'int x, y, z; y = (x = (z = 3) + 1); printf("%d\\n", x + y + z);',
+    'value_in_for': 'int j = 9; for (int i = 0; i < 3; i++) if (j-- == 8) printf("%d\\n", i); printf("%d\\n", j);',
+    'value_moves_bound': 'int n = 6; for (int i = 0; i < n; i++) printf("%d\\n", n-- + i);',
+    'value_order_after': 'int x = 1; int y = x++ && x == 2; printf("%d\\n", y);',
     'block_alone': 'int a = 1; { int b = a + 1; printf("%d\\n", b); a = b; } { int b = 7; printf("%d\\n", a + b); }',
     'block_inside': 'for (int i = 0; i < 2; i++) { int s = i; for (int j = 0; j < 2; j++) s = s + j; { int s2 = s; if (s2 > 1) s = 9; } printf("%d\\n", s); }',
     'block_break': 'for (;;) { { int a = 3; if (a > 2) break; } } printf("%d\\n", 4);',
@@ -644,6 +669,8 @@ VALUE = {
 }
 # programs of Python that have no form in C: a stop, or a second value of a const. Beside them are some that have one
 PYTHON_STOPS = {
+    'walrus_new': 'y = (x := 5)\nprint(y)\n',
+    'walrus_order': 'x = 5\ny = ((x := 7) + x) & 0xffffffff\nprint(y)\n',
     'range_read_after': 'for i in range(3):\n    print(i)\nprint(i)\n',
     'range_end_changes': 'n = 3\nfor i in range(n):\n    n = 1\n    print(i)\n',
     'range_variable_changes': 'for i in range(3):\n    i = 7\n    print(i)\n',
@@ -664,6 +691,10 @@ PYTHON_STOPS = {
     'called': 'def f(x):\n    return x\n\n\na = 0\nprint(f(7 // a))\n',
 }
 PYTHON_GOES = {
+    'length': 'import ctypes\n\na = (ctypes.c_uint32 * 5)(1, 2)\nprint(a._length_)\n',
+    'walrus': 'x = 5\ny = (x := (x + 2) & 0xffffffff)\nprint(x)\nprint(y)\n',
+    'walrus_before': 'x = 5\ny = (x, x := (x + 1) & 0xffffffff)[0]\nprint(x)\nprint(y)\n',
+    'walrus_test': 'n = 9\nwhile (n := n // 2) != 0:\n    print(n)\n',
     'range': 'for i in range(3):\n    print(i)\n',
     'range_start': 'n = 6\nfor i in range(2, n):\n    if i == 3:\n        continue\n    if i == 5:\n        break\n    print(i)\n',
     'range_signed': 'import ctypes\n\ni: ctypes.c_int32\nfor i in range(-2, 2):\n    print(i)\n',
@@ -681,6 +712,16 @@ PYTHON_GOES = {
 
 # sources of C that take a value away, or that Python reads another way
 C_ASKED = {
+    'size_runs': 'int f(int i, int a[i++])\n{\n    return i;\n}\n\nint main(void)\n{\n    int a[3];\n    return f(3, a);\n}\n',
+    'length_argument': 'int f(int a[3])\n{\n    return sizeof(a) / sizeof(a[0]);\n}\n\nint main(void)\n{\n    int a[3];\n    return f(a);\n}\n',
+    'clash_add': 'int f(int a, int b)\n{\n    return a + b;\n}\n\nint main(void)\n{\n    int x = 1, y = 0;\n    int a[3] = {1, 2, 3};\n    y = x++ + x;\n    return y + a[0] + f(x, y);\n}\n',
+    'clash_twice': 'int f(int a, int b)\n{\n    return a + b;\n}\n\nint main(void)\n{\n    int x = 1, y = 0;\n    int a[3] = {1, 2, 3};\n    y = x++ + x++;\n    return y + a[0] + f(x, y);\n}\n',
+    'clash_self': 'int f(int a, int b)\n{\n    return a + b;\n}\n\nint main(void)\n{\n    int x = 1, y = 0;\n    int a[3] = {1, 2, 3};\n    x = x++;\n    return y + a[0] + f(x, y);\n}\n',
+    'clash_pre': 'int f(int a, int b)\n{\n    return a + b;\n}\n\nint main(void)\n{\n    int x = 1, y = 0;\n    int a[3] = {1, 2, 3};\n    x = ++x + 1;\n    return y + a[0] + f(x, y);\n}\n',
+    'clash_index': 'int f(int a, int b)\n{\n    return a + b;\n}\n\nint main(void)\n{\n    int x = 1, y = 0;\n    int a[3] = {1, 2, 3};\n    a[x] = x++;\n    return y + a[0] + f(x, y);\n}\n',
+    'clash_call': 'int f(int a, int b)\n{\n    return a + b;\n}\n\nint main(void)\n{\n    int x = 1, y = 0;\n    int a[3] = {1, 2, 3};\n    y = f(x++, x);\n    return y + a[0] + f(x, y);\n}\n',
+    'clash_op': 'int f(int a, int b)\n{\n    return a + b;\n}\n\nint main(void)\n{\n    int x = 1, y = 0;\n    int a[3] = {1, 2, 3};\n    x += x++;\n    return y + a[0] + f(x, y);\n}\n',
+    'const_value': 'int main(void)\n{\n    const int x = 1;\n    int y = x++;\n    return y;\n}\n',
     "const": "int main(void)\n{\n    const int x = 1;\n    x = 2;\n    return 0;\n}\n",
     "const_step": "int main(void)\n{\n    const int x = 1;\n    x++;\n    return 0;\n}\n",
     "const_element": "int main(void)\n{\n    const int a[2] = {1, 2};\n    a[1] = 2;\n    return 0;\n}\n",
@@ -847,6 +888,60 @@ def marks(path):
     return collections.Counter(re.findall(r"\b(const|register|static|inline|extern)\b", COMMENTS.sub(" ", path.read_text(encoding="utf-8"))))
 
 
+def fuzzstep(count, seed):
+    """Random programs of C whose expressions change variables: steps before and after, and assignments as values. No
+    expression reads a variable that another part of it changes, since C gives that no value."""
+    for at in range(count):
+        dice = random.Random("step %d %d" % (seed, at))
+        types = {"a": "int", "b": "int", "c": "int", "u": "unsigned", "v": "unsigned"}
+        lines = ["    int a = %d, b = %d, c = %d;" % tuple(dice.randrange(-9, 9) for _ in range(3)), "    unsigned u = %du, v = %du;" % (dice.choice(EDGES), dice.choice(EDGES)),
+                 "    int t[8] = {3, 1, 4, 1, 5, 9, 2, 6};", "    int i = 0;"]
+
+        def part(free, depth):
+            """An expression that takes its variables out of `free`, so that no two parts share one."""
+            pick = dice.random()
+            if not free or pick < 0.15:
+                return str(dice.randrange(1, 9))
+            x = free.pop(dice.randrange(len(free)))
+            if pick < 0.35:
+                return x
+            if pick < 0.55:
+                return x + dice.choice(["++", "--"])
+            if pick < 0.70:
+                return "(" + dice.choice(["++", "--"]) + x + ")"
+            if depth <= 0:
+                return x
+            if pick < 0.80:
+                return "(%s %s %s)" % (x, dice.choice(["+=", "-=", "^=", "&="]), part(free, depth - 1))
+            if pick < 0.90:
+                return "(%s = %s %% 1009)" % (x, whole(free, depth - 1))
+            return "(%s %s 0 %s %s : %s)" % (x, dice.choice("<>"), "?", part(free, depth - 1), part(free, depth - 1))
+
+        def whole(free, depth):
+            return "(" + " ".join([part(free, depth)] + ["%s %s" % (dice.choice(["+", "-", "^", "&", "<", "=="]), part(free, depth)) for _ in range(dice.randrange(1, 3))]) + ")"
+
+        for step in range(dice.randrange(5, 11)):
+            pick = dice.random()
+            free = list(types)
+            if pick < 0.45:
+                x = free.pop(dice.randrange(len(free)))
+                lines.append("    %s = %s %% 1009;" % (x, whole(free, 2)))
+            elif pick < 0.60:
+                lines.append("    if (%s %s %s)" % (whole(free[:2], 1), dice.choice(["&&", "||"]), whole(free[:3], 1)))
+                lines.append("        c = c / 2;")
+            elif pick < 0.72:
+                lines.append("    t[i++ & 7] = %s %% 1009;" % whole(free, 1))
+            elif pick < 0.84:
+                lines += ["    c = %d;" % dice.randrange(1, 5), "    while (c--)", "        a = (a + %s) %% 1009;" % part(["b", "u"], 0)]
+            else:
+                lines.append('    printf("%%d\\n", t[%s & 7]);' % dice.choice(["i++", "--i", "i"]))
+            for x, kind in types.items():
+                lines.append('    printf("%%%s\\n", %s);' % ("d" if kind == "int" else "u", x))
+                if kind == "int":
+                    lines.append("    %s = %s %% 1009;" % (x, x))
+        yield "fuzzstep_%d_%d" % (seed, at), "c", "#include <stdio.h>\n\nint main(void)\n{\n" + "\n".join(lines) + "\n    return 0;\n}\n"
+
+
 SUFFIX = {"c": ".c", "python": ".py"}
 
 
@@ -985,7 +1080,7 @@ def one(job):
     move = lambda a, b, x, y: subprocess.run([program, harness_lng.TABLES, a, b, str(x), str(y)], capture_output=True, text=True, timeout=120)
     ran = move(language, other, source, target)
     if ran.returncode != 0:
-        return name, "asked", [re.sub(r"^.*?: (?=line \d+: |the |python|c's )", "", line) for line in ran.stderr.splitlines()]
+        return name, "asked", [re.sub(r"^.*?\.(c|py): ", "", line) for line in ran.stderr.splitlines()]
     ran = move(other, language, target, back)
     if ran.returncode != 0:
         return name, "FAILED", ["the way back asked: " + ran.stderr[:300]]
@@ -1019,7 +1114,7 @@ def cmd_moves(a):
     made = {"transcoder": transcoder, "delight": delight, "fuzz": lambda: fuzz(a.count, a.seed),
             "fuzzpy": lambda: fuzzpy(a.count, a.seed),
             "fuzzint": lambda: fuzzint(a.count, a.seed), "fuzzarray": lambda: fuzzarray(a.count, a.seed),
-            "deep": lambda: deep(a.count, a.seed), "torture": torture, "stops": stops, "fuzznote": lambda: fuzznote(a.count, a.seed), "fuzzedge": lambda: fuzzedge(a.count, a.seed)}[a.command]()
+            "deep": lambda: deep(a.count, a.seed), "torture": torture, "stops": stops, "fuzznote": lambda: fuzznote(a.count, a.seed), "fuzzstep": lambda: fuzzstep(a.count, a.seed), "fuzzedge": lambda: fuzzedge(a.count, a.seed)}[a.command]()
     jobs = [(program, name, language, text, folder) for name, language, text in made]
     with concurrent.futures.ThreadPoolExecutor(max(2, (os.cpu_count() or 4) * 5 // 8)) as pool:
         results = list(pool.map(one, jobs))
@@ -1053,6 +1148,7 @@ def register(sub):
                        ("fuzzarray", "random programs of C with arrays"),
                        ("deep", "programs that pass the limits of Python"),
                        ("stops", "each step that C gives no value, and the last step beside it that has one"),
+                       ("fuzzstep", "random programs of C whose expressions change variables"),
                        ("fuzznote", "random programs of C with comments and the words of declarations"),
                        ("fuzzedge", "random programs of C close to the steps with no value"),
                        ("torture", "the execution tests of GCC"),
