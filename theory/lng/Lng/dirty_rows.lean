@@ -73,6 +73,7 @@ def rows : List DirtyRow := [
   ⟨"c", "an inline function, which is one for the other files too", "inline"⟩,
   ⟨"c", "__builtin_abort();", "exit"⟩,
   ⟨"c", "__builtin_exit(right);", "exit"⟩,
+  ⟨"c", "a read beside a call that changes it, from left to right", "+"⟩,
   ⟨"c", "a sum past its type, which wraps", "+"⟩,
   ⟨"python", "print(\"text\")", "sys.stdout"⟩,
   ⟨"python", "typing.Annotated[None, \"__builtin_abort\"]; os.abort()", "sys.exit"⟩,

@@ -24,7 +24,7 @@ open LngProgram LngText
 /-- The checks behind each translation that gives a target. -/
 theorem translate_ok (X : List LngLift.Crossing) (A B : Language) (s t : String) (h : translate X A B s = .ok t) :
     ∃ p, read A s = .ok p ∧ t = write B p ∧ p.safe = true ∧ faults A ++ faults B ++ repeats A ++ repeats B ++ unpaired A B = [] ∧
-      whole p ++ refused X A B p ++ refused X B A p = [] ∧ reads B (write B p) p = true ∧ reads A (write A p) p = true := by
+      unordered (leftFirst A B) p ++ whole p ++ refused X A B p ++ refused X B A p = [] ∧ reads B (write B p) p = true ∧ reads A (write A p) p = true := by
   unfold translate at h
   split at h
   · rename_i hf
@@ -60,9 +60,11 @@ theorem back (X : List LngLift.Crossing) (A B : Language) (s t : String) (h : tr
   have hf' : faults B ++ faults A ++ repeats B ++ repeats A ++ unpaired B A = [] := by
     simp only [List.append_eq_nil_iff] at hf ⊢
     exact ⟨⟨⟨⟨hf.1.1.1.2, hf.1.1.1.1⟩, hf.1.2⟩, hf.1.1.2⟩, Lng.Flavor.unpaired_symm A B hf.2⟩
-  have hr' : whole p ++ refused X B A p ++ refused X A B p = [] := by
+  have hl : leftFirst B A = leftFirst A B := Bool.or_comm _ _
+  have hr' : unordered (leftFirst B A) p ++ whole p ++ refused X B A p ++ refused X A B p = [] := by
+    rw [hl]
     simp only [List.append_eq_nil_iff] at hr ⊢
-    exact ⟨⟨hr.1.1, hr.2⟩, hr.1.2⟩
+    exact ⟨⟨⟨hr.1.1.1, hr.1.1.2⟩, hr.2⟩, hr.1.2⟩
   refine ⟨write A p, ?_, ?_⟩
   · subst ht
     unfold translate

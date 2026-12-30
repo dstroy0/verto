@@ -26,14 +26,14 @@ a sum past its type	+			signed_past	stop	6.5 p5	int a = id(2147483647); printf("
 a difference past its type	-			signed_past	stop	6.5 p5	int a = id(-2147483647); printf("%d\n", a - 2);
 a product past its type	*			signed_past	stop	6.5 p5	int a = id(65536); printf("%d\n", a * a);
 a negation past its type	-			signed_past	stop	6.5 p5	int a = id(-2147483647) - 1; printf("%d\n", -a);
-a quotient past its type	/			signed_past	stop	6.5.5 p6	int a = id(-2147483647) - 1; printf("%d\n", a / id(-1));
-a remainder whose quotient is past its type	%			signed_past	stop	6.5.5 p6	int a = id(-2147483647) - 1; printf("%d\n", a % id(-1));
+a quotient past its type	/			quotient_past	stop	6.5.5 p6	int a = id(-2147483647) - 1; printf("%d\n", a / id(-1));
+a remainder whose quotient is past its type	%			quotient_past	stop	6.5.5 p6	int a = id(-2147483647) - 1; printf("%d\n", a % id(-1));
 a step past its type	+=			signed_past	stop	6.5 p5	int a = id(2147483647); a++; printf("%d\n", a);
 a sum in an assignment past its type	+=			signed_past	stop	6.5 p5	int a = id(2147483647); a += id(1); printf("%d\n", a);
 a step past its type whose value is the one before	x++			signed_past	stop	6.5 p5	int x = id(2147483647); int y = x++; printf("%d\n", y);
 a step past its type whose value is the one after	(x = y)			signed_past	stop	6.5 p5	int x = id(-2147483647) - 1; int y = --x; printf("%d\n", y);
-a shift up of a word below 0	<<			signed_past	stop	6.5.7 p4	int a = id(-1); printf("%d\n", a << 1);
-a shift up past its type	<<			signed_past	stop	6.5.7 p4	int a = id(1); printf("%d\n", a << 31);
+a shift up of a word below 0	<<			shift_past	stop	6.5.7 p4	int a = id(-1); printf("%d\n", a << 1);
+a shift up past its type	<<			shift_past	stop	6.5.7 p4	int a = id(1); printf("%d\n", a << 31);
 a quotient by 0	/			zero_divisor	stop	6.5.5 p5	int a = id(1); printf("%d\n", a / id(0));
 a shift up by 32 or more	<<			count_past	stop	6.5.7 p3	unsigned a = 1; printf("%u\n", a << id(33));
 a shift down by a count below 0	>>			count_past	stop	6.5.7 p3	unsigned a = 8; printf("%u\n", a >> id(-1));

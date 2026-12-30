@@ -402,10 +402,14 @@ def unpaired (source target : Language) : List String :=
   if sameKeys source target then [] else [s!"the flavor in {source.name} and the one in {target.name} do not have the same keys, each of them once"]
 
 /-- Each step that C leaves open, and the answers that the transpiler can carry. `stop` ends the run in each language, and
-`ask` is a question. `extern` gives an inline function a definition for the other files. -/
+`ask` is a question. `extern` gives an inline function a definition for the other files.
+`wrap` gives a signed sum past its type its low 32 places, and `left` gives an expression the order from left to right. -/
 def openSteps : List (String × List String) :=
-  [("signed_past", ["stop"]), ("zero_divisor", ["stop"]), ("count_past", ["stop"]), ("unset_read", ["stop"]), ("index_past", ["stop"]),
-   ("size_below", ["stop"]), ("order", ["ask"]), ("inline_alone", ["ask", "extern"])]
+  [("signed_past", ["stop", "wrap"]), ("quotient_past", ["stop"]), ("shift_past", ["stop"]), ("zero_divisor", ["stop"]), ("count_past", ["stop"]), ("unset_read", ["stop"]), ("index_past", ["stop"]),
+   ("size_below", ["stop"]), ("order", ["ask", "left"]), ("inline_alone", ["ask", "extern"])]
+
+/-- The answer of a language to a step that it leaves open. -/
+def answerOf (language : Language) (step : String) : String := ((language.dirty.find? (·.step == step)).map (·.answer)).getD ""
 
 /-- The steps of C with no answer in its dirty table, or with one that the transpiler does not carry. -/
 def unanswered (language : Language) : List String :=
@@ -795,7 +799,8 @@ def Raw.holds (gap : String) : Raw → Nat
   | _ => 0
 
 /-- The forms of a language, each read once from the probe of its row. `said` holds each bridge word of a declaration with the
-word of the language. `turns` holds the words of a loop with a step. The writer keeps the functions that run as a chain
+word of the language. `turns` holds the words of a loop with a step, and `wraps`
+is 1 in the flavor of an author whose signed sums wrap. The writer keeps the functions that run as a chain
 in `chains`, and 1 in `inChain` where it writes one of them. -/
 structure Forms where
   syntax_ : Syntax_
@@ -811,6 +816,7 @@ structure Forms where
   said : List (String × String)
   remarks : Remarks
   turns : List String
+  wraps : Bool
   chains : List String := []
   inChain : Bool := false
   deriving Inhabited
@@ -843,7 +849,8 @@ def formsOf (language : Language) : Forms :=
     toInt := read language.layout.toInt
     said := markWords.map fun word => (word, (rowOf language word).side.word)
     remarks := remarksOf language
-    turns := (rowOf language "counted_loop").side.word.splitOn " " }
+    turns := (rowOf language "counted_loop").side.word.splitOn " "
+    wraps := answerOf language "signed_past" == "wrap" }
 
 /-! ## An expression to the program -/
 
@@ -907,10 +914,24 @@ def counted : Expr → Expr
   | .num _ n => .num .word (n.emod 4294967296)
   | e => e
 
+/-- A signed sum, difference or product that wraps: the low 32 places of the one on two words. -/
+def wrapping (op : Bin) (l r : Expr) : Expr := .cast .int (.bin op .word (castTo .word l) (castTo .word r))
+
+/-- The operator and the two signed sides of one that wraps. -/
+def wrapOf : Expr → Option (Bin × Expr × Expr)
+  | .cast .int (.bin op .word l r) =>
+    let side : Expr → Option Expr
+      | .cast .word e => if e.type == .int then some e else none
+      | .num .word n => some (.num .int (wrapInt n))
+      | _ => none
+    if op == .add || op == .sub || op == .mul then do return (op, ← side l, ← side r) else none
+  | _ => none
+
 /-- An operator of C on two values, after the conversions of C11 6.3.1.8. -/
-def joined (op : Bin) (l r : Expr) : Expr :=
+def joined (wraps : Bool) (op : Bin) (l r : Expr) : Expr :=
   if op.shifts then .bin op l.type l (counted r)
-  else if l.type == .int && r.type == .int then .bin op .int l r
+  else if l.type == .int && r.type == .int then
+    if wraps && (op == .add || op == .sub || op == .mul) then wrapping op l r else .bin op .int l r
   else .bin op .word (castTo .word l) (castTo .word r)
 
 def argumentsOf : Expr → List Expr
@@ -976,13 +997,14 @@ partial def exprC (forms : Forms) (names : Names) (raw : Raw) : Except String Ex
     return .at_ held.type x (← placeIn held places)
   | .bin "before" (.name x) (.name sign) =>
     let t ← changing names x
+    if forms.wraps && t == .int then .error s!"the value of {x} before a step that can wrap"
     return .post (if sign == "+" then .add else .sub) t x
   | .un "++" (.name x) =>
     let t ← changing names x
-    return .assign t x (castTo t (joined .add (.var t x) (.num .int 1)))
+    return .assign t x (castTo t (joined forms.wraps .add (.var t x) (.num .int 1)))
   | .un "--" (.name x) =>
     let t ← changing names x
-    return .assign t x (castTo t (joined .sub (.var t x) (.num .int 1)))
+    return .assign t x (castTo t (joined forms.wraps .sub (.var t x) (.num .int 1)))
   | .bin "/" (.call "sizeof" (.arg (.name x) .none)) (.call "sizeof" (.arg (.at_ y (.arg _ .none)) .none)) =>
     let held ← arrayOf names x
     -- the size of an argument is that of a pointer
@@ -1011,12 +1033,12 @@ partial def exprC (forms : Forms) (names : Names) (raw : Raw) : Except String Ex
           match op with
           | none => return .assign t x (castTo t r)
           | some word => match forms.bins.find? (fun (_, form) => match form with | .bin m _ _ => m == word | _ => false) with
-            | some (op, _) => return .assign t x (castTo t (joined op (.var t x) r))
+            | some (op, _) => return .assign t x (castTo t (joined forms.wraps op (.var t x) r))
             | none => .error ""
     for (op, form) in forms.bins do
       if let some held := form.against raw [] then
         if let (some l, some r) := (held.lookup "left", held.lookup "right") then
-          return joined op (← exprC forms names l) (← exprC forms names r)
+          return joined forms.wraps op (← exprC forms names l) (← exprC forms names r)
     for (op, form) in forms.cmps do
       if let some held := form.against raw [] then
         if let (some l, some r) := (held.lookup "left", held.lookup "right") then
@@ -1032,6 +1054,7 @@ where
   minus (op : Un) (l : Expr) : Expr :=
     match op, l with
     | .neg, .num .int n => if 0 ≤ n then .num .int (-n) else .un .neg .int l
+    | .neg, l => if forms.wraps && l.type == .int then .cast .int (.un .neg .word (castTo .word l)) else .un .neg l.type l
     | _, _ => .un op l.type l
 
 /-- A value of Python in the type `t`, where its place can give it that type. -/
@@ -1194,9 +1217,12 @@ partial def exprPython (forms : Forms) (names : Names) (raw : Raw) : Made := do
   | .un "int" l => exprPython forms names l
   | _ => .error question
 
-/-- The low 32 places of a sum, a difference or a product. An int of Python has no end, and so these places are those of
+/-- The low 32 places of a sum, a difference, a product or a negation. An int of Python has no end, and so these places are those of
 the operator on two words. -/
 partial def lowWord (forms : Forms) (names : Names) (raw : Raw) : Except String Expr := do
+  if let .un "-" l := raw then
+    if let .num .. := l then .error ""
+    return .un .neg .word (castTo .word (← exprPython forms names l).1)
   let .bin mark l r := raw | .error ""
   let some op := [("+", Bin.add), ("-", .sub), ("*", .mul)].lookup mark | .error ""
   let (l, _) ← exprPython forms names l
@@ -1812,7 +1838,7 @@ def shared (language : Language) (forms : Forms) (placed : List Placed) : Read (
           let some (e, _) ← valueOf forms place raw | return none
           if type == .word then
             return some (.update op x (if op.shifts then counted e else castTo .word e) .done, after)
-          return some (.set .int x (castTo .int (joined op (.var .int x) e)) .done, after)
+          return some (.set .int x (castTo .int (joined forms.wraps op (.var .int x) e)) .done, after)
         -- the operators of Python with one form for both types have it for a signed word too
         let same := forms.bins.lookup op == forms.binsInt.lookup op
         if type == .int && !same then
@@ -2214,7 +2240,7 @@ partial def assignmentC (forms : Forms) (nested : Bool) (placed : List Placed) :
     if Expr.calling target then return none
     match target with
     | .var .word x => return some (.update op x (if op.shifts then counted e else castTo .word e) .done, after)
-    | _ => return (← gives nested place target (joined op target e)).map (·, after)
+    | _ => return (← gives nested place target (joined forms.wraps op target e)).map (·, after)
   match placed with
   | ⟨.mark mark, _⟩ :: rest =>
     let some op := stepped mark | return none
@@ -3323,18 +3349,28 @@ def Expr.mixed (shared : List String) (writers : Std.HashSet String) : Expr → 
   | .var .. | .num .. | .none | .ref .. | .length _ => false
 
 /-- The questions of a whole source. C does not give the order of two calls in one expression, and Python does. The
-two runs thus differ where one of the calls does more than give its answer. A name also belongs to one thing alone. -/
-def whole (source : Source) : List String :=
+two runs thus differ where one of the calls does more than give its answer. An author can mean the order from left to right.
+An assignment still has none there, since its two sides are not the two sides of an operator. -/
+def unordered (left : Bool) (source : Source) : List String :=
   let writers := writers source
   let programs := source.statics :: source.main :: source.functions.map (·.body)
+  let parts := programs.flatMap fun p => (if left then assigning p else Program.parts p)
+  let mixed := parts.filter fun part => Expr.mixed (source.shared.map (·.1)) writers part.2
+  (mixed.map fun part => s!"two calls in one expression where one does more than answer: {", ".intercalate (Expr.calls part.2)}") ++
+    ((programs.flatMap Program.clashes ++ parts.flatMap fun part => Expr.clashes part.2).eraseDups.map
+      fun x => s!"{x}, which one expression changes and reads with no order in C")
+where
+  /-- The parts of each statement that gives a value to a place which another part of it can change. -/
+  assigning (p : Program) : List (Option String × Expr) :=
+    (Program.parts p).filter fun part => match part.2 with | .arg _ (.arg _ .none) => part.1.isNone | _ => false
+
+/-- The questions of a whole source that need no order. A name belongs to one thing alone. -/
+def whole (source : Source) : List String :=
+  let programs := source.statics :: source.main :: source.functions.map (·.body)
   let names := source.functions.map (·.name)
-  let mixed := (programs.flatMap Program.parts).filter fun part => Expr.mixed (source.shared.map (·.1)) writers part.2
   let variables := source.shared.map (·.1) ++ source.statics.makes ++ source.main.sets.map (·.1) ++ source.functions.flatMap (fun f => f.parameters.map (·.name) ++ f.body.sets.map (·.1))
   let absent := (programs.flatMap Program.calls).eraseDups.filter fun f => !names.contains f
   (absent.map fun f => s!"the function {f}, which the source declares and does not hold") ++
-    (mixed.map fun part => s!"two calls in one expression where one does more than answer: {", ".intercalate (Expr.calls part.2)}") ++
-    ((programs.flatMap Program.clashes ++ (programs.flatMap Program.parts).flatMap fun part => Expr.clashes part.2).eraseDups.map
-      fun x => s!"{x}, which one expression changes and reads with no order in C") ++
     ((variables.eraseDups.filter names.contains).map fun x => s!"{x}, which is a variable and a function") ++
     -- Python reads the encoding of a source from its first two lines
     (((source.notes ++ source.functions.flatMap (·.notes) ++ leading source.main).take 2).filter fun t =>
@@ -3382,13 +3418,20 @@ def oneStep (t : Ty) (x : String) : Expr → Option String
   | _ => none
 
 /-- An expression in the canonical forms of C. -/
-def rawC (forms : Forms) : Expr → Raw
+partial def rawC (forms : Forms) : Expr → Raw
   | .var _ x => .name x
   | .num t n => numberC t n
   | .bin op t left right =>
     (((if t == .word then forms.bins else forms.binsInt).lookup op).getD default).fill (gapsOf (rawC forms left) (rawC forms right))
   | .un op t left => (((if t == .word then forms.uns else forms.unsInt).lookup op).getD default).fill fun _ => rawC forms left
-  | .cast t left => (if t == .word then forms.toWord else forms.toInt).fill fun _ => rawC forms left
+  | .cast t left =>
+    -- in the flavor of an author whose sums wrap, a plain sum is that
+    match if forms.wraps then wrapOf (.cast t left) else none, t, left with
+    | some (op, l, r), _, _ => ((forms.binsInt.lookup op).getD default).fill (gapsOf (rawC forms l) (rawC forms r))
+    | none, .int, .un .neg .word (.cast .word a) =>
+      if forms.wraps && a.type == .int then ((forms.unsInt.lookup .neg).getD default).fill fun _ => rawC forms a
+      else forms.toInt.fill fun _ => rawC forms left
+    | none, _, _ => (if t == .word then forms.toWord else forms.toInt).fill fun _ => rawC forms left
   | .cmp op _ left right => ((forms.cmps.lookup op).getD default).fill (gapsOf (rawC forms left) (rawC forms right))
   | .unless left => forms.zero.fill fun _ => rawC forms left
   | .both left right => .bin "&&" (rawC forms left) (rawC forms right)
@@ -3400,7 +3443,8 @@ def rawC (forms : Forms) : Expr → Raw
   | .length x => .bin "/" (.call "sizeof" (.arg (.name x) .none)) (.call "sizeof" (.arg (.at_ x (.arg (.num 0 false "0") .none)) .none))
   | .assign t x e =>
     let raw := rawC forms e
-    match oneStep t x e with | some sign => .un sign (.name x) | none => .bin "= as a value" (.name x) raw
+    let plain := match if forms.wraps then wrapOf e else none with | some (op, l, r) => .bin op .int l r | none => e
+    match oneStep t x plain with | some sign => .un sign (.name x) | none => .bin "= as a value" (.name x) raw
   | .post op _ x => .bin beforeMark (.name x) (.name (if op == .add then "+" else "-"))
   | .arg first rest => .arg (rawC forms first) (rawC forms rest)
   | .none => .none
@@ -3452,7 +3496,13 @@ partial def rawPython (forms : Forms) : Expr → Raw
     (form (if t == .word then forms.bins else forms.binsInt)).fill (gapsOf l r)
   | .un op t left => (((if t == .word then forms.uns else forms.unsInt).lookup op).getD default).fill fun _ => rawPython forms left
   | .cast .word left => if condition left then .un "int" (testRaw forms left) else forms.toWord.fill fun _ => rawPython forms left
-  | .cast .int left => forms.toInt.fill fun _ => rawPython forms left
+  | .cast .int left =>
+    let mark : Bin → String := fun op => if op == .add then "+" else if op == .sub then "-" else "*"
+    match wrapOf (.cast .int left), left with
+    | some (op, l, r), _ => forms.toInt.fill fun _ => .bin (mark op) (rawPython forms l) (rawPython forms r)
+    | none, .un .neg .word (.cast .word a) =>
+      if a.type == .int then forms.toInt.fill fun _ => .un "-" (rawPython forms a) else forms.toInt.fill fun _ => rawPython forms left
+    | none, _ => forms.toInt.fill fun _ => rawPython forms left
   | .pick t test yes no =>
     let (a, b) := pair forms t yes no
     .pick true (testRaw forms test) a b
@@ -3914,6 +3964,9 @@ def refused (crossings : List LngLift.Crossing) (source target : Language) (prog
     | .error refusals => refusals
     | .ok j => if ((rows target).getD j default).side.transpiler == word then [] else [s!"{word} lifts to another row"]
 
+/-- 1 where an author means the order from left to right in one of the two languages. -/
+def leftFirst (source target : Language) : Bool := answerOf source "order" == "left" || answerOf target "order" == "left"
+
 /-- The source in the language of `target`, or each question and each refusal. -/
 def translate (crossings : List LngLift.Crossing) (source target : Language) (text : String) : Except (List String) String :=
   match faults source ++ faults target ++ repeats source ++ repeats target ++ unpaired source target with
@@ -3921,7 +3974,7 @@ def translate (crossings : List LngLift.Crossing) (source target : Language) (te
     match read source text with
     | .error questions => .error questions
     | .ok program =>
-      match whole program ++ refused crossings source target program ++ refused crossings target source program with
+      match unordered (leftFirst source target) program ++ whole program ++ refused crossings source target program ++ refused crossings target source program with
       | [] =>
         if program.safe && reads target (write target program) program && reads source (write source program) program then
           .ok (write target program)

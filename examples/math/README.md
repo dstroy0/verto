@@ -43,6 +43,7 @@ python utils/test/harness.py moves fuzzedge --count 150
 python utils/test/harness.py moves fuzznote --count 200
 python utils/test/harness.py moves fuzzstep --count 200
 python utils/test/harness.py moves fuzzfile --count 200
+python utils/test/harness.py moves fuzzwrap --count 200
 python utils/test/harness.py moves stops
 ```
 

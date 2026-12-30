@@ -16,6 +16,8 @@
 
     harness.py moves fuzzfile [--count N] [--seed S]  random programs of C whose functions share variables
 
+    harness.py moves fuzzwrap [--count N] [--seed S]  random programs of C in the flavor whose signed sums wrap
+
     harness.py moves fuzzstep [--count N] [--seed S]  random programs of C whose expressions change variables
 
     harness.py moves fuzznote [--count N] [--seed S]  random programs of C with comments and the words of declarations
@@ -727,6 +729,35 @@ C_FILES = {
     'file_again': '#include <stdio.h>\n\nint x;\nint x;\n\nint main(void)\n{\n    printf("%d\\n", x);\n    return 0;\n}\n',
 }
 
+# a source in the flavor that takes an expression from left to right, and the same source with that order written out
+C_LEFT = {
+    'add': ('#include <stdio.h>\n\nint x = 1;\n\nint f(void)\n{\n    x = x * 3 + 7;\n    return x % 5;\n}\n\nint g(void)\n{\n    return x;\n}\n\nint h(int a, int b)\n{\n    return a * 10 - b;\n}\n\nint main(void)\n{\n    int y = 0;\n    int z = 4;\n    y = x + f();\n    printf("%d\\n", y);\n    printf("%d\\n", x);\n    printf("%d\\n", z);\n    return 0;\n}\n', '#include <stdio.h>\n\nint x = 1;\n\nint f(void)\n{\n    x = x * 3 + 7;\n    return x % 5;\n}\n\nint g(void)\n{\n    return x;\n}\n\nint h(int a, int b)\n{\n    return a * 10 - b;\n}\n\nint main(void)\n{\n    int y = 0;\n    int z = 4;\n    int p = x; y = p + f();\n    printf("%d\\n", y);\n    printf("%d\\n", x);\n    printf("%d\\n", z);\n    return 0;\n}\n'),
+    'calls': ('#include <stdio.h>\n\nint x = 1;\n\nint f(void)\n{\n    x = x * 3 + 7;\n    return x % 5;\n}\n\nint g(void)\n{\n    return x;\n}\n\nint h(int a, int b)\n{\n    return a * 10 - b;\n}\n\nint main(void)\n{\n    int y = 0;\n    int z = 4;\n    y = g() + f();\n    printf("%d\\n", y);\n    printf("%d\\n", x);\n    printf("%d\\n", z);\n    return 0;\n}\n', '#include <stdio.h>\n\nint x = 1;\n\nint f(void)\n{\n    x = x * 3 + 7;\n    return x % 5;\n}\n\nint g(void)\n{\n    return x;\n}\n\nint h(int a, int b)\n{\n    return a * 10 - b;\n}\n\nint main(void)\n{\n    int y = 0;\n    int z = 4;\n    int p = g(); y = p + f();\n    printf("%d\\n", y);\n    printf("%d\\n", x);\n    printf("%d\\n", z);\n    return 0;\n}\n'),
+    'calls_other': ('#include <stdio.h>\n\nint x = 1;\n\nint f(void)\n{\n    x = x * 3 + 7;\n    return x % 5;\n}\n\nint g(void)\n{\n    return x;\n}\n\nint h(int a, int b)\n{\n    return a * 10 - b;\n}\n\nint main(void)\n{\n    int y = 0;\n    int z = 4;\n    y = f() - g();\n    printf("%d\\n", y);\n    printf("%d\\n", x);\n    printf("%d\\n", z);\n    return 0;\n}\n', '#include <stdio.h>\n\nint x = 1;\n\nint f(void)\n{\n    x = x * 3 + 7;\n    return x % 5;\n}\n\nint g(void)\n{\n    return x;\n}\n\nint h(int a, int b)\n{\n    return a * 10 - b;\n}\n\nint main(void)\n{\n    int y = 0;\n    int z = 4;\n    int p = f(); y = p - g();\n    printf("%d\\n", y);\n    printf("%d\\n", x);\n    printf("%d\\n", z);\n    return 0;\n}\n'),
+    'op': ('#include <stdio.h>\n\nint x = 1;\n\nint f(void)\n{\n    x = x * 3 + 7;\n    return x % 5;\n}\n\nint g(void)\n{\n    return x;\n}\n\nint h(int a, int b)\n{\n    return a * 10 - b;\n}\n\nint main(void)\n{\n    int y = 0;\n    int z = 4;\n    x += f();\n    printf("%d\\n", y);\n    printf("%d\\n", x);\n    printf("%d\\n", z);\n    return 0;\n}\n', '#include <stdio.h>\n\nint x = 1;\n\nint f(void)\n{\n    x = x * 3 + 7;\n    return x % 5;\n}\n\nint g(void)\n{\n    return x;\n}\n\nint h(int a, int b)\n{\n    return a * 10 - b;\n}\n\nint main(void)\n{\n    int y = 0;\n    int z = 4;\n    int p = x; x = p + f();\n    printf("%d\\n", y);\n    printf("%d\\n", x);\n    printf("%d\\n", z);\n    return 0;\n}\n'),
+    'step': ('#include <stdio.h>\n\nint x = 1;\n\nint f(void)\n{\n    x = x * 3 + 7;\n    return x % 5;\n}\n\nint g(void)\n{\n    return x;\n}\n\nint h(int a, int b)\n{\n    return a * 10 - b;\n}\n\nint main(void)\n{\n    int y = 0;\n    int z = 4;\n    y = z++ + z;\n    printf("%d\\n", y);\n    printf("%d\\n", x);\n    printf("%d\\n", z);\n    return 0;\n}\n', '#include <stdio.h>\n\nint x = 1;\n\nint f(void)\n{\n    x = x * 3 + 7;\n    return x % 5;\n}\n\nint g(void)\n{\n    return x;\n}\n\nint h(int a, int b)\n{\n    return a * 10 - b;\n}\n\nint main(void)\n{\n    int y = 0;\n    int z = 4;\n    int p = z; z = z + 1; y = p + z;\n    printf("%d\\n", y);\n    printf("%d\\n", x);\n    printf("%d\\n", z);\n    return 0;\n}\n'),
+    'steps': ('#include <stdio.h>\n\nint x = 1;\n\nint f(void)\n{\n    x = x * 3 + 7;\n    return x % 5;\n}\n\nint g(void)\n{\n    return x;\n}\n\nint h(int a, int b)\n{\n    return a * 10 - b;\n}\n\nint main(void)\n{\n    int y = 0;\n    int z = 4;\n    y = z++ - z++;\n    printf("%d\\n", y);\n    printf("%d\\n", x);\n    printf("%d\\n", z);\n    return 0;\n}\n', '#include <stdio.h>\n\nint x = 1;\n\nint f(void)\n{\n    x = x * 3 + 7;\n    return x % 5;\n}\n\nint g(void)\n{\n    return x;\n}\n\nint h(int a, int b)\n{\n    return a * 10 - b;\n}\n\nint main(void)\n{\n    int y = 0;\n    int z = 4;\n    int p = z; z = z + 1; int q = z; z = z + 1; y = p - q;\n    printf("%d\\n", y);\n    printf("%d\\n", x);\n    printf("%d\\n", z);\n    return 0;\n}\n'),
+    'arguments': ('#include <stdio.h>\n\nint x = 1;\n\nint f(void)\n{\n    x = x * 3 + 7;\n    return x % 5;\n}\n\nint g(void)\n{\n    return x;\n}\n\nint h(int a, int b)\n{\n    return a * 10 - b;\n}\n\nint main(void)\n{\n    int y = 0;\n    int z = 4;\n    y = h(z++, z);\n    printf("%d\\n", y);\n    printf("%d\\n", x);\n    printf("%d\\n", z);\n    return 0;\n}\n', '#include <stdio.h>\n\nint x = 1;\n\nint f(void)\n{\n    x = x * 3 + 7;\n    return x % 5;\n}\n\nint g(void)\n{\n    return x;\n}\n\nint h(int a, int b)\n{\n    return a * 10 - b;\n}\n\nint main(void)\n{\n    int y = 0;\n    int z = 4;\n    int p = z; z = z + 1; y = h(p, z);\n    printf("%d\\n", y);\n    printf("%d\\n", x);\n    printf("%d\\n", z);\n    return 0;\n}\n'),
+    'step_call': ('#include <stdio.h>\n\nint x = 1;\n\nint f(void)\n{\n    x = x * 3 + 7;\n    return x % 5;\n}\n\nint g(void)\n{\n    return x;\n}\n\nint h(int a, int b)\n{\n    return a * 10 - b;\n}\n\nint main(void)\n{\n    int y = 0;\n    int z = 4;\n    y = x++ + g();\n    printf("%d\\n", y);\n    printf("%d\\n", x);\n    printf("%d\\n", z);\n    return 0;\n}\n', '#include <stdio.h>\n\nint x = 1;\n\nint f(void)\n{\n    x = x * 3 + 7;\n    return x % 5;\n}\n\nint g(void)\n{\n    return x;\n}\n\nint h(int a, int b)\n{\n    return a * 10 - b;\n}\n\nint main(void)\n{\n    int y = 0;\n    int z = 4;\n    int p = x; x = x + 1; y = p + g();\n    printf("%d\\n", y);\n    printf("%d\\n", x);\n    printf("%d\\n", z);\n    return 0;\n}\n'),
+    'three': ('#include <stdio.h>\n\nint x = 1;\n\nint f(void)\n{\n    x = x * 3 + 7;\n    return x % 5;\n}\n\nint g(void)\n{\n    return x;\n}\n\nint h(int a, int b)\n{\n    return a * 10 - b;\n}\n\nint main(void)\n{\n    int y = 0;\n    int z = 4;\n    y = x * 2 + f() * x;\n    printf("%d\\n", y);\n    printf("%d\\n", x);\n    printf("%d\\n", z);\n    return 0;\n}\n', '#include <stdio.h>\n\nint x = 1;\n\nint f(void)\n{\n    x = x * 3 + 7;\n    return x % 5;\n}\n\nint g(void)\n{\n    return x;\n}\n\nint h(int a, int b)\n{\n    return a * 10 - b;\n}\n\nint main(void)\n{\n    int y = 0;\n    int z = 4;\n    int p = x * 2; int q = f(); y = p + q * x;\n    printf("%d\\n", y);\n    printf("%d\\n", x);\n    printf("%d\\n", z);\n    return 0;\n}\n'),
+    'test': ('#include <stdio.h>\n\nint x = 1;\n\nint f(void)\n{\n    x = x * 3 + 7;\n    return x % 5;\n}\n\nint g(void)\n{\n    return x;\n}\n\nint h(int a, int b)\n{\n    return a * 10 - b;\n}\n\nint main(void)\n{\n    int y = 0;\n    int z = 4;\n    if (x == f()) y = 5; else y = 6;\n    printf("%d\\n", y);\n    printf("%d\\n", x);\n    printf("%d\\n", z);\n    return 0;\n}\n', '#include <stdio.h>\n\nint x = 1;\n\nint f(void)\n{\n    x = x * 3 + 7;\n    return x % 5;\n}\n\nint g(void)\n{\n    return x;\n}\n\nint h(int a, int b)\n{\n    return a * 10 - b;\n}\n\nint main(void)\n{\n    int y = 0;\n    int z = 4;\n    int p = x; int q = f(); if (p == q) y = 5; else y = 6;\n    printf("%d\\n", y);\n    printf("%d\\n", x);\n    printf("%d\\n", z);\n    return 0;\n}\n'),
+}
+# sources in the flavor whose signed sums wrap
+C_WRAPS = {
+    'add': '/* { dg-options "-fwrapv" } */\n#include <stdio.h>\n\nint id(int x)\n{\n    return x;\n}\n\nint main(void)\n{\n    int a = id(2147483647); int b = a + 1; printf("%d\\n", b);\n    return 0;\n}\n',
+    'sub': '/* { dg-options "-fwrapv" } */\n#include <stdio.h>\n\nint id(int x)\n{\n    return x;\n}\n\nint main(void)\n{\n    int a = id(-2147483647); printf("%d\\n", a - 5);\n    return 0;\n}\n',
+    'mul': '/* { dg-options "-fwrapv" } */\n#include <stdio.h>\n\nint id(int x)\n{\n    return x;\n}\n\nint main(void)\n{\n    int a = id(65537); printf("%d\\n", a * a * a);\n    return 0;\n}\n',
+    'neg': '/* { dg-options "-fwrapv" } */\n#include <stdio.h>\n\nint id(int x)\n{\n    return x;\n}\n\nint main(void)\n{\n    int a = id(-2147483647) - 1; printf("%d\\n", -a);\n    return 0;\n}\n',
+    'op': '/* { dg-options "-fwrapv" } */\n#include <stdio.h>\n\nint id(int x)\n{\n    return x;\n}\n\nint main(void)\n{\n    int a = id(2147483647); a += 7; printf("%d\\n", a); a -= -9; a *= 3; printf("%d\\n", a);\n    return 0;\n}\n',
+    'step': '/* { dg-options "-fwrapv" } */\n#include <stdio.h>\n\nint id(int x)\n{\n    return x;\n}\n\nint main(void)\n{\n    int a = id(2147483647); a++; printf("%d\\n", a); --a; printf("%d\\n", a);\n    return 0;\n}\n',
+    'step_value': '/* { dg-options "-fwrapv" } */\n#include <stdio.h>\n\nint id(int x)\n{\n    return x;\n}\n\nint main(void)\n{\n    int a = id(2147483647); int b = ++a; printf("%d\\n", b);\n    return 0;\n}\n',
+    'loop': '/* { dg-options "-fwrapv" } */\n#include <stdio.h>\n\nint id(int x)\n{\n    return x;\n}\n\nint main(void)\n{\n    int s = 1; for (int i = 0; i < 40; i++) s = s * 31 + i; printf("%d\\n", s);\n    return 0;\n}\n',
+    'test': '/* { dg-options "-fwrapv" } */\n#include <stdio.h>\n\nint id(int x)\n{\n    return x;\n}\n\nint main(void)\n{\n    int a = id(2147483647); if (a + 1 < a) printf("%d\\n", 1); else printf("%d\\n", 0);\n    return 0;\n}\n',
+    'constants': '/* { dg-options "-fwrapv" } */\n#include <stdio.h>\n\nint id(int x)\n{\n    return x;\n}\n\nint main(void)\n{\n    int a = 2147483647 + 1; printf("%d\\n", a + 0);\n    return 0;\n}\n',
+}
+# the flavor does not say what a quotient past its type is
+C_WRAP_STOP = '/* { dg-options "-fwrapv" } */\n#include <stdio.h>\n\nint id(int x)\n{\n    return x;\n}\n\nint main(void)\n{\n    int a = id(-2147483647) - 1; printf("%d\\n", 1); printf("%d\\n", a / id(-1));\n    return 0;\n}\n'
+
 
 def stops():
     """Each step that C gives no value, and beside it the last steps that have one. A program of Python with a stop of its
@@ -740,6 +771,12 @@ def stops():
     for number, row in enumerate(row for row in rows if row["step"]):
         name = "stops_%s_%s_%d" % ({"stop": "none", "ask": "asked"}[row["answer"]], row["step"], number)
         yield name, "c", row["probe"] + "\n" if "int main(" in row["probe"] else head % row["probe"]
+    for name, (body, _) in C_LEFT.items():
+        yield "stops_some_left_" + name, "c", body
+        yield "stops_asked_left_%s_plain" % name, "c", body
+    for name, body in C_WRAPS.items():
+        yield "stops_some_wrap_" + name, "c", body
+    yield "stops_none_wrap_quotient", "c", C_WRAP_STOP
     for name, body in C_FILES.items():
         yield "stops_some_" + name, "c", body
     for name, body in C_ASKED.items():
@@ -960,6 +997,25 @@ def fuzzfile(count, seed):
         yield "fuzzfile_%d_%d" % (seed, at), "c", "\n".join(lines) + "\n    return 0;\n}\n"
 
 
+def fuzzwrap(count, seed):
+    """Random programs of C in the flavor whose signed sums wrap. Their sums, products and negations go past the type at will."""
+    for at in range(count):
+        dice = random.Random("wrap %d %d" % (seed, at))
+        near = lambda: dice.choice([2147483647, -2147483647, 1073741824, 65536, 46341, -7, 3, 1, 0, 123456789])
+        names = ["a", "b", "c"]
+        side = lambda depth: dice.choice(names + [str(near())]) if depth <= 0 or dice.random() < 0.3 else dice.choice(
+            ["(%s %s %s)" % (side(depth - 1), dice.choice("+-*"), side(depth - 1)), "(-%s)" % dice.choice(names), "(%s & 65535)" % side(depth - 1),
+             "(int)((unsigned)%s * %du)" % (dice.choice(names), dice.choice(EDGES))])
+        lines = ["    int a = %d, b = %d, c = %d;" % (near(), near(), near()), "    unsigned u = 5;"]
+        for _ in range(dice.randrange(5, 12)):
+            pick, x = dice.random(), dice.choice(names)
+            lines.append("    " + ("%s = %s;" % (x, side(3)) if pick < 0.45 else "%s %s %s;" % (x, dice.choice(["+=", "-=", "*="]), side(1)) if pick < 0.6 else
+                                   dice.choice(["%s++;", "--%s;"]) % x if pick < 0.7 else "u = u + %s;" % side(1) if pick < 0.8 else
+                                   "for (int i = 0; i < 4; i++) %s = %s * 31 + i;" % (x, x) if pick < 0.9 else "if (%s + 1 < %s) %s = %s;" % (x, x, x, side(2))))
+            lines.append('    printf("%%d\\n", %s);' % dice.choice(names + [side(1)]))
+        yield "fuzzwrap_%d_%d" % (seed, at), "c", '/* { dg-options "-fwrapv" } */\n#include <stdio.h>\n\nint main(void)\n{\n' + "\n".join(lines) + '\n    printf("%u\\n", u);\n    return 0;\n}\n'
+
+
 def fuzzstep(count, seed):
     """Random programs of C whose expressions change variables: steps before and after, and assignments as values. No
     expression reads a variable that another part of it changes, since C gives that no value."""
@@ -1027,11 +1083,17 @@ def named(path):
 FLAVORS = {"-fgnu89-inline": "gnu89", "-std=gnu89": "gnu89", "-fwrapv": "wrapv"}
 
 
+def left_name(stem):
+    """The case of C_LEFT that a program is, or None."""
+    return stem[len("stops_some_left_"):] if stem.startswith("stops_some_left_") else None
+
+
 def flavors(path, folder):
     """The names of the dirty tables of the author of a source of C."""
+    said = sorted({FLAVORS[flag] for flag in named(path)}) if path.suffix == ".c" else []
     if folder.name != "torture":
-        return ["gnu"] if "_builtin_" in path.name else []
-    return ["gnu"] + sorted({FLAVORS[flag] for flag in named(path)})
+        return said + (["gnu"] if "_builtin_" in path.name else ["left"] if left_name(path.stem) else [])
+    return ["gnu"] + said
 
 
 def untyped(path):
@@ -1199,6 +1261,12 @@ def one(job):
         return name, "FAILED", ["the array arguments differ: %s and %s" % (dict(shapes(source)), dict(shapes(back)))]
     if name.startswith("fuzznote") and marks(source) != marks(back):
         return name, "FAILED", ["the words of the declarations differ: %s and %s" % (dict(marks(source)), dict(marks(back)))]
+    if left_name(name):
+        # no compiler has to take the order of the author, and so the same source with the order written out is the judge
+        written = folder / (name + "_written.c")
+        written.write_text(C_LEFT[left_name(name)][1], encoding="utf-8", newline="\n")
+        found = outputs(written, "c", folder) + outputs(target, other, folder)
+        return (name, "passed", [str(found[0].count("\n") + 1)]) if len(set(found)) == 1 else (name, "FAILED", [one_[-90:] for one_ in found])
     stopped = steps(source, target, back, language, folder)
     if stopped is not None:
         return (name, "stopped", []) if stopped == "" else (name, "FAILED", [stopped])
@@ -1225,7 +1293,7 @@ def cmd_moves(a):
     made = {"transcoder": transcoder, "delight": delight, "fuzz": lambda: fuzz(a.count, a.seed),
             "fuzzpy": lambda: fuzzpy(a.count, a.seed),
             "fuzzint": lambda: fuzzint(a.count, a.seed), "fuzzarray": lambda: fuzzarray(a.count, a.seed),
-            "deep": lambda: deep(a.count, a.seed), "torture": torture, "stops": stops, "fuzznote": lambda: fuzznote(a.count, a.seed), "fuzzstep": lambda: fuzzstep(a.count, a.seed), "fuzzfile": lambda: fuzzfile(a.count, a.seed), "fuzzedge": lambda: fuzzedge(a.count, a.seed)}[a.command]()
+            "deep": lambda: deep(a.count, a.seed), "torture": torture, "stops": stops, "fuzznote": lambda: fuzznote(a.count, a.seed), "fuzzstep": lambda: fuzzstep(a.count, a.seed), "fuzzwrap": lambda: fuzzwrap(a.count, a.seed), "fuzzfile": lambda: fuzzfile(a.count, a.seed), "fuzzedge": lambda: fuzzedge(a.count, a.seed)}[a.command]()
     jobs = [(program, name, language, text, folder) for name, language, text in made]
     with concurrent.futures.ThreadPoolExecutor(max(2, (os.cpu_count() or 4) * 5 // 8)) as pool:
         results = list(pool.map(one, jobs))
@@ -1263,6 +1331,7 @@ def register(sub):
                        ("deep", "programs that pass the limits of Python"),
                        ("stops", "each step that C gives no value, and the last step beside it that has one"),
                        ("fuzzfile", "random programs of C whose functions share variables"),
+                       ("fuzzwrap", "random programs of C in the flavor whose signed sums wrap"),
                        ("fuzzstep", "random programs of C whose expressions change variables"),
                        ("fuzznote", "random programs of C with comments and the words of declarations"),
                        ("fuzzedge", "random programs of C close to the steps with no value"),

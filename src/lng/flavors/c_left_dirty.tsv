@@ -1,0 +1,2 @@
+defect	symbol	form	refuses	step	answer	clause	probe
+a read beside a call that changes it, from left to right	+			order	left	6.5 p3	int x = 1; int f(void) { x = 9; return 1; } int main(void) { return x + f(); }
