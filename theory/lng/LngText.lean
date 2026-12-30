@@ -327,6 +327,7 @@ structure Defect where
   refuses : String
   step : String
   answer : String
+  key : String
   deriving Inhabited
 
 /-- A language: its canonical table, the table of its operators on signed words, its dirty table and its layout. -/
@@ -353,7 +354,7 @@ def rowsOf (text : String) : List Row :=
     ⟨⟨cell "transpiler", cell "word", cell "witness"⟩, cell "type", cell "probe", cell "expected"⟩
 
 def dirtyOf (text : String) : List Defect :=
-  (tableOf text).map fun cell => ⟨cell "defect", cell "symbol", cell "form", cell "refuses", cell "step", cell "answer"⟩
+  (tableOf text).map fun cell => ⟨cell "defect", cell "symbol", cell "form", cell "refuses", cell "step", cell "answer", cell "key"⟩
 
 def crossingsOf (text : String) : List LngLift.Crossing :=
   (tableOf text).map fun cell => ⟨cell "word", cell "type", cell "anchor", cell "target"⟩
@@ -376,6 +377,29 @@ the flavor takes the place of each row with the same defect, and of each row for
 def flavored (language : Language) (flavor : List Defect) : Language :=
   let steps := (flavor.map (·.step)).filter (· != "")
   { language with dirty := flavor ++ language.dirty.filter fun d => !steps.contains d.step && !flavor.any (·.defect == d.defect) }
+
+/-- The forms of an author in a language, each with its key. -/
+def keyed (language : Language) : List (String × String) := (language.dirty.filter (·.key != "")).map fun d => (d.key, d.defect)
+
+/-- The key of a form of an author. -/
+def keyOf (language : Language) (form : String) : Option String := ((keyed language).find? (·.2 == form)).map (·.1)
+
+/-- The form of an author for a key. -/
+def formOf (language : Language) (key : String) : Option String := (keyed language).lookup key
+
+/-- A form of an author in `source`, as the form with the same key in `target`. -/
+def carry (source target : Language) (form : String) : Option String := (keyOf source form).bind (formOf target)
+
+/-- 1 where the forms of an author in two languages are the same set of keys, with no key and no form twice. -/
+def sameKeys (source target : Language) : Bool :=
+  let ours := keyed source
+  let theirs := keyed target
+  decide (ours.map (·.1)).Nodup && decide (ours.map (·.2)).Nodup && decide (theirs.map (·.1)).Nodup && decide (theirs.map (·.2)).Nodup &&
+    ours.all (fun f => (theirs.map (·.1)).contains f.1) && theirs.all (fun f => (ours.map (·.1)).contains f.1)
+
+/-- The refusal where the forms of an author do not go to the other language and back. -/
+def unpaired (source target : Language) : List String :=
+  if sameKeys source target then [] else [s!"the flavor in {source.name} and the one in {target.name} do not have the same keys, each of them once"]
 
 /-- Each step that C leaves open, and the answers that the transpiler can carry. `stop` ends the run in each language, and
 `ask` is a question. `extern` gives an inline function a definition for the other files. -/
@@ -1420,8 +1444,11 @@ partial def filled (gaps : Gaps) (form : List Char) : List Char :=
 
 def fillForm (form : String) (gaps : Gaps) : String := String.ofList (filled gaps form.toList)
 
-/-- The defect that `placed` starts with, as the form that takes its place. -/
-def mended (language : Language) (syntax_ : Syntax_) (placed : List Placed) : Option (List Placed) :=
+/-- The mark of a statement that the author writes in the form of the key `key` of a flavor. -/
+def flavorMark (key : String) : String := "flavor " ++ key
+
+/-- The defect that `placed` starts with, as the form that takes its place, with the mark of its key where it has one. -/
+def mended (language : Language) (syntax_ : Syntax_) (placed : List Placed) : Option (List Placed × List String) :=
   let place := placeOf placed
   let types := [typeWord language .word, typeWord language .int]
   language.dirty.findSome? fun d =>
@@ -1432,7 +1459,7 @@ def mended (language : Language) (syntax_ : Syntax_) (placed : List Placed) : Op
         -- an expression that takes the place of a gap keeps its parentheses
         let kept : List (String × Raw) := gaps.raws.map fun held => (held.1, Raw.name ("(" ++ held.2.shown ++ ")"))
         let form := fillForm d.form { gaps with raws := kept }
-        some ((tokensOf syntax_.block form).map (fun p => { p with place := place }) ++ after)
+        some ((tokensOf syntax_.block form).map (fun p => { p with place := place }) ++ after, ((keyOf language d.defect).map flavorMark).toList)
 
 /-- What a Python source says whose stops are the steps that C gives no value. -/
 def markSaid : String := "C11 gives some steps no value, and this program stops at each of them."
@@ -2317,18 +2344,18 @@ partial def statementC (language : Language) (forms : Forms) (nested : Bool) (de
     -- a function that the source does not have can be another name of one of the library
     if let ⟨.name f, _⟩ :: ⟨.mark "(", _⟩ :: _ := placed then
       if (called (← get).functions f).isNone && depth < 6 then
-        if let some again := mended language forms.syntax_ placed then
+        if let some (again, marks) := mended language forms.syntax_ placed then
           modify ({ · with rest := again })
-          return ← statementC language forms nested (depth + 1)
+          return underMarks marks (← statementC language forms nested (depth + 1))
     match ← simpleC language forms nested placed with
     | some (program, after) =>
       modify ({ · with rest := after })
       return program
     | none =>
       if (← get).holes.length == mark && depth < 6 then
-        if let some again := mended language forms.syntax_ placed then
+        if let some (again, marks) := mended language forms.syntax_ placed then
           modify ({ · with rest := again })
-          return ← statementC language forms nested (depth + 1)
+          return underMarks marks (← statementC language forms nested (depth + 1))
       asked forms placed mark
 
 /-- The statements of a part of a `for`, with a comma between each two. -/
@@ -2986,8 +3013,9 @@ partial def statementPython (language : Language) (forms : Forms) (nested : Bool
     | some (_, _) => question
     | none =>
       if (← get).holes.length == mark && depth < 6 then
-        if let some again := mended language forms.syntax_ line.words then
-          return ← statementPython language forms nested (depth + 1) { line with words := again } rest
+        if let some (again, marks) := mended language forms.syntax_ line.words then
+          let (program, after) ← statementPython language forms nested (depth + 1) { line with words := again } rest
+          return (underMarks marks program, after)
       question
 where
   /-- The line that notes the start of a loop of C, or its step. -/
@@ -3586,7 +3614,19 @@ partial def linesFrom (w : Writer) (margin : String) : Program → List String �
     let value := (if w.block && fresh && t == .word then w.single e else w.value e).shown
     let line := if fresh then w.declares t x value else x ++ " = " ++ value ++ w.stop
     one line rest (x :: known)
-  | .marks ws rest, known => linesFrom { w with marks := ws } margin rest known
+  | .marks ws rest, known =>
+    let row := ws.findSome? fun mark => w.language.dirty.find? fun d => d.key != "" && flavorMark d.key == mark
+    match row, row.bind fun row => formOf w.language row.key, Program.split rest with
+    | some row, some own, some (one, more) =>
+      -- the statement in the form of its author
+      let (lines, known) := linesFrom { w with marks := [] } "" one known
+      let line := lines.headD ""
+      let said := match startsAs w.forms.syntax_ (bare (tokensOf w.block row.form)) (tokensOf w.block line) {} with
+        | some (gaps, []) => fillForm own gaps
+        | _ => line
+      let (others, after) := linesFrom { w with marks := [] } margin more known
+      ((margin ++ said) :: others, after)
+    | _, _, _ => linesFrom { w with marks := ws } margin rest known
   | .note b t rest, known =>
     let (lines, after) := linesFrom { w with marks := [] } margin rest known
     ((if b then String.singleton besideSign ++ noteLine w.forms.remarks true margin t else margin ++ noteLine w.forms.remarks false margin t) :: lines, after)
@@ -3863,6 +3903,12 @@ def repeats (language : Language) : List String :=
 tables of those operators. -/
 def refused (crossings : List LngLift.Crossing) (source target : Language) (program : Source) : List String :=
   program.words.eraseDups.flatMap fun (t, word) =>
+    if word.startsWith "flavor " then
+      -- the flavor of an author has a form on each side
+      [source, target].filterMap fun (language : Language) =>
+        if language.dirty.any fun d => d.key != "" && flavorMark d.key == word then none
+        else some s!"{language.name} has no form for the {word}"
+    else
     let rows := fun (language : Language) => if t == .int then language.signed else language.rows
     match LngLift.lift crossings ((rows source).map (·.side)) ((rows target).map (·.side)) source.name target.name word with
     | .error refusals => refusals
@@ -3870,7 +3916,7 @@ def refused (crossings : List LngLift.Crossing) (source target : Language) (prog
 
 /-- The source in the language of `target`, or each question and each refusal. -/
 def translate (crossings : List LngLift.Crossing) (source target : Language) (text : String) : Except (List String) String :=
-  match faults source ++ faults target ++ repeats source ++ repeats target with
+  match faults source ++ faults target ++ repeats source ++ repeats target ++ unpaired source target with
   | [] =>
     match read source text with
     | .error questions => .error questions

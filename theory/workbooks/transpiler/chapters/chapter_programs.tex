@@ -39,7 +39,8 @@ table & what it holds \\
 \item \textbf{Each step that C leaves open has a row}, with its symbol, its paragraph of C11, its answer, and a program that comes to it. The answer \texttt{stop} ends the run in each language, and \texttt{ask} is a question. With no row for a step, the transpiler does not run.
 \item \textbf{Each author and each institution has a flavor.} \texttt{\_\allowbreak{}\_\allowbreak{}builtin\_\allowbreak{}abort} is of GNU, and C has no such name. A row of a flavor takes the place of a row of its language.
 \item \textbf{An option of a compiler is a flavor too.} \texttt{-\allowbreak{}fgnu89-\allowbreak{}inline} answers which definition a call of an inline function uses. \texttt{-\allowbreak{}fwrapv} answers a sum past its type with one that wraps, and the transpiler does not carry that answer yet.
-\item \textbf{The C of the way back is canonical}, and it needs no flavor.
+\item \textbf{A flavor is there on the other side too.} The tables \texttt{c\_\allowbreak{}gnu} and \texttt{python\_\allowbreak{}gnu} have rows with one key. The program keeps the key of each statement in the form of an author, and the writer takes the form of the other table. \texttt{\_\allowbreak{}\_\allowbreak{}builtin\_\allowbreak{}abort();} is \texttt{typing.\allowbreak{}Annotated[None, "\_\allowbreak{}\_\allowbreak{}builtin\_\allowbreak{}abort"]; os.\allowbreak{}abort()} in Python, and it comes back as itself. An \texttt{abort();} beside it stays \texttt{abort();}.
+\item \textbf{A row with no key} has one canonical form for more than one way to write it, and the way back gives that form. The transpiler does not run where the two tables have different keys, a key twice or a form twice. The theorem \texttt{flavor\_\allowbreak{}bijective} needs no more than that.
 \item \textbf{The tests take their cases from the rows}, and no other list has them.
 \end{itemize}
 
@@ -217,7 +218,7 @@ part & what it holds \\
 
 {\small
 \setlength{\tabcolsep}{6pt}
-\begin{longtable}{>{\RaggedRight\arraybackslash}p{\dimexpr0.3323\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.3206\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.3470\linewidth-2\tabcolsep\relax}}
+\begin{longtable}{>{\RaggedRight\arraybackslash}p{\dimexpr0.3319\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.3123\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.3559\linewidth-2\tabcolsep\relax}}
 \toprule
 theorem & file & what it says \\
 \midrule
@@ -225,6 +226,8 @@ theorem & file & what it says \\
 \texttt{translated\_\allowbreak{}outputs} & \texttt{Lng/\allowbreak{}moves.\allowbreak{}lean} & the source and the target read as one program, and it ends the same way in C and in Python \\
 \texttt{one\_\allowbreak{}to\_\allowbreak{}one}, \texttt{back}, \texttt{same\_\allowbreak{}source} & \texttt{Lng/\allowbreak{}moves.\allowbreak{}lean} & the way back gives the canonical source, and two sources with one target read as one program \\
 \texttt{same\_\allowbreak{}outputs} & \texttt{Lng/\allowbreak{}meaning.\allowbreak{}lean} & a program has no value in C exactly where it has none in Python \\
+\texttt{flavor\_\allowbreak{}bijective} & \texttt{Lng/\allowbreak{}moves.\allowbreak{}lean} & the forms of an author in the two languages are one to one, for each translation that gives a target \\
+\texttt{carry\_\allowbreak{}back}, \texttt{carry\_\allowbreak{}injective}, \texttt{carry\_\allowbreak{}surjective} & \texttt{Lng/\allowbreak{}flavor.\allowbreak{}lean} & a form comes back as itself, two forms never become one, and each form there comes from one here \\
 \texttt{signed\_\allowbreak{}c} & \texttt{Lng/\allowbreak{}meaning.\allowbreak{}lean} & where C gives a signed operator a value, that value is the relation of its anchor \\
 \texttt{exact\_\allowbreak{}fit}, \texttt{count\_\allowbreak{}range} & \texttt{Lng/\allowbreak{}meaning.\allowbreak{}lean} & the check of a signed result, and the check of a count, stop in both languages at the same words \\
 \bottomrule
@@ -272,7 +275,7 @@ Each comment must be in the target and in the C of the way back, character for c
 \section{\texorpdfstring{Open}{Open}}
 
 \begin{enumerate}
-\item \textbf{A flavor does not come back.} A source in the flavor of GNU comes back in canonical C. A row needs a key that the tables of two languages share. The flavor of an author is then there on the other side too. The answer \texttt{ask} for an order belongs to the codebase, and no flavor can give another one yet.
+\item \textbf{An answer of a codebase.} \texttt{x + f()} where \texttt{f} changes \texttt{x} needs an order, and a sum past its type can wrap in the flavor of its author. The transpiler reads such an answer, and it carries neither yet.
 \item \textbf{A stop that Python gives.} No form of C stops as Python does, and so each such stop is a question. A form of C with a check of its own answers it.
 \item \textbf{The layout of a source does not cross.} The writer gives each program its own blank lines and margins. On a line of its own, \texttt{x++} comes back as \texttt{x = x + 1}, which does the same there.
 \item \textbf{A step of an element as a value.} \texttt{y = a[i]++} is a question, since the forms of Python take a variable alone. So is the first size of an argument that runs an expression, as in \texttt{int a[i++]}.

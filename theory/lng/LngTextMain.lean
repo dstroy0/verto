@@ -5,8 +5,8 @@ import LngText
 
     lng_text <folder of the tables> <from> <to> <source> <target> [<flavor>]
 
-A flavor is the dirty table of an author or an institution, `flavors/<from>_<flavor>_dirty.tsv` in the folder. Its rows go
-over those of the language of the source.
+A flavor is the dirty table of an author or an institution, `flavors/<language>_<flavor>_dirty.tsv` in the folder. Its rows go
+over those of the language. Each of the two languages can have one, and a key in both of them carries a form across.
 
 It reads the source, and writes the target. It exits with 1 where the source has a hole or a lift refuses. It then
 prints each one and writes nothing.
@@ -26,9 +26,16 @@ def main (words : List String) : IO UInt32 := do
     | IO.eprintln "usage: lng_text <folder of the tables> <from> <to> <source> <target> [<flavor>]"; return 2
   let crossings := crossingsOf (← IO.FS.readFile s!"{folder}/transpiler_lng.tsv")
   let mut origin ← languageOf folder fromName
+  let mut other ← languageOf folder toName
   for name in flavor do
-    origin := flavored origin (dirtyOf (← IO.FS.readFile s!"{folder}/flavors/{fromName}_{name}_dirty.tsv"))
-  match translate crossings origin (← languageOf folder toName) (← IO.FS.readFile source) with
+    let own : System.FilePath := s!"{folder}/flavors/{fromName}_{name}_dirty.tsv"
+    let there : System.FilePath := s!"{folder}/flavors/{toName}_{name}_dirty.tsv"
+    if !(← own.pathExists) && !(← there.pathExists) then
+      IO.eprintln s!"lng_text has no flavor {name}"
+      return 2
+    if ← own.pathExists then origin := flavored origin (dirtyOf (← IO.FS.readFile own))
+    if ← there.pathExists then other := flavored other (dirtyOf (← IO.FS.readFile there))
+  match translate crossings origin other (← IO.FS.readFile source) with
   | .ok text =>
     IO.FS.writeFile target text
     return 0

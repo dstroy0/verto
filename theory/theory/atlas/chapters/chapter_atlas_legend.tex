@@ -174,6 +174,18 @@ A comment and a word such as \texttt{const} change no output, and they say what 
 hold them. The sign of a comment lifts to the sign of the other language, and its text does not change. The program holds
 each of them, and so the theorem \texttt{one\_to\_one} holds for them too.
 
+An author has forms that a canonical language does not have. The dirty table of the author holds them, and a key joins each
+form to the form of the same author in another language. Let $c_{L,M}$ take a form of the author in $L$ to the form in $M$
+with the same key.
+
+\begin{theorem}[\texttt{flavor\_bijective}]
+Let $T_{L,M}(s) = t$. Then $c_{L,M}$ is a bijection between the forms of the author in $L$ and those in $M$, and $c_{M,L}$
+is its inverse.
+\end{theorem}
+
+The translation checks the two conditions of the theorem: the two tables have the same keys, and no key or form is there
+twice. The program of the source keeps the key of each form. By \texttt{one\_to\_one}, the target has the same keys.
+
 The functions of a source can share variables. A call starts with the values that they have, and the caller has the values
 that the call leaves. Each other variable belongs to one call alone.
 

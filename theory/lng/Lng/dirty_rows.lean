@@ -73,7 +73,9 @@ def rows : List DirtyRow := [
   ⟨"c", "__builtin_abort();", "exit"⟩,
   ⟨"c", "__builtin_exit(right);", "exit"⟩,
   ⟨"c", "a sum past its type, which wraps", "+"⟩,
-  ⟨"python", "print(\"text\")", "sys.stdout"⟩
+  ⟨"python", "print(\"text\")", "sys.stdout"⟩,
+  ⟨"python", "typing.Annotated[None, \"__builtin_abort\"]; os.abort()", "sys.exit"⟩,
+  ⟨"python", "typing.Annotated[None, \"__builtin_exit\"]; sys.exit(right)", "sys.exit"⟩
 ]
 
 def probes : List (String × String) := [

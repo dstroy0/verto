@@ -666,6 +666,7 @@ PYTHON_STOPS = {
     'called': 'def f(x):\n    return x\n\n\na = 0\nprint(f(7 // a))\n',
 }
 PYTHON_GOES = {
+    "builtin_flavor": "import os\nimport sys\nimport typing\n\nx = 3\nif x < 2:\n    typing.Annotated[None, \"__builtin_abort\"]; os.abort()\nif x < 1:\n    os.abort()\nprint(x)\ntyping.Annotated[None, \"__builtin_exit\"]; sys.exit(3)\n",
     'file': 'x = 5\n\n\ndef f():\n    global x\n    x = (x + 2) & 0xffffffff\n\n\ndef g():\n    return x\n\n\nf()\nprint(g())\n',
     'file_array': 'import ctypes\n\n# the row\na = (ctypes.c_uint32 * 3)()\n\n\ndef f(v):\n    a[1] = v\n\n\nf(7)\nprint(a[1])\n',
     "shapes": "\"\"\"C11 gives some steps no value, and this program stops at each of them.\"\"\"\n\nimport ctypes\n\n\ndef f(a: ctypes.c_uint32 * 2, b: ctypes.Array[ctypes.c_uint32 * 3], c: ctypes.POINTER(ctypes.c_uint32)):\n    c[0] = a[1]\n    b[1][2] = 7\n\n\n"
@@ -709,6 +710,7 @@ C_ASKED = {
 
 # whole sources of C with variables outside the functions
 C_FILES = {
+    "builtin_both": "#include <stdlib.h>\n\nint main(void)\n{\n    int x = 4;\n    if (x < 3)\n        __builtin_abort(); // of GNU\n    if (x < 2)\n        abort(); // of C\n    exit(x);\n}\n",
     "inline": "#include <stdio.h>\n\nextern inline int f(int x)\n{\n    return x + 1;\n}\n\nstatic inline int g(int x)\n{\n    return f(x);\n}\n\nint main(void)\n{\n    printf(\"%d\\n\", g(1));\n    return 0;\n}\n",
     'builtin_abort': '#include <stdio.h>\n\nint main(void)\n{\n    int x = 3;\n    if (x != 3)\n        __builtin_abort ();\n    for (int i = 0; i < 2; i++)\n        if (i > 5) __builtin_abort();\n    printf("%d\\n", x);\n    return 0;\n}\n',
     'builtin_abort_runs': 'int main(void)\n{\n    __builtin_abort ();\n}\n',
@@ -879,6 +881,11 @@ def remarks(path):
             found.append("/*" + open_[:-3] + "*/")
             open_ = None
     return collections.Counter(found + ([open_] if open_ is not None else []))
+
+
+def forms(path):
+    """How often each form of GNU stands in a source of C, with no comment and no text."""
+    return collections.Counter(re.findall(r"\b__builtin_(?:abort|exit)\b", COMMENTS.sub(" ", path.read_text(encoding="utf-8", errors="replace"))))
 
 
 def loops(path):
@@ -1166,16 +1173,19 @@ def one(job):
     back = folder / (name + "_back" + SUFFIX[language])
     source.write_bytes(text.encode("utf-8"))
     move = lambda a, b, x, y, *flavor: subprocess.run([program, harness_lng.TABLES, a, b, str(x), str(y), *flavor], capture_output=True, text=True, timeout=120)
-    # the tests of GCC are in the flavor of GNU, and what comes back from them is C alone
-    ran = move(language, other, source, target, *(flavors(source, folder) if language == "c" else []))
+    # the flavor of the author goes with the program on each trip
+    flavor = flavors(source, folder)
+    ran = move(language, other, source, target, *flavor)
     if ran.returncode != 0:
         return name, "asked", [re.sub(r"^.*?\.(c|py): ", "", line) for line in ran.stderr.splitlines()]
-    ran = move(other, language, target, back)
+    ran = move(other, language, target, back, *flavor)
     if ran.returncode != 0:
         return name, "FAILED", ["the way back asked: " + ran.stderr[:300]]
     lost = [path.name for path in (target, back) if remarks(path) != remarks(source)]
     if lost:
         return name, "FAILED", ["the comments differ in %s: %s" % (lost, dict((remarks(source) - remarks(folder / lost[0])) or (remarks(folder / lost[0]) - remarks(source))))]
+    if language == "c" and forms(source) != forms(back):
+        return name, "FAILED", ["the flavor of the author differs: %s and %s" % (dict(forms(source)), dict(forms(back)))]
     if language == "c" and loops(source) != loops(back):
         return name, "FAILED", ["the loops differ: %s and %s" % (dict(loops(source)), dict(loops(back)))]
     if name.startswith(("fuzznote", "fuzzarray", "stops")) and language == "c" and shapes(source) != shapes(back):

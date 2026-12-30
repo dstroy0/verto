@@ -27,7 +27,8 @@ The transpiler maps the intent of a codebase to the canonical language, and a di
 - **Each step that C leaves open has a row**, with its symbol, its paragraph of C11, its answer, and a program that comes to it. The answer `stop` ends the run in each language, and `ask` is a question. With no row for a step, the transpiler does not run.
 - **Each author and each institution has a flavor.** `__builtin_abort` is of GNU, and C has no such name. A row of a flavor takes the place of a row of its language.
 - **An option of a compiler is a flavor too.** `-fgnu89-inline` answers which definition a call of an inline function uses. `-fwrapv` answers a sum past its type with one that wraps, and the transpiler does not carry that answer yet.
-- **The C of the way back is canonical**, and it needs no flavor.
+- **A flavor is there on the other side too.** The tables `c_gnu` and `python_gnu` have rows with one key. The program keeps the key of each statement in the form of an author, and the writer takes the form of the other table. `__builtin_abort();` is `typing.Annotated[None, "__builtin_abort"]; os.abort()` in Python, and it comes back as itself. An `abort();` beside it stays `abort();`.
+- **A row with no key** has one canonical form for more than one way to write it, and the way back gives that form. The transpiler does not run where the two tables have different keys, a key twice or a form twice. The theorem `flavor_bijective` needs no more than that.
 - **The tests take their cases from the rows**, and no other list has them.
 
 ## The steps with no value
@@ -151,6 +152,8 @@ A source reads as a program with no text of any language in it. These parts carr
 | `translated_outputs` | `Lng/moves.lean` | the source and the target read as one program, and it ends the same way in C and in Python |
 | `one_to_one`, `back`, `same_source` | `Lng/moves.lean` | the way back gives the canonical source, and two sources with one target read as one program |
 | `same_outputs` | `Lng/meaning.lean` | a program has no value in C exactly where it has none in Python |
+| `flavor_bijective` | `Lng/moves.lean` | the forms of an author in the two languages are one to one, for each translation that gives a target |
+| `carry_back`, `carry_injective`, `carry_surjective` | `Lng/flavor.lean` | a form comes back as itself, two forms never become one, and each form there comes from one here |
 | `signed_c` | `Lng/meaning.lean` | where C gives a signed operator a value, that value is the relation of its anchor |
 | `exact_fit`, `count_range` | `Lng/meaning.lean` | the check of a signed result, and the check of a count, stop in both languages at the same words |
 
@@ -185,7 +188,7 @@ Each comment must be in the target and in the C of the way back, character for c
 
 ## Open
 
-1. **A flavor does not come back.** A source in the flavor of GNU comes back in canonical C. A row needs a key that the tables of two languages share. The flavor of an author is then there on the other side too. The answer `ask` for an order belongs to the codebase, and no flavor can give another one yet.
+1. **An answer of a codebase.** `x + f()` where `f` changes `x` needs an order, and a sum past its type can wrap in the flavor of its author. The transpiler reads such an answer, and it carries neither yet.
 
 2. **A stop that Python gives.** No form of C stops as Python does, and so each such stop is a question. A form of C with a check of its own answers it.
 

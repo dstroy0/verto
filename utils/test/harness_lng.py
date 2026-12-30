@@ -576,8 +576,8 @@ def cmd_round(a):
     second, again = os.path.join(folder, stem + "_second" + there), os.path.join(folder, stem + "_again" + here)
     trips = ((a.file, origin, a.target, first), (first, a.target, origin, back), (back, origin, a.target, second),
              (second, a.target, origin, again))
-    # the C that comes back is canonical, and so the flavor is that of the source alone
-    if not all(translated(program, *trip, a.flavor if at_ == 0 else None) for at_, trip in enumerate(trips)):
+    # the flavor of the author goes with the program on each trip
+    if not all(translated(program, *trip, a.flavor) for trip in trips):
         return 1
     failed = 0
 

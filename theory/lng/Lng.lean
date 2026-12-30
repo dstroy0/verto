@@ -16,4 +16,5 @@ import Lng.legend
 import Lng.dirty_rows
 import Lng.dirty
 import Lng.lift_code
+import Lng.flavor
 import Lng.moves
