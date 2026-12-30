@@ -7,7 +7,7 @@
 // Each expectation below comes from a read of its input, and not from a run of the tool. Each check has a clean input
 // it must pass and a broken one it must catch. A check that catches nothing looks the same as a check that cannot
 // catch.
-#include "../../../../src/lng/lng.h"
+#include "../../../../src/lng/lng_internal.h"
 #include "platform/platform.h"
 
 #include "cellularum_laboro/cellularum_laboro.h"
@@ -349,10 +349,350 @@ static void asm_row(const char *const *cells, unsigned int count)
     line_ended();
 }
 
+// the reads of a table with empty lines, of a table with none, and of a name that a table does not have
+static void reads_checked(void)
+{
+    LngNotes defects = {0};
+    LngTable table = {0};
+    line_add("");
+    line_add("word\ttype");
+    line_add("");
+    line_add("a\tthing");
+    table_of(&table, &defects);
+    expect("a table with empty lines", &defects, EMBED_NULL, 0u);
+    expect_count("a table with empty lines", table.rows, 1u);
+    unsigned int count = 7u;
+    const unsigned int *const rows = lng_rows_of(&table, "nothing", "a", &count);
+    expect_count("the rows of a column that the head does not name", (rows == EMBED_NULL) && (count == 0u), 1u);
+    LngFew operators;
+    lng_operators_of(&table, 0u, &operators);
+    expect_count("a table with no operator columns", operators.count, 0u);
+    line_add("");
+    table_of(&table, &defects);
+    expect_count("a table of empty lines alone", table.rows, 0u);
+    expect_count("a word of an empty set", (unsigned int)lng_words_has(EMBED_NULL, 0ULL, "a"), 0u);
+    LngFew words = {0};
+    lng_words_of("a__b", &words);
+    static const char *const s_parts[2] = {"a", "b"};
+    expect_words("a name with an empty part", words.word, words.count, s_parts, 2u);
+    lng_table_free(&table);
+}
+
+// the complements of a word with two rows and of a word with two operators, and an operator cell that is not 1
+static void complements_checked(void)
+{
+    static const char *const s_below[1] = {"<"};
+    static const char *const s_geq[1] = {">="};
+    static const char *const s_two[2] = {"+", "<"};
+    LngNotes defects = {0};
+    LngTable table = {0};
+    head();
+    blank("below", "doing", "", "", "", "geq", s_below, 1u);
+    blank("below", "gluing", "", "", "", "geq", s_below, 1u);
+    blank("geq", "doing", "", "", "", "below", s_geq, 1u);
+    table_of(&table, &defects);
+    lng_table_check(&table, LNG_TRANSPILER, &defects);
+    expect("a complement of a word with two rows", &defects, EMBED_NULL, 0u);
+    head();
+    blank("below", "doing", "", "", "", "geq", s_two, 2u);
+    blank("geq", "doing", "", "", "", "below", s_geq, 1u);
+    line_add("odd\tdoing\t\t\t\t\t\t\t\t\t\t2\t\t\t\t\t");
+    table_of(&table, &defects);
+    lng_table_check(&table, LNG_TRANSPILER, &defects);
+    static const char *const s_wanted[3] = {
+        "odd has 2 under <, where an operator cell has 1 or nothing",
+        "below complements geq, and >= does not negate + <",
+        "geq complements below, and + < does not negate >=",
+    };
+    expect("an operator with no complement, and a cell that is not 1", &defects, s_wanted, 3u);
+    lng_notes_ended(&defects);
+    lng_table_free(&table);
+}
+
+// the words that the word map `text` lists checked against `things`, `doings` and `gluings`, at most one of each
+static void word_map_expected(const char *label, const char *text, const char *thing, const char *doing,
+                              const char *gluing)
+{
+    LngWords got[3] = {{EMBED_NULL, 0ULL}, {EMBED_NULL, 0ULL}, {EMBED_NULL, 0ULL}};
+    const char *const wanted[3] = {thing, doing, gluing};
+    lng_gnascor_lists(text, &got[0], &got[1], &got[2]);
+    for (unsigned int type = 0u; type < 3u; type += 1u)
+    {
+        expect_words(label, got[type].word, got[type].count, &wanted[type], (wanted[type] != EMBED_NULL) ? 1u : 0u);
+        lng_words_ended(&got[type]);
+    }
+}
+
+// a word map with each shape of a line and of a name, and the word maps that lack a heading
+static void word_maps_checked(void)
+{
+    word_map_expected("a word map",
+                      "**Thing words.**\n| type | words |\n| --- | --- |\n|---|---|\n"
+                      "| a | `one`, `Two`, `three |\n| broken\n"
+                      "**Doing words.** `add`, `s b`\n**Gluing words.** `from`. `past`.\n",
+                      "one", "add", "from");
+    word_map_expected("names with no end", "**Thing words.**\n**Doing words.** `add\n**Gluing words.** `from` `",
+                      EMBED_NULL, EMBED_NULL, "from");
+    word_map_expected("no heading", "", EMBED_NULL, EMBED_NULL, EMBED_NULL);
+    word_map_expected("one heading", "**Thing words.**", EMBED_NULL, EMBED_NULL, EMBED_NULL);
+    word_map_expected("two headings", "**Thing words.** **Doing words.** `add`", EMBED_NULL, EMBED_NULL, EMBED_NULL);
+    word_map_expected("headings in another order",
+                      "**Thing words.**\n**Gluing words.** `from`.\n**Doing words.** `add`", EMBED_NULL, EMBED_NULL,
+                      "from");
+}
+
+// a cross with another width, and an operator with two core ops
+static void crosses_checked(void)
+{
+    static const char *const s_add[1] = {"+"};
+    LngNotes defects = {0};
+    LngNotes findings = {0};
+    LngTable table = {0};
+    LngTable hol = {0};
+    head();
+    blank("word", "thing", "32", "0", "unsigned int", "", EMBED_NULL, 0u);
+    blank("add", "doing", "", "", "", "", s_add, 1u);
+    table_of(&table, &defects);
+    hol_head();
+    hol_row("u16_t", "type", "16", "0", "word", "", "");
+    hol_row("add", "core op", "", "", "", "", "1");
+    hol_row("plus", "core op", "", "", "add", "", "1");
+    table_of(&hol, &defects);
+    lng_hol_check(&table, &hol, &defects, &findings);
+    static const char *const s_width[1] = {"u16_t is 16 bits signed 0 and crosses to word, which is 32 bits signed 0"};
+    static const char *const s_gap[1] = {"the transpiler's word is 32 bits signed 0, and no high order type is"};
+    expect("a cross with another width", &defects, s_width, 1u);
+    expect("a cross with another width", &findings, s_gap, 1u);
+    lng_notes_ended(&defects);
+    lng_notes_ended(&findings);
+
+    // an operator goes through the word that its core op names, and a word of a target alone is no word for it
+    LngTable words = {0};
+    const char *word = EMBED_NULL;
+    hol_head();
+    hol_row("plus", "core op", "", "", "add", "", "1");
+    table_of(&hol, &defects);
+    line_add("word\ttype\ttarget\tanchor");
+    line_add("add\tdoing\tqasm\tother");
+    line_add("add\tdoing\t\tadd");
+    table_of(&words, &defects);
+    const char *const crossed[1] = {lng_g_anchor(&hol, &words, "+", &word)};
+    expect_texts("a core op that names its word", crossed, 1u, &(const char *const){"add"}, 1u);
+    line_add("word\ttype\ttarget\tanchor");
+    line_add("add\tdoing\tqasm\tother");
+    table_of(&words, &defects);
+    expect_count("a word of a target alone", lng_g_anchor(&hol, &words, "+", &word) == EMBED_NULL, 1u);
+    lng_table_free(&words);
+    lng_table_free(&hol);
+    lng_table_free(&table);
+}
+
+// a transition with a bit on one side alone, an arrow left out, a state with two transitions, and the anchors that
+// give no word
+static void transitions_checked(void)
+{
+    static const char s_matrix[] = "the state-transition matrix";
+    static const char *const s_rows[7][11] = {
+        {"half", s_matrix, "lead", "busy", "1", "0", "-", "-", "=", "-", "*>"},
+        {"pass", s_matrix, "lead", "rite", "1", "0", "0", "1", "0", "1", ""},
+        {"wait", s_matrix, "busy", "wait", "-", "-", "-", "-", "-", "-", "*>"},
+        {"wait", s_matrix, "dual", "wait", "1", "1", "-", "-", "-", "-", "*>"},
+        {"tilt", s_matrix, "dual", "lead", "1", "1", "1", "0", "=", "0", "->"},
+        {"cold", s_matrix, "lead", "void", "1", "0", "0", "0", "0", "=", "->"},
+        {"none", s_matrix, "void", "void", "0", "0", "0", "0", "", "=", "->"},
+    };
+    LngNotes defects = {0};
+    LngNotes findings = {0};
+    LngTable matrix = {0};
+    LngTable words = {0};
+    asm_head(1);
+    for (unsigned int row = 0u; row < 7u; row += 1u)
+    {
+        asm_row(s_rows[row], 11u);
+    }
+    table_of(&matrix, &defects);
+    lng_asm_check(&matrix, &defects, &findings);
+    static const char *const s_arrow[1] = {
+        "lead to rite in the state-transition matrix is written no arrow and its bits give x>"};
+    static const char *const s_state[1] = {"wait is a state and also the mnemonic of busy to wait in the "
+                                           "state-transition matrix, dual to wait in the state-transition matrix"};
+    expect("an arrow left out", &defects, s_arrow, 1u);
+    expect("a state with two transitions", &findings, s_state, 1u);
+    lng_notes_ended(&defects);
+    lng_notes_ended(&findings);
+
+    // a word of a target gives no anchor, and two words with one anchor give none
+    const char *left = EMBED_NULL;
+    const char *right = EMBED_NULL;
+    line_add("word\ttype\ttarget\tanchor");
+    line_add("set\tdoing\t\tcopy");
+    line_add("x\tdoing\tqasm\tinvert");
+    line_add("not\tdoing\t\tinvert");
+    table_of(&words, &defects);
+    expect_count("an anchor beside a word of a target", (unsigned int)lng_asm_form(&words, &matrix, 4u, &left, &right),
+                 1u);
+    line_add("word\ttype\ttarget\tanchor");
+    line_add("set\tdoing\t\tcopy");
+    line_add("not\tdoing\t\tinvert");
+    line_add("flip\tdoing\t\tinvert");
+    table_of(&words, &defects);
+    for (unsigned int row = 0u; row < 7u; row += 1u)
+    {
+        expect_count("a transition with no form", (unsigned int)lng_asm_form(&words, &matrix, row, &left, &right), 0u);
+    }
+    lng_table_free(&words);
+    lng_table_free(&matrix);
+}
+
+// the target of a path with separators of both kinds, and of a name alone
+static void targets_checked(void)
+{
+    char target[16];
+    const char *got[1] = {target};
+    static const char *const s_name[1] = {"c"};
+    static const char *const s_alone[1] = {"README"};
+    lng_target_of("a/b\\c.tsv", target, EMBED_SIZEOF(target));
+    expect_texts("a back slash last", got, 1u, s_name, 1u);
+    lng_target_of("a\\b/c.tsv", target, EMBED_SIZEOF(target));
+    expect_texts("a slash last", got, 1u, s_name, 1u);
+    lng_target_of("README", target, EMBED_SIZEOF(target));
+    expect_texts("a name alone", got, 1u, s_alone, 1u);
+}
+
+// the probes and the expected outputs that do not go together, a type with another sign, and a row with no bridge
+static void probes_checked(void)
+{
+    static const char *const s_add[1] = {"+"};
+    LngNotes defects = {0};
+    LngNotes findings = {0};
+    LngTable bridge = {0};
+    LngTable table = {0};
+    bridge_of(&bridge, &defects);
+    language_head();
+    line_add("int\ttype\t\tprobe\t\tcc\t\t\t\t\t32\t0\tword\t\t\t\t\t\t");
+    line_add("+\tcore op\t\t\t5\tcc\t\t\t\t\t\t\tadd\t\t\t1\t\t\t");
+    table_of(&table, &defects);
+    lng_target_check(&bridge, EMBED_NULL, &table, "c", &defects, &findings);
+    static const char *const s_apart[3] = {
+        "c's int has a probe and no expected output",
+        "c's + has an expected output, and the ladder's cases give a relation's outputs",
+        "c's + bridges to add, which gsm reads as add, and has no probe",
+    };
+    expect("probes and outputs apart", &defects, s_apart, 3u);
+    lng_notes_ended(&defects);
+    language_head();
+    line_add("long\ttype\t\t\t32 1\tcc\t\t\t\t\t32\t1\tword\t\t\t\t\t\t");
+    table_of(&table, &defects);
+    lng_target_check(&bridge, EMBED_NULL, &table, "c", &defects, &findings);
+    static const char *const s_sign[2] = {
+        "c's long has an expected output and no probe",
+        "c's long is 32 bits signed 1 and bridges to word, which is 32 bits signed 0",
+    };
+    expect("a type with another sign", &defects, s_sign, 2u);
+    expect("a type with another sign", &findings, EMBED_NULL, 0u);
+    lng_notes_ended(&defects);
+
+    language_head();
+    language_row("+", "core op", "", "cc", "", "", "add", s_add, 1u);
+    language_row("+=", "core op", "", "cc", "", "", "", EMBED_NULL, 0u);
+    table_of(&table, &defects);
+    const LngTable *const tables[1] = {&table};
+    static const char *const s_names[1] = {"c"};
+    lng_targets_holes(tables, s_names, 1u, &defects, &findings);
+    static const char *const s_lean[3] = {
+        "theorem add : True := trivial",
+        "theorem a\xc2\xb2"
+        "b : True := trivial",
+        "theorem \xc2\xab"
+        "c\xc2\xbb",
+    };
+    LngWords theorems = {EMBED_NULL, 0ULL};
+    lng_theorem_names(s_lean, 3u, &theorems);
+    static const char *const s_theorems[3] = {"add",
+                                              "a\xc2\xb2"
+                                              "b",
+                                              "c"};
+    expect_words("a name with a character of two bytes", theorems.word, theorems.count, s_theorems, 3u);
+    lng_target_proofs(&table, "c", "Lng/c_lng.lean", &theorems, &findings);
+    expect("a row with no bridge", &defects, EMBED_NULL, 0u);
+    expect("a row with no bridge", &findings, EMBED_NULL, 0u);
+    lng_words_ended(&theorems);
+    lng_table_free(&table);
+    lng_table_free(&bridge);
+}
+
+// The refusal `name`, which ends the run with 2. A run that comes back from it ends with 3. The shell of the test reads
+// the exit and the reason
+static int refusal_run(const char *name)
+{
+    static const char *const s_suffixes[9] = {"a", "b", "c", "d", "e", "f", "g", "h", "i"};
+    static const char *const s_tables[1] = {"_lng.tsv"};
+    static const char *const s_folders[1] = {"src"};
+    LngNotes notes = {0};
+    LngPaths found[9];
+    if (lng_same(name, "pool"))
+    {
+        (void)lng_taken(EMBED_NULL);
+    }
+    if (lng_same(name, "word"))
+    {
+        LngWord word;
+        lng_word_set(&word, s_line_bytes[0], LNG_WORD_BYTES);
+    }
+    if (lng_same(name, "record"))
+    {
+        char small[4];
+        VerbaLinea line = mmgr_line_over(small, EMBED_SIZEOF(small));
+        mmgr_line_put(&line, "a long text");
+        lng_word_kept(&line);
+    }
+    if (lng_same(name, "few"))
+    {
+        LngFew few = {0};
+        for (unsigned int at = 0u; at <= LNG_FEW_MAX; at += 1u)
+        {
+            lng_few_add(&few, "a", 1u);
+        }
+    }
+    if (lng_same(name, "suffixes"))
+    {
+        lng_files_ending(s_folders, 1u, s_suffixes, 9u, found);
+    }
+    if (lng_same(name, "text"))
+    {
+        unsigned long long size = 0ULL;
+        mmgr_line_put(lng_note_line(&notes), "a note");
+        lng_note_ended(&notes);
+        (void)lng_notes_bytes(&notes, &size);
+    }
+    if (lng_same(name, "walk"))
+    {
+        lng_files_ending(s_folders, 1u, s_tables, 1u, found);
+    }
+    if (lng_same(name, "runtime"))
+    {
+        // the runtime does not start, and the second lift asks for no second start
+        LngTable none = {0};
+        static const char *const s_stopped[2] = {
+            "the Lean runtime did not start, and no lift goes through add",
+            "the Lean runtime did not start, and no lift goes through sub",
+        };
+        const char *const one = lng_lift(&none, &none, "c", &none, "py", "add", &notes);
+        const char *const other = lng_lift(&none, &none, "c", &none, "py", "sub", &notes);
+        expect("a lift with no runtime", &notes, s_stopped, 2u);
+        expect_count("a lift with no runtime", (one == EMBED_NULL) && (other == EMBED_NULL), 1u);
+        lng_notes_ended(&notes);
+        return (s_failures != 0u) ? 1 : 0;
+    }
+    return 3;
+}
+
 int program_main(int argc, char **argv)
 {
-    (void)argc;
-    (void)argv;
+    if (argc > 1)
+    {
+        return refusal_run(argv[1]);
+    }
     LngNotes defects = {0};
     LngNotes findings = {0};
     LngTable table = {0};
@@ -912,6 +1252,13 @@ int program_main(int argc, char **argv)
     lng_table_free(&matrix);
     lng_table_free(&hol);
     lng_table_free(&table);
+    reads_checked();
+    complements_checked();
+    word_maps_checked();
+    crosses_checked();
+    transitions_checked();
+    targets_checked();
+    probes_checked();
     {
         VerbaLinea *const output_line = platform_line_out();
         mmgr_line_decimal(output_line, s_failures, 1u);

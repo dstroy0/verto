@@ -8,6 +8,12 @@
 # test with it and with the Lean runtime. cc compiles each C source first.
 #
 #     utils/test/src/lng/lng_check_test.sh
+#
+# The program lng_check builds with the same objects. It runs on the tables of the tree, and on copies of them with one
+# fault each. lng_check_faults.c gives the faults of the system.
+#
+# With LNG_COVERAGE=1, only the sources of src/lng get the counters of gcov. The counts stay beside the objects, and
+# lng_coverage.sh reads them.
 set -u
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -18,6 +24,16 @@ OUT="$TOP/build/lng"
 # The objects hold machine code and not LTO data. The linker of leanc cannot read the LTO data of gcc. It then finds no
 # main in the objects and links the main of a Lean tool in its place
 OBJECTS="$OUT/lng_check_test_objects"
+COVERAGE="${LNG_COVERAGE:-}"
+PROGRAM="$OUT/lng_check_test"
+CHECKER="$OUT/lng_check_tested"
+if [ -n "$COVERAGE" ]; then
+    OBJECTS="$OUT/lng_coverage_objects"
+    PROGRAM="$OUT/lng_check_test_coverage"
+    CHECKER="$OUT/lng_check_coverage"
+    # the counts of an earlier run do not add to this one
+    rm -rf "$OBJECTS"
+fi
 LNG="$TOP/theory/lng"
 mkdir -p "$OUT" "$OBJECTS"
 
@@ -31,7 +47,7 @@ ARCHIVE="$LNG/.lake/build/lib/Lng_LngLift.a"
 # EXACT_TYPES_PLATFORM_PROGRAM holds flags, sources and libraries in one list. Each flag goes to every compile, each
 # source becomes an object, and each library goes to the link
 flags=(-I "$LEAN_PREFIX/include")
-sources=("$HERE/lng_check_test.c" "$TOP/src/lng/lng.c" "$TOP/src/lng/lng_lift.c" "${FILE_DEFS_FORMATS[@]}")
+sources=("$HERE/lng_check_test.c" "$HERE/lng_check_faults.c" "$TOP/src/lng/lng.c" "$TOP/src/lng/lng_lift.c" "$TOP/src/lng/lng_check.c" "${FILE_DEFS_FORMATS[@]}")
 libraries=()
 program=("${EXACT_TYPES_PLATFORM_PROGRAM[@]}")
 at=0
@@ -58,16 +74,114 @@ if [ "$(uname -s)" = Linux ]; then
     entry=(-Wl,--allow-multiple-definition)
 fi
 
+if [ -n "$COVERAGE" ]; then
+    flags+=(-DLNG_COVERAGE)
+    libraries+=("$(cc -print-file-name=libgcov.a)")
+fi
+# the functions whose faults lng_check_faults.c gives
+wraps=()
+for name in kfile_lines_read kfile_lines_table platform_text_bytes platform_folder_listed initialize_Lng_LngLift platform_process_ended; do
+    wraps+=("-Wl,--wrap=$name")
+done
+
 objects=()
+checked=()
 place=0
+# each processor has one compile at a time
+LANES="$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)"
+lanes=()
+lane_ended() {
+    wait "${lanes[0]}" || { echo "  build failed: a source did not compile"; exit 2; }
+    lanes=("${lanes[@]:1}")
+}
 for source in "${sources[@]}"; do
     # the place in front of the name keeps two sources with one name apart
     object="$OBJECTS/${place}_$(basename "${source%.c}").o"
-    cc -std=c11 "${PLATFORM_LINUX_WORDS[@]+"${PLATFORM_LINUX_WORDS[@]}"}" -O2 -Wall -Wextra "${flags[@]}" -c -o "$object" "$source" ||
-        { echo "  build failed: $(basename "$source") did not compile"; exit 2; }
-    objects+=("$object")
+    built=(-O2)
+    case "$COVERAGE$source" in
+    1"$TOP"/src/lng/*) built=(-O0 -g --coverage -fprofile-update=atomic -fprofile-abs-path) ;;
+    esac
+    cc -std=c11 "${PLATFORM_LINUX_WORDS[@]+"${PLATFORM_LINUX_WORDS[@]}"}" -Wall -Wextra "${flags[@]}" "${built[@]}" -c -o "$object" "$source" &
+    lanes+=("$!")
+    [ "${#lanes[@]}" -lt "$LANES" ] || lane_ended
+    # each program has the entry of its own source
+    case "$source" in
+    */lng_check.c) checked+=("$object") ;;
+    */lng_check_test.c) objects+=("$object") ;;
+    *) objects+=("$object"); checked+=("$object") ;;
+    esac
     place=$((place + 1))
 done
-"$LEAN_PREFIX/bin/leanc" -o "$OUT/lng_check_test" "${objects[@]}" "$ARCHIVE" \
-    "${entry[@]+"${entry[@]}"}" "${libraries[@]+"${libraries[@]}"}" || { echo "  build failed: lng_check_test did not link"; exit 2; }
-"$OUT/lng_check_test"
+while [ "${#lanes[@]}" -gt 0 ]; do lane_ended; done
+linked() {
+    local program="$1"
+    shift
+    "$LEAN_PREFIX/bin/leanc" -o "$program" "${wraps[@]}" "$@" "$ARCHIVE" \
+        "${entry[@]+"${entry[@]}"}" "${libraries[@]+"${libraries[@]}"}" || { echo "  build failed: $(basename "$program") did not link"; exit 2; }
+}
+linked "$PROGRAM" "${objects[@]}"
+linked "$CHECKER" "${checked[@]}"
+cd "$TOP" || exit 2
+"$PROGRAM" || exit $?
+
+failures=0
+# A run of the command after the first three words. Its exit is the second word, and its output has the third. The first
+# word is the fault of the system, or - for none
+expected() {
+    local fault="$1" code="$2" text="$3" said got
+    shift 3
+    [ "$fault" = - ] && fault=""
+    said="$(LNG_FAULT="$fault" "$@" 2>&1)"
+    got=$?
+    if [ "$got" -ne "$code" ] || [[ "$said" != *"$text"* ]]; then
+        echo "FAIL $*: exit $got and not $code, or no text: $text"
+        tail -n 3 <(echo "$said")
+        failures=$((failures + 1))
+    fi
+}
+expected - 2 "the pool gave no cell" "$PROGRAM" pool
+expected - 2 "a word passes LNG_WORD_BYTES" "$PROGRAM" word
+expected - 2 "a text passes the bound of its record" "$PROGRAM" record
+expected - 2 "passes LNG_FEW_MAX words" "$PROGRAM" few
+expected - 2 "a walk seeks more than 8 suffixes" "$PROGRAM" suffixes
+expected text 2 "the pool gave no cell for the notes" "$PROGRAM" text
+expected walk 2 "finds more paths than the first" "$PROGRAM" walk
+expected runtime 0 "" "$PROGRAM" runtime
+expected - 0 "0 defects" "$CHECKER"
+expected read 2 "src/lng/transpiler_lng.tsv could not be read" "$CHECKER"
+expected proof 0 "c has no proof file, theory/lng/Lng/c_lng.lean" "$CHECKER"
+expected lines 2 "the lines of src/lng/transpiler_lng.tsv could not be read" "$CHECKER"
+
+# a copy of what the checker reads, for one fault of its own, as the folder of the run
+TREES="$OUT/lng_check_trees"
+rm -rf "$TREES"
+tree() {
+    local top="$TREES/$1"
+    mkdir -p "$top/src/lng" "$top/utils" "$top/theory/workbooks/transpiler" "$top/theory/lng/Lng"
+    cp "$TOP"/src/lng/*_lng.tsv "$top/src/lng/"
+    cp "$TOP/theory/workbooks/transpiler/gnascor.md" "$top/theory/workbooks/transpiler/"
+    cp "$TOP"/theory/lng/Lng/{c,python}_lng.lean "$top/theory/lng/Lng/"
+    cd "$top" || exit 2
+}
+# the row of the word $2 in the table $1 with its column $3 as $4
+cell() {
+    awk -F '\t' -v OFS='\t' -v word="$2" -v column="$3" -v value="$4" \
+        'NR == 1 { for (at = 1; at <= NF; at += 1) if ($at == column) place = at } NR > 1 && $1 == word { $place = value } { print }' \
+        "src/lng/$1" > cell.tsv && mv cell.tsv "src/lng/$1"
+}
+tree anchor && cell transpiler_lng.tsv rem anchor remaindex
+expected - 1 "rem has the anchor remaindex, which the ladder has no anchor for" "$CHECKER"
+tree no_anchors && sed '1s/\tanchor\t/\tanchors\t/' "$TOP/src/lng/transpiler_lng.tsv" > src/lng/transpiler_lng.tsv
+expected - 1 "takes the anchor copy, and no one transpiler word has it" "$CHECKER"
+tree another_type && cell transpiler_lng.tsv copy type gluing
+expected - 1 "gnascor lists copy as a doing word and the table does not" "$CHECKER"
+tree of_a_target && cell transpiler_lng.tsv copy target qasm
+expected - 1 "gnascor lists copy as a doing word and the table does not" "$CHECKER"
+tree no_proofs && rm theory/lng/Lng/c_lng.lean
+expected - 0 "c has no proof file, theory/lng/Lng/c_lng.lean" "$CHECKER"
+tree no_name && cp src/lng/c_lng.tsv src/lng/_lng.tsv
+expected - 0 "_lng has no proof file" "$CHECKER"
+tree no_table && rm src/lng/gnascor_hol_lng.tsv
+expected - 2 "src/lng/gnascor_hol_lng.tsv could not be read" "$CHECKER"
+echo "$failures failures of the programs"
+[ "$failures" -eq 0 ]

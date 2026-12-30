@@ -91,10 +91,8 @@ static void lng_notes_said(LngNotes *notes, const char *mark)
     embed_word at = 0u;
     while (at < (embed_word)size)
     {
-        const char *const end = (const char *)EMBED_CALL(memor.chr, MemoriaCfg, .src = &bytes[at],
-                                                         .bytes = (embed_word)size - at, .val = '\n');
-        // each note ends at a line feed inside the text, at or above `at`
-        const embed_word length = (end != EMBED_NULL) ? (embed_word)(end - &bytes[at]) : ((embed_word)size - at);
+        const embed_word length = EMBED_CALL(cellul.span_not, CatenaFinitaCfg, .src = &bytes[at],
+                                             .cap = (embed_word)size - at, .other = "\n");
         VerbaLinea *const output_line = platform_line_out();
         mmgr_line_put(output_line, mark);
         mmgr_line_put_n(output_line, &bytes[at], length);
@@ -152,18 +150,16 @@ int program_main(int argc, char **argv)
     lng_check_read(LNG_GNASCOR);
     static char s_text_bytes[QRY_WRITER_RING_BYTES / 2ULL];
     embed_word joined = 0u;
-    KfileLinesWalk walk = {0};
-    for (unsigned int line = 0u; line < s_file.lines; line += 1u)
+    KfileLineTable gnascor = {0};
+    lng_check_lines(&s_file, LNG_GNASCOR, &gnascor);
+    for (unsigned int line = 0u; line < gnascor.lines; line += 1u)
     {
-        const char *const text_line = kfile_lines_line(&s_file, &walk, line);
-        joined = verba_textus.put(&(VerbaTextusCfg){.out = s_text_bytes,
-                                                    .cap = EMBED_SIZEOF(s_text_bytes),
-                                                    .at = joined,
-                                                    .text = (text_line != EMBED_NULL) ? text_line : ""});
+        joined = verba_textus.put(&(VerbaTextusCfg){
+            .out = s_text_bytes, .cap = EMBED_SIZEOF(s_text_bytes), .at = joined, .text = gnascor.line[line]});
         joined = verba_littera.ch(
             &(VerbaLitteraCfg){.out = s_text_bytes, .cap = EMBED_SIZEOF(s_text_bytes), .at = joined, .ch = '\n'});
     }
-    kfile_lines_walk_end(&walk);
+    kfile_line_table_free(&gnascor);
     (void)verba_finis.finish(&(VerbaFinisCfg){.out = s_text_bytes, .cap = EMBED_SIZEOF(s_text_bytes), .at = joined});
     LngWords listed[3] = {{EMBED_NULL, 0ULL}, {EMBED_NULL, 0ULL}, {EMBED_NULL, 0ULL}};
     static const char *const s_listed_type[3] = {"doing", "gluing", "thing"};
@@ -261,7 +257,8 @@ int program_main(int argc, char **argv)
         lng_word_kept(&proof_line);
         LngWords theorems = {EMBED_NULL, 0ULL};
         static KfileLines s_proof;
-        const int proven = kfile_lines_read(&s_proof, proof_path.text);
+        // a file that is not there reads as a file with no lines
+        const int proven = kfile_lines_read(&s_proof, proof_path.text) && (s_proof.lines != 0u);
         if (proven)
         {
             KfileLineTable lines = {0};

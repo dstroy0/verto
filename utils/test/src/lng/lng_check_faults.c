@@ -1,0 +1,100 @@
+// verto - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
+// SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial OR LicenseRef-Educational
+// lng_check_faults.c: the faults of the system that no input gives, for the test of the language check.
+//
+// The link gives --wrap for each function here. A call of the function then comes to its __wrap_ form in this file, and
+// the __real_ form is the function itself. The variable LNG_FAULT names the one fault of a run:
+//
+// - In read, the pages of a file do not open.
+// - In proof, the pages of a Lean file do not open.
+// - In lines, the lines of a file do not read.
+// - In text, the pool gives no cell for the text of the notes.
+// - In walk, a folder has one more file at its second listing.
+// - In runtime, the module of Lean does not start.
+//
+// With no LNG_FAULT, each call goes to the function itself. The programs of src/lng have no part of this file.
+#include <stdlib.h>
+#include <string.h>
+
+#include <lean/lean.h>
+
+#include "file_defs/kfile_lines/kfile_lines.h"
+#include "platform/platform.h"
+
+int __real_kfile_lines_read(KfileLines *file, const char *path);
+int __wrap_kfile_lines_read(KfileLines *file, const char *path);
+int __real_kfile_lines_table(KfileLines *file, KfileLineTable *table);
+int __wrap_kfile_lines_table(KfileLines *file, KfileLineTable *table);
+const char *__real_platform_text_bytes(PlatformText *text);
+const char *__wrap_platform_text_bytes(PlatformText *text);
+int __real_platform_folder_listed(const char *path, PlatformFolderEntry each, void *context);
+int __wrap_platform_folder_listed(const char *path, PlatformFolderEntry each, void *context);
+lean_object *__real_initialize_Lng_LngLift(embed_u8 builtin);
+lean_object *__wrap_initialize_Lng_LngLift(embed_u8 builtin);
+PLATFORM_NORETURN void __real_platform_process_ended(int code);
+PLATFORM_NORETURN void __wrap_platform_process_ended(int code);
+
+// 1 where LNG_FAULT names `fault`
+static int fault_given(const char *fault)
+{
+    const char *const given = getenv("LNG_FAULT");
+    return (given != EMBED_NULL) && (strcmp(given, fault) == 0);
+}
+
+int __wrap_kfile_lines_read(KfileLines *file, const char *path)
+{
+    const int stopped = fault_given("read") || (fault_given("proof") && (strstr(path, ".lean") != EMBED_NULL));
+    return stopped ? 0 : __real_kfile_lines_read(file, path);
+}
+
+int __wrap_kfile_lines_table(KfileLines *file, KfileLineTable *table)
+{
+    return fault_given("lines") ? 0 : __real_kfile_lines_table(file, table);
+}
+
+const char *__wrap_platform_text_bytes(PlatformText *text)
+{
+    return fault_given("text") ? EMBED_NULL : __real_platform_text_bytes(text);
+}
+
+int __wrap_platform_folder_listed(const char *path, PlatformFolderEntry each, void *context)
+{
+    static unsigned int s_listings = 0u;
+    const int listed = __real_platform_folder_listed(path, each, context);
+    s_listings += 1u;
+    if ((s_listings > 1u) && fault_given("walk"))
+    {
+        each(context, "one_more_lng.tsv", 0);
+    }
+    return listed;
+}
+
+lean_object *__wrap_initialize_Lng_LngLift(embed_u8 builtin)
+{
+    return fault_given("runtime")
+               ? lean_io_result_mk_error(lean_mk_io_user_error(lean_mk_string("a fault of the test")))
+               : __real_initialize_Lng_LngLift(builtin);
+}
+
+#if defined(LNG_COVERAGE)
+void __gcov_dump(void);
+
+#if defined(__linux__)
+// The libgcov of GCC calls strtol by the name that glibc 2.38 gives it. The link of Lean has an older glibc, which does
+// not have that name. For the numbers that libgcov reads, the two are the same
+long __isoc23_strtol(const char *text, char **end, int base);
+long __isoc23_strtol(const char *text, char **end, int base)
+{
+    return strtol(text, end, base);
+}
+#endif
+#endif
+
+// the counts of gcov go to their files first, as the platform ends the process with no exit of the C library
+void __wrap_platform_process_ended(int code)
+{
+#if defined(LNG_COVERAGE)
+    __gcov_dump();
+#endif
+    __real_platform_process_ended(code);
+}

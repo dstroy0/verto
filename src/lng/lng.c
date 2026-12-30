@@ -229,13 +229,25 @@ void lng_words_ended(LngWords *words)
 
 // ---- keys ----
 
+// the order of two places in a table: below 0, 0 or above 0
+static int lng_number_order(unsigned int one, unsigned int other)
+{
+    return (int)(one > other) - (int)(one < other);
+}
+
+// the bytes of the line at `text`, up to its line feed or to the `rest` bytes there
+static embed_word lng_line_length(const char *text, embed_word rest)
+{
+    return EMBED_CALL(cellul.span_not, CatenaFinitaCfg, .src = text, .cap = rest, .other = "\n");
+}
+
 // the order of two keyed rows: their keys, and then their rows
 static int lng_keyed_order(const void *left, const void *right)
 {
     const LngKeyed *const one = (const LngKeyed *)left;
     const LngKeyed *const other = (const LngKeyed *)right;
     const int order = lng_text_order(one->key.text, other->key.text, PLATFORM_TEXT_TO_TERMINATOR);
-    return (order != 0) ? order : ((one->row < other->row) ? -1 : ((one->row > other->row) ? 1 : 0));
+    return (order != 0) ? order : lng_number_order(one->row, other->row);
 }
 
 // the `count` keyed rows at `keyed` in the order of their keys, and then of their rows
@@ -392,7 +404,7 @@ static int lng_place_order(const void *left, const void *right)
     const LngPlace *const one = (const LngPlace *)left;
     const LngPlace *const other = (const LngPlace *)right;
     const int order = lng_text_order(one->text, other->text, PLATFORM_TEXT_TO_TERMINATOR);
-    return (order != 0) ? order : ((one->place < other->place) ? -1 : ((one->place > other->place) ? 1 : 0));
+    return (order != 0) ? order : lng_number_order(one->place, other->place);
 }
 
 // the cells of `line`, each a text between two tabs, counted by the jumps between its tabs
@@ -698,7 +710,7 @@ static int lng_run_order(const void *left, const void *right)
 {
     const unsigned int one = ((const LngRun *)left)->first;
     const unsigned int other = ((const LngRun *)right)->first;
-    return (one < other) ? -1 : ((one > other) ? 1 : 0);
+    return lng_number_order(one, other);
 }
 
 // a cell of the temporary tier for `count` keyed rows, which the caller gives back
@@ -897,7 +909,7 @@ static int lng_group_order(const void *left, const void *right)
     const LngGroup *const one = (const LngGroup *)left;
     const LngGroup *const other = (const LngGroup *)right;
     const int order = lng_text_order(one->words, other->words, PLATFORM_TEXT_TO_TERMINATOR);
-    return (order != 0) ? order : ((one->first < other->first) ? -1 : ((one->first > other->first) ? 1 : 0));
+    return (order != 0) ? order : lng_number_order(one->first, other->first);
 }
 
 // The synonyms of `table`, each group of more than one word a finding in `findings`. `keyed` holds room for each row
@@ -1118,8 +1130,7 @@ static unsigned long long lng_gnascor_walk(const char *text, unsigned int type, 
         {
             // the section lies before the `doing` words, and each line inside it
             const embed_word rest = (embed_word)(doings - line);
-            const char *const newline = EMBED_CALL(memor.chr, MemoriaCfg, .src = line, .bytes = rest, .val = '\n');
-            const embed_word length = (newline != EMBED_NULL) ? (embed_word)(newline - line) : rest;
+            const embed_word length = lng_line_length(line, rest);
             if ((EMBED_CALL(cellul.starts, CatenaFinitaCfg, .src = line, .cap = length, .other = "| ",
                             .ci = EMBED_FALSE)) &&
                 (EMBED_CALL(cellul.find, CatenaFinitaCfg, .src = line, .cap = length, .other = "---",
@@ -1142,12 +1153,13 @@ static unsigned long long lng_gnascor_walk(const char *text, unsigned int type, 
         }
         // the `gluing` words come after the `doing` words
         const embed_word rest = (embed_word)(gluings - doings);
-        const char *const newline = EMBED_CALL(memor.chr, MemoriaCfg, .src = doings, .bytes = rest, .val = '\n');
-        return lng_ticked(doings, (newline != EMBED_NULL) ? (embed_word)(newline - doings) : rest, words);
+        return lng_ticked(doings, lng_line_length(doings, rest), words);
     }
     const embed_word length =
         EMBED_CALL(cellul.span_not, CatenaFinitaCfg, .src = gluings, .cap = PLATFORM_TEXT_TO_TERMINATOR, .other = "\n");
-    return lng_field(gluings, length, '.', 1u, &start, &size) ? lng_ticked(&gluings[start], size, words) : 0ULL;
+    // the heading of the `gluing` words has the mark itself
+    (void)lng_field(gluings, length, '.', 1u, &start, &size);
+    return lng_ticked(&gluings[start], size, words);
 }
 
 void lng_gnascor_lists(const char *text, LngWords *thing, LngWords *doing, LngWords *gluing)
@@ -1480,11 +1492,8 @@ static void lng_key_field(const char *key, unsigned int field, LngWord *to)
 {
     embed_word start = 0u;
     embed_word size = 0u;
-    if (!lng_field(key, lng_length(key), '\x1f', field, &start, &size))
-    {
-        to->text[0] = '\0';
-        return;
-    }
+    // a key with fewer fields leaves the size at 0
+    (void)lng_field(key, lng_length(key), '\x1f', field, &start, &size);
     lng_word_set(to, &key[start], size);
 }
 
@@ -1789,10 +1798,6 @@ typedef struct
 static void lng_files_under(const char *folder, const LngWalk *walk);
 static void lng_entry_taken(const char *folder, const char *name, int folder_exists, const LngWalk *walk)
 {
-    if (lng_same(name, ".") || lng_same(name, ".."))
-    {
-        return;
-    }
     LngPath path;
     VerbaLinea path_line = mmgr_line_over(path.text, EMBED_SIZEOF(path.text));
     mmgr_line_put(&path_line, folder);
@@ -2056,8 +2061,7 @@ void lng_target_check(const LngTable *transpiler, const LngTable *compounds, con
         if (typed && (probed != expected))
         {
             VerbaLinea *const note = lng_target_note(defects, name, word);
-            mmgr_line_put(note, " has a ");
-            mmgr_line_put(note, probed ? "probe" : "expected output");
+            mmgr_line_put(note, probed ? " has a probe" : " has an expected output");
             mmgr_line_put(note, " and no ");
             mmgr_line_put(note, probed ? "expected output" : "probe");
             lng_note_ended(defects);

@@ -13,7 +13,6 @@ docs/javascript/mathjax.js	1
 docs/javascript/verto.js	25
 docs/stylesheets/verto.css	32
 repotools.toml	3
-sonar-project.properties	5
 theory/lng/Lng/any.lean	3
 theory/lng/Lng/g_lng.lean	2
 theory/lng/Lng/legend.lean	3

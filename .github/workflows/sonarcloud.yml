@@ -23,6 +23,7 @@ on:
       - "deps/**"
       - "sonar-project.properties"
       - "utils/maint/engine/clangd_database.py"
+      - "theory/lng/LngLift.lean"
       - "theory/lng/lean-toolchain"
       - ".github/workflows/sonarcloud.yml"
   workflow_dispatch:
@@ -67,6 +68,7 @@ jobs:
           prefix="$("$HOME/.elan/bin/lake" env lean --print-prefix)"
           test -f "$prefix/include/lean/lean.h"
           echo "LEAN_HEADERS=$prefix/include" >> "$GITHUB_ENV"
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
 
       # Each .c of the folders of sources gets an entry as clang compiles it, and the analyzer reads each header
       # through it. The analyzer skips the C of the tests. MMgr and embedded_types get no entry.
@@ -74,6 +76,12 @@ jobs:
         run: >-
           python -I utils/maint/engine/clangd_database.py --no-toolchain --no-headers --system "$LEAN_HEADERS"
           --under src --under includes --out build/sonarqube/compile_commands.json
+
+      # The test runs with the counters of gcov, and it stops the scan where a line or a branch has no run
+      - name: The coverage
+        run: |
+          pip install gcovr==8.9
+          bash utils/test/src/lng/lng_coverage.sh
 
       - name: SonarQube Scan
         uses: SonarSource/sonarqube-scan-action@4d1dc0c91ee400dcf8a6dddf2f705ac36542e304 # v8
