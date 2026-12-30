@@ -54,6 +54,21 @@ The C of the way back has the plain form of C in each row. The step has no value
 
 A sum of words with no sign wraps in C, and it wraps in Python. A cast to `int` of such a sum is another program than a signed sum, and the two stay apart.
 
+## The operators on 64 places
+
+The tables `c_wide.tsv` and `python_wide.tsv` have the operators on a `u64_t`, and `c_signed_wide.tsv` and `python_signed_wide.tsv` those on an `i64_t`. The witness runs each form on the edges of a word. It holds each answer to the relation, and it holds each step with no value to a stop.
+
+A form of 32 places is not always a form of 64. Python has whole numbers of any size, but `a / b` is a float, and a float holds each whole number only up to 2^53. These forms are thus of their own:
+
+| operator on two `i64_t` | form of Python |
+|---|---|
+| `a / b` | `struct.unpack("q", struct.pack("q", int(fractions.Fraction(a, b))))[0]` |
+| `a % b` | `a - b * int(fractions.Fraction(a, b))`, after the same check of the quotient |
+
+`math.fmod(a, b)` is the form of 32 places. It gives 0 for the remainder of 9007199254740993 over 2, and the answer is 1. The witness refuses it here.
+
+The transpiler does not read these four tables yet. A program with a type of 64 places is a question.
+
 ## What the author wrote for a reader
 
 Some parts of a source change no output, and they hold what its author wanted to say. Each of them crosses. The map is a set of rows in the two canonical tables, and the witness runs the probe of each one.

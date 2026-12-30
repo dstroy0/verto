@@ -1,0 +1,20 @@
+word	type	names	probe	witness	transpiler
++	core op	the sum of two signed wides, where a signed wide holds it	answer = left + right;	cc 16.1.0 -std=c11 -O0	add
+-	core op	the difference of two signed wides, where a signed wide holds it	answer = left - right;	cc 16.1.0 -std=c11 -O0	sub
+*	core op	the product of two signed wides, where a signed wide holds it	answer = left * right;	cc 16.1.0 -std=c11 -O0	mul
+/	core op	the quotient of two signed wides, cut toward 0, where a signed wide holds it	answer = left / right;	cc 16.1.0 -std=c11 -O0	div
+%	core op	the remainder of that quotient, with the sign of the first wide, where the quotient has a value	answer = left % right;	cc 16.1.0 -std=c11 -O0	rem
+&	core op	the places that hold a one in both wides	answer = left & right;	cc 16.1.0 -std=c11 -O0	bitand
+|	core op	the places that hold a one in either wide	answer = left | right;	cc 16.1.0 -std=c11 -O0	bitor
+^	core op	the places where the two wides differ	answer = left ^ right;	cc 16.1.0 -std=c11 -O0	bitxor
+<<	core op	a signed wide that is not below 0 moved up by a count below 64, where a signed wide holds it	answer = left << right;	cc 16.1.0 -std=c11 -O0	shl
+>>	core op	a signed wide moved down by a count below 64, with its sign in the empty places	answer = left >> right;	cc 16.1.0 -std=c11 -O0	shr
+-x	core op	the wide whose sum with this one is 0, where a signed wide holds it	answer = -left;	cc 16.1.0 -std=c11 -O0	neg
+~x	core op	the wide with each place inverted	answer = ~left;	cc 16.1.0 -std=c11 -O0	not
+<	core op	true where the first signed wide is less	answer = left < right;	cc 16.1.0 -std=c11 -O0	lt
+<=	core op	true where the first signed wide is not more	answer = left <= right;	cc 16.1.0 -std=c11 -O0	le
+>	core op	true where the first signed wide is more	answer = left > right;	cc 16.1.0 -std=c11 -O0	gt
+>=	core op	true where the first signed wide is not less	answer = left >= right;	cc 16.1.0 -std=c11 -O0	ge
+==	core op	true where the two wides are the same	answer = left == right;	cc 16.1.0 -std=c11 -O0	eq
+!=	core op	true where the two wides differ	answer = left != right;	cc 16.1.0 -std=c11 -O0	ne
+!x	core op	true where the wide is 0	answer = !left;	cc 16.1.0 -std=c11 -O0	unless

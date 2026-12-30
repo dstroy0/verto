@@ -75,6 +75,29 @@ The C of the way back has the plain form of C in each row. The step has no value
 
 A sum of words with no sign wraps in C, and it wraps in Python. A cast to \texttt{int} of such a sum is another program than a signed sum, and the two stay apart.
 
+\section{\texorpdfstring{The operators on 64 places}{The operators on 64 places}}
+
+The tables \texttt{c\_\allowbreak{}wide.\allowbreak{}tsv} and \texttt{python\_\allowbreak{}wide.\allowbreak{}tsv} have the operators on a \texttt{u64\_\allowbreak{}t}, and \texttt{c\_\allowbreak{}signed\_\allowbreak{}wide.\allowbreak{}tsv} and \texttt{python\_\allowbreak{}signed\_\allowbreak{}wide.\allowbreak{}tsv} those on an \texttt{i64\_\allowbreak{}t}. The witness runs each form on the edges of a word. It holds each answer to the relation, and it holds each step with no value to a stop.
+
+A form of 32 places is not always a form of 64. Python has whole numbers of any size, but \texttt{a /\allowbreak{} b} is a float, and a float holds each whole number only up to 2\textasciicircum{}53. These forms are thus of their own:
+
+{\small
+\setlength{\tabcolsep}{6pt}
+\begin{longtable}{>{\RaggedRight\arraybackslash}p{\dimexpr0.3078\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.6922\linewidth-2\tabcolsep\relax}}
+\toprule
+operator on two \texttt{i64\_\allowbreak{}t} & form of Python \\
+\midrule
+\endhead
+\texttt{a /\allowbreak{} b} & \texttt{struct.\allowbreak{}unpack("q", struct.\allowbreak{}pack("q", int(fractions.\allowbreak{}Fraction(a, b))))[0]} \\
+\texttt{a \% b} & \texttt{a -\allowbreak{} b * int(fractions.\allowbreak{}Fraction(a, b))}, after the same check of the quotient \\
+\bottomrule
+\end{longtable}
+}
+
+\texttt{math.\allowbreak{}fmod(a, b)} is the form of 32 places. It gives 0 for the remainder of 9007199254740993 over 2, and the answer is 1. The witness refuses it here.
+
+The transpiler does not read these four tables yet. A program with a type of 64 places is a question.
+
 \section{\texorpdfstring{What the author wrote for a reader}{What the author wrote for a reader}}
 
 Some parts of a source change no output, and they hold what its author wanted to say. Each of them crosses. The map is a set of rows in the two canonical tables, and the witness runs the probe of each one.

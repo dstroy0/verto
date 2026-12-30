@@ -212,49 +212,66 @@ def witness(name, path):
     return 0
 
 
-# the words that break an operator on signed words, past the cases of the ladder
-SIGNED_EDGES = (0, 1, 2, 7, 31, 0x7fffffff, 0x80000000, 0x80000001, 0xfffffff9, 0xfffffffe, 0xffffffff)
-SIGNED_CASE = {
-    "c": '{ int32_t left = (int32_t)%du; int32_t right = (int32_t)%du; int32_t answer = 0; %s printf("%%u\\n", (unsigned)answer); }',
-    "python": "import ctypes, math, struct; left = %d; right = %d; %s; print(int(answer) & 0xffffffff)"}
+# The tables of the operators apart from <name>_lng.tsv: the places of a word there, and whether its high place is a sign
+KINDS = {"signed": (32, True), "wide": (64, False), "signed_wide": (64, True)}
+# The words that break an operator, past the cases of the ladder. A float holds each whole number up to 2**53 alone, and a
+# form that goes through one breaks after that
+EDGES = {32: (0, 1, 2, 7, 31, 0x7fffffff, 0x80000000, 0x80000001, 0xfffffff9, 0xfffffffe, 0xffffffff),
+         64: (0, 1, 2, 7, 31, 63, 0x80000000, 0xffffffff, 0x100000000, (1 << 53) + 1, (1 << 62) + 1, (1 << 63) - 1, 1 << 63,
+              (1 << 63) + 1, (1 << 64) - (1 << 53) - 1, (1 << 64) - 7, (1 << 64) - 2, (1 << 64) - 1)}
+KIND_CASE = {
+    "c": '{ %(type)s left = (%(type)s)%(a)dull; %(type)s right = (%(type)s)%(b)dull; %(type)s answer = 0; %(probe)s printf("%%llu\\n", (unsigned long long)(%(word)s)answer); }',
+    "python": "left = %(x)d; right = %(y)d; %(probe)s; print(int(answer) & %(mask)d)"}
 # the same probe where C gives no value: the C program stops on a trap of gcc, and the line of Python on an error
-SIGNED_STOP = {
-    "c": "case %d: { int32_t left = (int32_t)%du; int32_t right = (int32_t)%du; int32_t answer = 0; %s return (unsigned)answer == 77u; }",
-    "python": "try:\n    left = %d; right = %d; %s\n    print('value')\nexcept (ArithmeticError, ValueError, struct.error):\n    print('stop')"}
+KIND_STOP = {
+    "c": "case %(at)d: { %(type)s left = (%(type)s)%(a)dull; %(type)s right = (%(type)s)%(b)dull; %(type)s answer = 0; %(probe)s return (%(word)s)answer == 77u; }",
+    "python": "try:\n    left = %(x)d; right = %(y)d; %(probe)s\n    print('value')\nexcept (ArithmeticError, ValueError, struct.error):\n    print('stop')"}
+PYTHON_MODULES = "import ctypes, fractions, math, struct\n"
 
 
-def signed(word):
-    """The int of a word of 32 places, read signed."""
-    return word - (1 << 32) if word & 0x80000000 else word
+def read_as(word, kind):
+    """The int of a word, as its kind reads it."""
+    places, sign = KINDS[kind]
+    return word - (1 << places) if sign and word >> (places - 1) else word
 
 
-def signed_answer(anchor, a, b):
-    """The answer of the anchor on two words read signed, or None where C gives it no value. A predicate gives 1 or 0."""
-    x, y, count = signed(a), signed(b), b % 32
+def case_of(kind, probe, a, b, at_=0):
+    """What a template of KIND_CASE or KIND_STOP takes for one case."""
+    places, sign = KINDS[kind]
+    return {"type": "%sint%d_t" % ("" if sign else "u", places), "word": "uint%d_t" % places, "a": a, "b": b, "x": read_as(a, kind),
+            "y": read_as(b, kind), "probe": probe, "mask": (1 << places) - 1, "at": at_}
+
+
+def kind_answer(anchor, a, b, kind):
+    """The answer of the anchor on two words, or None where C gives it no value. A predicate gives 1 or 0."""
+    places, sign = KINDS[kind]
+    x, y, count, mask = read_as(a, kind), read_as(b, kind), b % places, (1 << places) - 1
+    most = mask >> 1 if sign else mask
     if anchor in ("quotient", "remainder"):
         if y == 0:
             return None
         cut = abs(x) // abs(y) * (-1 if (x < 0) != (y < 0) else 1)
         # C11 6.5.5 paragraph 6: the remainder has a value only where the quotient has one
-        return None if cut > 0x7fffffff else (cut if anchor == "quotient" else x - cut * y) & 0xffffffff
+        return None if cut > most else (cut if anchor == "quotient" else x - cut * y) & mask
     if anchor == "up" and x < 0:
         return None
     answer = {"add": x + y, "take": x - y, "product": x * y, "both": x & y, "either": x | y, "differ": x ^ y, "up": x << count,
               "down": x >> count, "negate": -x, "invert": ~x, "less": x < y, "at_max": x <= y, "more": x > y,
               "at_least": x >= y, "same": x == y, "apart": x != y, "zero": x == 0}[anchor]
-    return answer & 0xffffffff if -0x80000000 <= answer <= 0x7fffffff else None
+    # a word with no sign wraps, and each of its answers has a value
+    return answer & mask if not sign or -most - 1 <= answer <= most else None
 
 
-def signed_given(name, probe, pairs, folder, stem):
+def kind_given(name, probe, pairs, folder, stem, kind):
     """The pairs with no value on which the probe gives one."""
     if not pairs:
         return []
     if name != "c":
-        body = "import ctypes, math, struct\n" + "\n".join(SIGNED_STOP[name] % (signed(a), signed(b), probe) for a, b in pairs)
+        body = PYTHON_MODULES + "\n".join(KIND_STOP[name] % case_of(kind, probe, a, b) for a, b in pairs)
         said = (RUNNERS[name][1](body, folder, stem) or "").split()
         return [pair for pair, word in zip(pairs, said + ["value"] * len(pairs)) if word != "stop"]
     source, program = os.path.join(folder, stem + ".c"), os.path.join(folder, stem + (".exe" if os.name == "nt" else ""))
-    cases = "\n".join(SIGNED_STOP["c"] % (at_, a, b, probe) for at_, (a, b) in enumerate(pairs))
+    cases = "\n".join(KIND_STOP["c"] % case_of(kind, probe, a, b, at_) for at_, (a, b) in enumerate(pairs))
     with open(source, "w", encoding="utf-8", newline="\n") as handle:
         handle.write("#include <stdint.h>\n#include <stdlib.h>\nint main(int count, char **words)\n{\nswitch (atoi(words[count - 1])) {\n%s\n}\nreturn 0;\n}\n" % cases)
     built = subprocess.run(["gcc", "-std=c11", "-w", "-O0", "-fsanitize=undefined", "-fsanitize-trap=all", "-o", program, source], capture_output=True, text=True)
@@ -265,55 +282,53 @@ def signed_given(name, probe, pairs, folder, stem):
     return [pair for pair, end in zip(pairs, ends) if end in (0, 1)]
 
 
-def witness_signed(name):
-    """The probes of src/lng/<name>_signed.tsv run, and its witness cells written. Each probe must give the signed answer
-    of its anchor. It runs on the cases of the ladder and on SIGNED_EDGES."""
-    tool, output = RUNNERS[name]
-    text = tool()
-    path = os.path.join(TABLES, name + "_signed.tsv")
+def witness_row(name, kind, cells, at, number, folder):
+    """1 where the probe of one row gives the answer of its anchor on each case, and stops on each case with no value. The
+    count of the cases with no value goes with it."""
+    places = KINDS[kind][0]
+    anchor, probe = anchors()[cells[at["transpiler"]]], cells[at["probe"]]
+    # a case of the ladder is on 32 places, and its words are words of 64 places too
+    pairs = [(words[0], words[1] if len(words) > 1 else 0) for words, _ in ladder().get(anchor, [])]
+    pairs = list(dict.fromkeys([(a, b) for a in EDGES[places] for b in EDGES[places]] + pairs))
+    # a shift takes a count below the places of its word
+    pairs = [(a, b) for a, b in pairs if anchor not in ("up", "down") or b < places]
+    valued = [(a, b) for a, b in pairs if kind_answer(anchor, a, b, kind) is not None]
+    gone = [(a, b) for a, b in pairs if kind_answer(anchor, a, b, kind) is None]
+    body = ("" if name == "c" else PYTHON_MODULES) + "\n".join(KIND_CASE[name] % case_of(kind, probe, a, b) for a, b in valued)
+    got = RUNNERS[name][1](body, folder, "%s_%d" % (kind, number))
+    want = [str(kind_answer(anchor, a, b, kind)) for a, b in valued]
+    passed = got is not None and got.split() == want
+    if got is not None and not passed:
+        wrong = next((pair, g, w) for pair, g, w in zip(valued, got.split(), want) if g != w)
+        print("  %s %s %s: %s answers %s, and the relation answers %s" % (name, kind, cells[0], wrong[0], wrong[1], wrong[2]))
+    given = kind_given(name, probe, gone, folder, "%s_stop_%d" % (kind, number), kind)
+    for a, b in given:
+        print("  %s %s %s: %d and %d have no value, and the probe gives one" % (name, kind, cells[0], read_as(a, kind), read_as(b, kind)))
+    return passed and not given, len(gone)
+
+
+def witness_kind(name, kind):
+    """The probes of src/lng/<name>_<kind>.tsv run, and its witness cells written. Each probe must give the answer of its
+    anchor. It runs on the cases of the ladder and on EDGES."""
+    text = RUNNERS[name][0]()
+    path = os.path.join(TABLES, "%s_%s.tsv" % (name, kind))
     if text is None or not os.path.isfile(path):
         return 2
-    cases, anchor_of = ladder(), anchors()
     with open(path, encoding="utf-8", newline="") as handle:
         lines = handle.read().split("\n")
     at = {column: place for place, column in enumerate(lines[0].split("\t"))}
     folder = os.path.join(OUT, name)
     os.makedirs(folder, exist_ok=True)
-    rows = witnessed = stops = 0
-    for number, line in enumerate(lines[1:], start=1):
-        if line == "":
-            continue
-        cells = line.split("\t")
-        anchor = anchor_of[cells[at["transpiler"]]]
-        pairs = [(words[0], words[1] if len(words) > 1 else 0) for words, _ in cases.get(anchor, [])]
-        edges = [(a, b) for a in SIGNED_EDGES for b in SIGNED_EDGES] + pairs
-        pairs = edges
-        # a shift takes a count below 32
-        pairs = [(a, b) for a, b in pairs if signed_answer(anchor, a, b) is not None and (anchor not in ("up", "down") or b < 32)]
-        probe = cells[at["probe"]]
-        if name == "c":
-            body = " ".join(SIGNED_CASE[name] % (a, b, probe) for a, b in pairs)
-        else:
-            body = "\n".join(SIGNED_CASE[name] % (signed(a), signed(b), probe) for a, b in pairs)
-        got = output(body, folder, "signed_%d" % number)
-        want = [str(signed_answer(anchor, a, b)) for a, b in pairs]
-        passed = got is not None and got.split() == want
-        if got is not None and not passed:
-            wrong = next((pair, g, w) for pair, g, w in zip(pairs, got.split(), want) if g != w)
-            print("  %s signed %s: %s answers %s, and the relation answers %s" % (name, cells[0], wrong[0], wrong[1], wrong[2]))
-        gone = [(a, b) for a, b in dict.fromkeys(edges) if signed_answer(anchor, a, b) is None and (anchor not in ("up", "down") or b < 32)]
-        given = signed_given(name, probe, gone, folder, "signed_stop_%d" % number)
-        for a, b in given:
-            print("  %s signed %s: %d and %d have no value, and the probe gives one" % (name, cells[0], signed(a), signed(b)))
-        passed = passed and not given
-        stops += len(gone)
+    rows = [(number, line.split("\t")) for number, line in enumerate(lines[1:], start=1) if line != ""]
+    with concurrent.futures.ThreadPoolExecutor(4) as pool:
+        ends = list(pool.map(lambda row: witness_row(name, kind, row[1], at, row[0], folder), rows))
+    for (number, cells), (passed, _) in zip(rows, ends):
         cells[at["witness"]] = text if passed else ""
         lines[number] = "\t".join(cells)
-        rows += 1
-        witnessed += 1 if passed else 0
     with open(path, "w", encoding="utf-8", newline="") as handle:
         handle.write("\n".join(lines))
-    print("lng witness: %s signed, %d rows, %d witnessed by %s, and %d steps with no value stop" % (name, rows, witnessed, text, stops))
+    print("lng witness: %s %s, %d rows, %d witnessed by %s, and %d steps with no value stop"
+          % (name, kind, len(rows), sum(passed for passed, _ in ends), text, sum(stops for _, stops in ends)))
     return 0
 
 
@@ -331,7 +346,7 @@ def cmd_witness(a):
             print("lng witness: %s has no runner, and its witnesses stay as written" % name)
             code = 2
             continue
-        code = max(code, witness(name, path), witness_signed(name))
+        code = max(code, witness(name, path), *(witness_kind(name, kind) for kind in KINDS))
     return code
 
 

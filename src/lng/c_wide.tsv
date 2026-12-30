@@ -1,0 +1,20 @@
+word	type	names	probe	witness	transpiler
++	core op	the sum of two values	answer = left + right;	cc 16.1.0 -std=c11 -O0	add
+-	core op	the difference of two values	answer = left - right;	cc 16.1.0 -std=c11 -O0	sub
+*	core op	the product of two values	answer = left * right;	cc 16.1.0 -std=c11 -O0	mul
+/	core op	the quotient of two integers, with the fraction cut off toward zero	answer = left / right;	cc 16.1.0 -std=c11 -O0	div
+%	core op	the remainder of the quotient, with the sign of the dividend	answer = left % right;	cc 16.1.0 -std=c11 -O0	rem
+&	core op	the bitwise AND of two values	answer = left & right;	cc 16.1.0 -std=c11 -O0	bitand
+|	core op	the bitwise OR of two values	answer = left | right;	cc 16.1.0 -std=c11 -O0	bitor
+^	core op	the bitwise exclusive OR of two values	answer = left ^ right;	cc 16.1.0 -std=c11 -O0	bitxor
+<<	core op	a value with its bits moved to the left	answer = left << right;	cc 16.1.0 -std=c11 -O0	shl
+>>	core op	a value with its bits moved to the right, and the sign bit copied in for a negative value	answer = left >> right;	cc 16.1.0 -std=c11 -O0	shr
+-	core op	the negative of a value	answer = -left;	cc 16.1.0 -std=c11 -O0	neg
+~	core op	a value with each of its bits inverted	answer = ~left;	cc 16.1.0 -std=c11 -O0	not
+<	core op	1 where the first value is less than the second, and 0 where it is not	answer = left < right;	cc 16.1.0 -std=c11 -O0	lt
+<=	core op	1 where the first value is not more than the second, and 0 where it is	answer = left <= right;	cc 16.1.0 -std=c11 -O0	le
+>	core op	1 where the first value is more than the second, and 0 where it is not	answer = left > right;	cc 16.1.0 -std=c11 -O0	gt
+>=	core op	1 where the first value is not less than the second, and 0 where it is	answer = left >= right;	cc 16.1.0 -std=c11 -O0	ge
+==	core op	1 where two values are the same, and 0 where they are not	answer = left == right;	cc 16.1.0 -std=c11 -O0	eq
+!=	core op	1 where two values are not the same, and 0 where they are	answer = left != right;	cc 16.1.0 -std=c11 -O0	ne
+!	core op	1 where a value is 0, and 0 where it is not	answer = !left;	cc 16.1.0 -std=c11 -O0	unless

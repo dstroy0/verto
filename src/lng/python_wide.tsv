@@ -1,0 +1,20 @@
+word	type	names	probe	witness	transpiler
++ & 0xffffffffffffffff	core op	the sum of two values, cut to the 64 places of a wide	answer = (left + right) & 0xffffffffffffffff	python 3.15.3	add
+- & 0xffffffffffffffff	core op	the difference of two values, cut to the 64 places of a wide	answer = (left - right) & 0xffffffffffffffff	python 3.15.3	sub
+* & 0xffffffffffffffff	core op	the product of two values, cut to the 64 places of a wide	answer = (left * right) & 0xffffffffffffffff	python 3.15.3	mul
+//	core op	the quotient of two integers, rounded down	answer = left // right	python 3.15.3	div
+%	core op	the remainder of the quotient rounded down, with the sign of the divisor	answer = left % right	python 3.15.3	rem
+&	core op	the bitwise AND of two values	answer = left & right	python 3.15.3	bitand
+|	core op	the bitwise OR of two values	answer = left | right	python 3.15.3	bitor
+^	core op	the bitwise exclusive OR of two values	answer = left ^ right	python 3.15.3	bitxor
+<< & 0xffffffffffffffff	core op	a value with its bits moved to the left, cut to the 64 places of a wide	answer = (left << right) & 0xffffffffffffffff	python 3.15.3	shl
+>>	core op	a value with its bits moved to the right, and its sign kept	answer = left >> right	python 3.15.3	shr
+- & 0xffffffffffffffff	core op	the negative of a value, cut to the 64 places of a wide	answer = (-left) & 0xffffffffffffffff	python 3.15.3	neg
+~ & 0xffffffffffffffff	core op	a value with each of its bits inverted, cut to the 64 places of a wide	answer = (~left) & 0xffffffffffffffff	python 3.15.3	not
+<	core op	True where the first value is less than the second, and False where it is not	answer = left < right	python 3.15.3	lt
+<=	core op	True where the first value is not more than the second, and False where it is	answer = left <= right	python 3.15.3	le
+>	core op	True where the first value is more than the second, and False where it is not	answer = left > right	python 3.15.3	gt
+>=	core op	True where the first value is not less than the second, and False where it is	answer = left >= right	python 3.15.3	ge
+==	core op	True where two values are the same, and False where they are not	answer = left == right	python 3.15.3	eq
+!=	core op	True where two values are not the same, and False where they are	answer = left != right	python 3.15.3	ne
+not	core op	True where a value is false, and False where it is not	answer = not left	python 3.15.3	unless

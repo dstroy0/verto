@@ -1,0 +1,20 @@
+word	type	names	probe	witness	transpiler
++	core op	the sum of two signed wides, where a signed wide holds it	answer = struct.unpack("q", struct.pack("q", left + right))[0]	python 3.15.3	add
+-	core op	the difference of two signed wides, where a signed wide holds it	answer = struct.unpack("q", struct.pack("q", left - right))[0]	python 3.15.3	sub
+*	core op	the product of two signed wides, where a signed wide holds it	answer = struct.unpack("q", struct.pack("q", left * right))[0]	python 3.15.3	mul
+//	core op	the quotient of two signed wides, cut toward 0, where a signed wide holds it	answer = struct.unpack("q", struct.pack("q", int(fractions.Fraction(left, right))))[0]	python 3.15.3	div
+%	core op	the remainder of that quotient, with the sign of the first wide, where the quotient has a value	answer = (lambda a, b: struct.pack("q", int(fractions.Fraction(a, b))) and a - b * int(fractions.Fraction(a, b)))(left, right)	python 3.15.3	rem
+&	core op	the places that hold a one in both wides	answer = left & right	python 3.15.3	bitand
+|	core op	the places that hold a one in either wide	answer = left | right	python 3.15.3	bitor
+^	core op	the places where the two wides differ	answer = left ^ right	python 3.15.3	bitxor
+<<	core op	a signed wide that is not below 0 moved up by a count below 64, where a signed wide holds it	answer = struct.unpack("q", struct.pack("q", range(9223372036854775808).index(left) << right))[0]	python 3.15.3	shl
+>>	core op	a signed wide moved down by a count below 64, with its sign in the empty places	answer = left >> right	python 3.15.3	shr
+-x	core op	the wide whose sum with this one is 0, where a signed wide holds it	answer = struct.unpack("q", struct.pack("q", -left))[0]	python 3.15.3	neg
+~x	core op	the wide with each place inverted	answer = ~left	python 3.15.3	not
+<	core op	true where the first signed wide is less	answer = left < right	python 3.15.3	lt
+<=	core op	true where the first signed wide is not more	answer = left <= right	python 3.15.3	le
+>	core op	true where the first signed wide is more	answer = left > right	python 3.15.3	gt
+>=	core op	true where the first signed wide is not less	answer = left >= right	python 3.15.3	ge
+==	core op	true where the two wides are the same	answer = left == right	python 3.15.3	eq
+!=	core op	true where the two wides differ	answer = left != right	python 3.15.3	ne
+not x	core op	true where the wide is 0	answer = not left	python 3.15.3	unless
