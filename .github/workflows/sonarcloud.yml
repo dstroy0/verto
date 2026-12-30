@@ -1,7 +1,7 @@
 # verto - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial OR LicenseRef-Educational
 #
-# SonarQube Cloud analysis. A person starts it by hand. Settings are in
+# SonarQube Cloud analysis, at each push to main that changes what it reads. Settings are in
 # sonar-project.properties.
 #
 # The scanner reads C through a compile database, which clangd_database.py writes. Without it the scanner skips
@@ -13,8 +13,18 @@
 
 name: sonarcloud
 
-# The scan starts by hand until the repository has sources and its project on SonarCloud.
 on:
+  push:
+    branches: [main]
+    paths:
+      - "includes/**"
+      - "src/**"
+      - "utils/test/src/**"
+      - "deps/**"
+      - "sonar-project.properties"
+      - "utils/maint/engine/clangd_database.py"
+      - "theory/lng/lean-toolchain"
+      - ".github/workflows/sonarcloud.yml"
   workflow_dispatch:
 
 permissions:
@@ -47,23 +57,23 @@ jobs:
       - name: Linux libraries
         run: |
           sudo apt-get update
-          sudo apt-get install -y libssl-dev build-essential clang clangd lld llvm cmake ninja-build ruby xvfb fonts-dejavu-core
+          sudo apt-get install -y build-essential clang
 
-      # The CUDA compiler and headers from NVIDIA's repository. The scanner reads each .cu of src as clang reads CUDA,
-      # and clang finds the headers and libdevice under CUDA_PATH.
-      - name: CUDA toolkit
+      # lng_lift.c includes lean/lean.h, which comes with the toolchain that theory/lng/lean-toolchain names
+      - name: The headers of Lean
         run: |
-          mkdir -p build/sonarqube
-          wget -q -O build/sonarqube/cuda-keyring.deb https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/cuda-keyring_1.1-1_all.deb
-          sudo dpkg -i build/sonarqube/cuda-keyring.deb
-          sudo apt-get update
-          sudo apt-get install -y cuda-nvcc-12-6 cuda-cudart-dev-12-6 cuda-cccl-12-6
-          echo "CUDA_PATH=/usr/local/cuda-12.6" >> "$GITHUB_ENV"
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          cd theory/lng
+          prefix="$("$HOME/.elan/bin/lake" env lean --print-prefix)"
+          test -f "$prefix/include/lean/lean.h"
+          echo "LEAN_HEADERS=$prefix/include" >> "$GITHUB_ENV"
 
-      # Each .c, .cu and .cpp of the folders of sources gets an entry as clang compiles it, and the analyzer
+      # Each .c and .h of the folders of sources and tests gets an entry as clang compiles it, and the analyzer
       # reads it. MMgr and embedded_types get no entry.
       - name: The compile database
-        run: python -I utils/maint/engine/clangd_database.py --under src --under includes --out build/sonarqube/compile_commands.json
+        run: >-
+          python -I utils/maint/engine/clangd_database.py --no-toolchain --system "$LEAN_HEADERS"
+          --under src --under includes --under utils/test/src --out build/sonarqube/compile_commands.json
 
       - name: SonarQube Scan
         uses: SonarSource/sonarqube-scan-action@4d1dc0c91ee400dcf8a6dddf2f705ac36542e304 # v8

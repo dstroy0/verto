@@ -5,7 +5,8 @@
 # command lines of nvcc. Thus this script gives each source as clang parses it.
 #
 # A .cu goes as CUDA for the GPU of this machine, and a .c goes as C11. A header goes as C where a .c file reaches it
-# through its includes. It goes as CUDA where only .cu files reach it.
+# through its includes. It goes as CUDA where only .cu files reach it. A tree with no .cu file outside its deps has each
+# header as C.
 #
 # Each folder of the trees below that holds a header is on the include path. This path holds more than run.sh and
 # CMakeLists.txt name. For a source of an example, the folders of the example come first. For a source in a version
@@ -190,6 +191,8 @@ def arguments():
                         help="a database of a build; its entries stay, and a translation unit it does not have gets one")
     parser.add_argument("--no-toolchain", action="store_true",
                         help="ask imp for no CUDA and no MSVC; a CUDA entry gets no toolkit, for a reader of C alone")
+    parser.add_argument("--system", action="append", default=[],
+                        help="a folder of system headers that each entry gets, such as the headers of Lean")
     return parser.parse_args()
 
 
@@ -241,6 +244,10 @@ def main():
     folders = {scope: ["-I" + directory for directory in sorted(found)] for scope, found in header_folders.items()}
     owners = ["-include", slashed(OWNERS)] if os.path.isfile(OWNERS) else []
     includes = library_flags() + owners + folders[""] + ["-I" + slashed(ROOT)]
+    includes += [flag for folder in options.system for flag in ("-isystem", slashed(folder))]
+    # a header that no source reaches goes as CUDA only where the tree has a CUDA source outside its deps
+    deps = slashed(os.path.join(ROOT, "deps")) + "/"
+    has_cuda = any(path.endswith(".cu") and not path.startswith(deps) for path in files)
     cuda_flags = ["clang++", "-xcuda", "--cuda-gpu-arch=" + architecture, "-Wno-unknown-cuda-version", "-std=c++17"]
     if cuda:
         cuda_flags.insert(2, "--cuda-path=" + cuda)
@@ -259,7 +266,7 @@ def main():
             continue
         if path.endswith(".cpp"):
             type = "c++"
-        elif path.endswith(".c") or (path in reached) or in_library(path):
+        elif path.endswith(".c") or (path in reached) or in_library(path) or not (has_cuda or path.endswith(".cu") or path.startswith(deps)):
             type = "c"
         else:
             type = "cuda"
