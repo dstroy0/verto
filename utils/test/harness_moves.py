@@ -723,13 +723,23 @@ def ran(command):
 TRAPS = (3221225620, 3221225501, 3221225725, 3221225477, -8, -4, -5, -11)
 
 
+# a run of C that stops loses what its buffer holds, and so these runs have no buffer
+UNBUFFERED = """#include <stdio.h>
+
+__attribute__((constructor)) static void unbuffered(void)
+{
+    setvbuf(stdout, NULL, _IONBF, 0);
+}
+"""
+
+
 def trapped(path, folder):
-    """1 where a source of C reaches a step with no value that gcc has a trap for."""
+    """The outputs of a source of C before the step with no value that gcc has a trap for. None where it reaches none."""
     program = folder / (path.stem + "-trap" + EXE)
-    if not built(path, program, ["-O0", "-fsanitize=undefined", "-fsanitize-trap=all"]):
-        return False
+    if not built(path, program, ["-O0", "-fsanitize=undefined", "-fsanitize-trap=all", "-include", str(folder / "unbuffered.h")]):
+        return None
     end = ran([str(program)])
-    return end is not None and end.returncode in TRAPS
+    return end.stdout if end is not None and end.returncode in TRAPS else None
 
 
 def unset(path, folder):
@@ -765,16 +775,20 @@ def steps(source, target, back, language, folder):
     sources = [source, back] if language == "c" else [target]
     traps = [trapped(path, folder) for path in sources]
     if not stop:
-        return None if not any(traps) else "C has no value at a step, and Python gives one: " + ("it does not end" if end is None else repr(end.stdout[-60:]))
-    if not all(traps) and not (READS.search(end.stderr) and all(unset(path, folder) for path in sources)):
-        return "Python stops, and C has a value at each step: " + end.stderr.strip().splitlines()[-1]
-    # each output before the stop is an output of C too
-    for path in sources:
+        return None if traps == [None] * len(traps) else "C has no value at a step, and Python gives one: " + (
+            "it does not end" if end is None else repr(end.stdout[-60:]))
+    reads = READS.search(end.stderr) and all(unset(path, folder) for path in sources)
+    for path, trap in zip(sources, traps):
+        if trap == end.stdout:
+            continue
+        if not reads:
+            return "Python stops, and C has a value at each step: " + end.stderr.strip().splitlines()[-1] if trap is None else (
+                "the outputs before the stop differ: %r in Python and %r in C" % (end.stdout[-60:], trap[-60:]))
+        # gcc has no trap for a read of a place with no value, and so C goes on past it
         program = folder / (path.stem + "-whole" + EXE)
-        if built(path, program, ["-O0"]):
-            whole = ran([str(program)])
-            if whole is not None and whole.returncode not in TRAPS and not whole.stdout.startswith(end.stdout):
-                return "the outputs before the stop differ: " + repr(end.stdout[-60:])
+        whole = ran([str(program)]) if built(path, program, ["-O0", "-include", str(folder / "unbuffered.h")]) else None
+        if whole is None or not whole.stdout.startswith(end.stdout):
+            return "the outputs before the stop differ: %r in Python" % end.stdout[-60:]
     return ""
 
 
@@ -849,6 +863,7 @@ def cmd_moves(a):
         return 2
     folder = TOP / "build" / "lng" / "moves" / a.command
     folder.mkdir(parents=True, exist_ok=True)
+    (folder / "unbuffered.h").write_text(UNBUFFERED, encoding="utf-8", newline="\n")
     made = {"transcoder": transcoder, "delight": delight, "fuzz": lambda: fuzz(a.count, a.seed),
             "fuzzpy": lambda: fuzzpy(a.count, a.seed),
             "fuzzint": lambda: fuzzint(a.count, a.seed), "fuzzarray": lambda: fuzzarray(a.count, a.seed),
