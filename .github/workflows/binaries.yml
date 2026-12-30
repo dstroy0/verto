@@ -1,0 +1,125 @@
+# verto - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
+# SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial OR LicenseRef-Educational
+#
+# The transpiler as a program for each target. A person starts this workflow by hand.
+#
+# Each target gives one archive with the program lng_text, its tables and the licenses. The program reads its tables at each
+# run. The archive is an artifact of the run for 30 days. Where the person gives a tag, it also goes to the release of
+# that tag.
+
+name: binaries
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "The tag of the release that gets the archives. With no tag, they are artifacts of the run alone."
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x86_64
+            os: ubuntu-latest
+          - target: linux-arm64
+            os: ubuntu-24.04-arm
+          - target: macos-arm64
+            os: macos-latest
+          - target: windows-x86_64
+            os: windows-latest
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    env:
+      NAME: lng_text-${{ matrix.target }}
+    steps:
+      # the program takes no submodule
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install elan
+        # elan installs the toolchain that theory/lng/lean-toolchain names, at the first lake command
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Compile
+        working-directory: theory/lng
+        run: lake build lng_text
+
+      - name: Stage the program, its tables and the licenses
+        run: |
+          mkdir -p "dist/$NAME/lng/flavors"
+          program=theory/lng/.lake/build/bin/lng_text
+          [ -f "$program" ] || program="$program.exe"
+          cp "$program" "dist/$NAME/"
+          cp src/lng/*.tsv "dist/$NAME/lng/"
+          cp src/lng/flavors/*.tsv "dist/$NAME/lng/flavors/"
+          cp LICENSE "dist/$NAME/"
+          cp -r LICENSES "dist/$NAME/"
+          # the runtime of Lean is in the program, and its licenses go with it
+          prefix="$(cd theory/lng && lake env lean --print-prefix)"
+          mkdir -p "dist/$NAME/LICENSES/lean"
+          cp "$prefix"/LICENSE* "dist/$NAME/LICENSES/lean/"
+          tar -czf "dist/$NAME.tar.gz" -C dist "$NAME"
+
+      - name: The archive alone moves a program there and back
+        run: |
+          mkdir -p check
+          tar -xzf "dist/$NAME.tar.gz" -C check
+          cp examples/functions/functions.c check/there.c
+          cd check
+          "./$NAME/lng_text" "$NAME/lng" c python there.c there.py
+          "./$NAME/lng_text" "$NAME/lng" python c there.py back.c
+          cc -std=c11 -o there there.c
+          cc -std=c11 -o back back.c
+          ./there | tr -d '\r' > there.txt
+          ./back | tr -d '\r' > back.txt
+          python there.py | tr -d '\r' > python.txt
+          [ -s there.txt ]
+          diff there.txt python.txt
+          diff there.txt back.txt
+          echo "$(wc -l < there.txt) outputs, the same in the three programs"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.NAME }}
+          path: dist/${{ env.NAME }}.tar.gz
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    name: Attach to the release
+    if: ${{ inputs.release_tag != '' }}
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      # the tag goes to the shell as a variable, so that its text is never a command
+      - name: Attach
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          gh release view "$RELEASE_TAG" || gh release create "$RELEASE_TAG" --target "$GITHUB_SHA" --title "$RELEASE_TAG" --generate-notes
+          gh release upload "$RELEASE_TAG" dist/* --clobber
