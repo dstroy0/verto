@@ -19,7 +19,7 @@ built="$BINARY"
 [ -f "$built.exe" ] && built="$built.exe"
 stale=0
 [ -f "$built" ] || stale=1
-for source in "${SOURCES[@]}" "$HERE/lng.h" "$HERE/lng_internal.h" \
+for source in "${SOURCES[@]}" "$HERE/lng.h" "$HERE/lng_internal.h" "$TOP/includes/compute/transpiler/transpiler_ladder/transpiler_ladder_calls.h" \
     "$TOP/deps/base/includes/file_defs/kfile_lines/kfile_lines.h" "$TOP/deps/base/includes/file_defs/qry/writer/qry_member.h"; do
     [ "$source" -nt "$built" ] && stale=1
 done

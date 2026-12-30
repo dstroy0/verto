@@ -191,6 +191,8 @@ def arguments():
                         help="a database of a build; its entries stay, and a translation unit it does not have gets one")
     parser.add_argument("--no-toolchain", action="store_true",
                         help="ask imp for no CUDA and no MSVC; a CUDA entry gets no toolkit, for a reader of C alone")
+    parser.add_argument("--no-headers", action="store_true",
+                        help="no header gets an entry; a scanner reads each header through the sources that include it")
     parser.add_argument("--system", action="append", default=[],
                         help="a folder of system headers that each entry gets, such as the headers of Lean")
     return parser.parse_args()
@@ -263,6 +265,8 @@ def main():
     counts = {"cuda": 0, "c": 0, "c++": 0}
     for path in files:
         if bounds and (in_library(path) or not any(path.startswith(bound) for bound in bounds)):
+            continue
+        if options.no_headers and path.endswith(".h"):
             continue
         if path.endswith(".cpp"):
             type = "c++"

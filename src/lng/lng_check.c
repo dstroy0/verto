@@ -8,11 +8,11 @@
 // The check prints each defect, and the run exits 1 where it finds one. A finding does not fail the run. The run exits
 // 2 where it cannot read a table or gnascor, or where a text passes the bound of its record
 #include "base/error_frame/error_note.h"
+#include "compute/transpiler/transpiler_ladder/transpiler_ladder_calls.h"
 #include "file_defs/qry/writer/qry_member.h"
 #include "lng_internal.h"
 
 #define LNG_GNASCOR "theory/workbooks/transpiler/gnascor.md"
-#define LNG_LADDER "includes/compute/transpiler/transpiler_ladder/transpiler_ladder_calls.h"
 
 static KfileLines s_file;
 
@@ -63,38 +63,23 @@ static void lng_check_table(const char *path, LngTable *table, LngNotes *defects
     kfile_line_table_free(&lines);
 }
 
-// The anchors of the ladder in s_file, the text of each `anchor_(NAME, "text"`, into `anchors` where it is not
-// EMBED_NULL. The answer is their count
+#define LNG_LADDER_TEXT(name_, text_, words_, measured_) text_,
+
+// the text of each anchor of the ladder
+static const char *const s_ladder_anchors[LADDER_ANCHOR_COUNT] = {LADDER_ANCHORS(LNG_LADDER_TEXT)};
+
+#undef LNG_LADDER_TEXT
+
+// The anchors of the ladder into `anchors` where it is not EMBED_NULL. The answer is their count
 static unsigned long long lng_ladder_anchors(LngWord *anchors)
 {
-    unsigned long long count = 0ULL;
-    KfileLinesWalk walk = {0};
-    for (unsigned int line = 0u; line < s_file.lines; line += 1u)
+    for (unsigned int at = 0u; (anchors != EMBED_NULL) && (at < (unsigned int)LADDER_ANCHOR_COUNT); at += 1u)
     {
-        const char *const text_line = kfile_lines_line(&s_file, &walk, line);
-        const char *const opened =
-            (text_line == EMBED_NULL)
-                ? EMBED_NULL
-                : EMBED_CALL(cellul.find, CatenaFinitaCfg, .src = text_line, .cap = PLATFORM_TEXT_TO_TERMINATOR,
-                             .other = "anchor_(", .other_cap = PLATFORM_TEXT_TO_TERMINATOR, .ci = EMBED_FALSE);
-        const char *const quote = (opened != EMBED_NULL) ? EMBED_CALL(cellul.chr, CatenaFinitaCfg, .src = opened,
-                                                                      .cap = PLATFORM_TEXT_TO_TERMINATOR, .byte = '"')
-                                                         : EMBED_NULL;
-        const char *const closed = (quote != EMBED_NULL) ? EMBED_CALL(cellul.chr, CatenaFinitaCfg, .src = quote + 1,
-                                                                      .cap = PLATFORM_TEXT_TO_TERMINATOR, .byte = '"')
-                                                         : EMBED_NULL;
-        if (closed != EMBED_NULL)
-        {
-            if (anchors != EMBED_NULL)
-            {
-                // the close lies after the open quote of the same line
-                lng_word_set(&anchors[count], quote + 1, (embed_word)(closed - quote - 1));
-            }
-            count += 1ULL;
-        }
+        lng_word_set(
+            &anchors[at], s_ladder_anchors[at],
+            EMBED_CALL(cellul.len, CatenaFinitaCfg, .src = s_ladder_anchors[at], .cap = PLATFORM_TEXT_TO_TERMINATOR));
     }
-    kfile_lines_walk_end(&walk);
-    return count;
+    return (unsigned long long)LADDER_ANCHOR_COUNT;
 }
 
 // the notes of `notes`, each on its own line of the output stream after `mark`
@@ -131,9 +116,7 @@ int program_main(int argc, char **argv)
     LngTable asm_table = {0};
     lng_check_table("src/lng/transpiler_lng.tsv", &table, &defects);
     lng_table_check(&table, LNG_TRANSPILER, &defects);
-    // each anchor a row names is an anchor of the ladder, the text of an `anchor_(NAME, "text"` of
-    // transpiler_ladder_calls.h
-    lng_check_read(LNG_LADDER);
+    // each anchor a row names is an anchor of the ladder (LADDER_ANCHORS of transpiler_ladder_calls.h)
     LngWords ladder_anchors = {EMBED_NULL, 0ULL};
     ladder_anchors.word = lng_words_taken(lng_ladder_anchors(EMBED_NULL));
     ladder_anchors.count = lng_words_settled(ladder_anchors.word, lng_ladder_anchors(ladder_anchors.word));

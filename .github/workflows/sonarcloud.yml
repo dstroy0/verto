@@ -68,12 +68,12 @@ jobs:
           test -f "$prefix/include/lean/lean.h"
           echo "LEAN_HEADERS=$prefix/include" >> "$GITHUB_ENV"
 
-      # Each .c and .h of the folders of sources and tests gets an entry as clang compiles it, and the analyzer
-      # reads it. MMgr and embedded_types get no entry.
+      # Each .c of the folders of sources gets an entry as clang compiles it, and the analyzer reads each header
+      # through it. The analyzer skips the C of the tests. MMgr and embedded_types get no entry.
       - name: The compile database
         run: >-
-          python -I utils/maint/engine/clangd_database.py --no-toolchain --system "$LEAN_HEADERS"
-          --under src --under includes --under utils/test/src --out build/sonarqube/compile_commands.json
+          python -I utils/maint/engine/clangd_database.py --no-toolchain --no-headers --system "$LEAN_HEADERS"
+          --under src --under includes --out build/sonarqube/compile_commands.json
 
       - name: SonarQube Scan
         uses: SonarSource/sonarqube-scan-action@4d1dc0c91ee400dcf8a6dddf2f705ac36542e304 # v8

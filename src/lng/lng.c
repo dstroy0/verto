@@ -669,20 +669,18 @@ void lng_operators_of(const LngTable *table, unsigned int row, LngFew *operators
 void lng_words_of(const char *name, LngFew *words)
 {
     const char *at = name;
-    for (;;)
+    while (at != EMBED_NULL)
     {
-        const embed_word length =
-            EMBED_CALL(cellul.span_not, CatenaFinitaCfg, .src = at, .cap = PLATFORM_TEXT_TO_TERMINATOR, .other = "_");
+        const char *const mark =
+            EMBED_CALL(cellul.chr, CatenaFinitaCfg, .src = at, .cap = PLATFORM_TEXT_TO_TERMINATOR, .byte = '_');
+        // the mark lies in the text at `at`, at or above it
+        const embed_word length = (mark != EMBED_NULL) ? (embed_word)(mark - at) : lng_length(at);
         if ((length != 0u) && (EMBED_CALL(cellul.span, CatenaFinitaCfg, .src = at, .cap = PLATFORM_TEXT_TO_TERMINATOR,
                                           .other = "0123456789") < length))
         {
             lng_few_add(words, at, length);
         }
-        if (at[length] == '\0')
-        {
-            return;
-        }
-        at += length + 1u;
+        at = (mark != EMBED_NULL) ? (mark + 1) : EMBED_NULL;
     }
 }
 
