@@ -73,6 +73,8 @@ extern "C"
         LADDER_ANCHORS(LADDER_NAMED) LADDER_ANCHOR_COUNT
     } LadderAnchor;
 
+#undef LADDER_NAMED
+
 // the max words a question carries
 #define LADDER_WORDS 4u
 
