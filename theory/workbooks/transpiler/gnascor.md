@@ -294,6 +294,75 @@ A declaration takes the bank it declares: `declare_file`, `declare_signs`, `decl
 
 `warp_size` is alone, as CUDA names it.
 
+### The high order words: the type, by the operation on it
+
+The words of `.g` are a matrix too. Its rows are the exact types, its columns are the core ops, and a cell holds the transpiler's name for the two. A name in code is a form of the matrices above. A name in italics is a form that they do not have.
+
+| type | `equals` | `add` | `sub` | `mul` | `div` | `rem` | `neg` | `not` | `bitand` | `bitor` | `bitxor` | `shl` | `shr` |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `u8_t` | *byte_set* | *byte_add* | *byte_sub* | *byte_mul* | *byte_div* | *byte_rem* | *byte_neg* | *byte_not* | *byte_bitand* | *byte_bitor* | *byte_bitxor* | *byte_shl* | *byte_shr* |
+| `i8_t` | *byte_set* | *byte_add* | *byte_sub* | *byte_mul* | *signed_byte_div* | *signed_byte_rem* | *byte_neg* | *byte_not* | *byte_bitand* | *byte_bitor* | *byte_bitxor* | *byte_shl* | *signed_byte_shr* |
+| `u16_t` | *halfword_set* | *halfword_add* | *halfword_sub* | *halfword_mul* | *halfword_div* | *halfword_rem* | *halfword_neg* | *halfword_not* | *halfword_bitand* | *halfword_bitor* | *halfword_bitxor* | *halfword_shl* | *halfword_shr* |
+| `i16_t` | *halfword_set* | *halfword_add* | *halfword_sub* | *halfword_mul* | *signed_halfword_div* | *signed_halfword_rem* | *halfword_neg* | *halfword_not* | *halfword_bitand* | *halfword_bitor* | *halfword_bitxor* | *halfword_shl* | *signed_halfword_shr* |
+| `u32_t` | `word_set` | `word_add` | `word_sub` | `word_mul` | `word_div` | *word_rem* | *word_neg* | `word_not` | `word_bitand` | `word_bitor` | `word_bitxor` | `word_shl` | `word_shr` |
+| `i32_t` | `word_set` | `word_add` | `word_sub` | `word_mul` | *signed_word_div* | *signed_word_rem* | *word_neg* | `word_not` | `word_bitand` | `word_bitor` | `word_bitxor` | `word_shl` | `signed_word_shr` |
+| `u64_t` | *wide_set* | `wide_add` | `wide_sub` | `wide_mul` | `wide_div` | *wide_rem* | *wide_neg* | `wide_not` | `wide_bitand` | `wide_bitor` | `wide_bitxor` | `wide_shl` | `wide_shr` |
+| `i64_t` | *wide_set* | `wide_add` | `wide_sub` | `wide_mul` | *signed_wide_div* | *signed_wide_rem* | *wide_neg* | `wide_not` | `wide_bitand` | `wide_bitor` | `wide_bitxor` | `wide_shl` | `signed_wide_shr` |
+
+The tests of `.g`:
+
+| type | `eq` | `ne` | `lt` | `le` | `gt` | `ge` | `unless` |
+|---|---|---|---|---|---|---|---|
+| `u8_t` | *test_byte_eq* | *test_byte_ne* | *test_byte_lt* | *test_byte_le* | *test_byte_gt* | *test_byte_ge* | *test_byte_zero* |
+| `i8_t` | *test_byte_eq* | *test_byte_ne* | *test_signed_byte_lt* | *test_signed_byte_le* | *test_signed_byte_gt* | *test_signed_byte_ge* | *test_byte_zero* |
+| `u16_t` | *test_halfword_eq* | *test_halfword_ne* | *test_halfword_lt* | *test_halfword_le* | *test_halfword_gt* | *test_halfword_ge* | *test_halfword_zero* |
+| `i16_t` | *test_halfword_eq* | *test_halfword_ne* | *test_signed_halfword_lt* | *test_signed_halfword_le* | *test_signed_halfword_gt* | *test_signed_halfword_ge* | *test_halfword_zero* |
+| `u32_t` | `test_word_eq` | `test_word_ne` | `test_word_lt` | `test_word_le` | `test_word_gt` | `test_word_ge` | `test_word_zero` |
+| `i32_t` | `test_word_eq` | `test_word_ne` | `test_signed_word_lt` | `test_signed_word_le` | `test_signed_word_gt` | `test_signed_word_ge` | `test_word_zero` |
+| `u64_t` | `test_wide_eq` | `test_wide_ne` | `test_wide_lt` | `test_wide_le` | `test_wide_gt` | `test_wide_ge` | `test_wide_zero` |
+| `i64_t` | `test_wide_eq` | `test_wide_ne` | `test_signed_wide_lt` | `test_signed_wide_le` | `test_signed_wide_gt` | `test_signed_wide_ge` | `test_wide_zero` |
+
+- **A cell of `.g` is a cell of the transpiler.** The type gives the thing, and the core op gives the operation on it. No two types give one thing, and no two core ops give one operation.
+- **The sign stays with the type.** The name `word_add` serves `u32_t` and `i32_t`, since an operation that writes the same for either sign takes no sign. The pair of the type and the core op still tells the two apart, as the pair does under a mnemonic.
+- **The plain `=`** is `equals`, and it crosses to `set`.
+- **A compound assignment** is a core op of its own, such as `add_assign`. Its name in the table of the transpiler is the same, and the matrix shows only the operation in it.
+- **The `!x`** is `unless` in both sets. Its anchor is `zero`, and so its test has the name of `zero`.
+
+### How the three sets map
+
+A transition of the branch pair does one of two things to each side: it keeps the bit, or it turns it. The two are `set` and `not` of the transpiler, and `equals` and `not` of `.g`.
+
+| side | mnemonic | transpiler | `.g` |
+|---|---|---|---|
+| the bit stays | `=` | `set` | `equals` |
+| the bit turns | `0` or `1` | `not` | `not` |
+
+From each of the four states with bits, the four pairs of these words reach the four states, each once. A transition is then the state it leaves and a pair of words, in either of the other two sets. `theory/lng/Lng/aligned.lean` proves each of the three maps, and that the two ways around give the same words.
+
+The proof covers the 16 transitions between states with bits. The states busy, wait, blok and gray have no bit, and so their transitions have no words in the other two sets. They are open.
+
+### Compounds
+
+A bridge word is a word of the transpiler, or a compound of them. `compound_lng.tsv` has the compounds that a whole program needs, and each part of one is a word of `transpiler_lng.tsv`. The key of a flavor is a compound too.
+
+| compound | what it names |
+|---|---|
+| `step_note` | a comment up to the end of its line |
+| `program_note` | a comment with a sign at each end, which can take more lines |
+| `declare_constant` | a name whose value does not change |
+| `address_constant` | an argument that stays the same array |
+| `declare_temporary` | a variable that the author wants close to the processor |
+| `file_unit` | a function that its own file alone can call |
+| `global_unit` | a function that another file can call |
+| `unit_copy` | a function that the author wants in the place of its call |
+| `loop_next` | a loop with a start, a test and a step, and with variables of its own |
+| `value_set_read` | the value that an assignment gives |
+| `value_read_set` | the value of a variable before the step that changes it |
+| `words_size` | how many elements an array has, or how many rows |
+| `declare_file` | a variable outside the functions, which each of them has |
+| `error_exit` | the end of a run as a failure |
+| `program_exit` | the end of a run with a status |
+
 ### How the words resolve
 
 - **A thing word comes first.** The name of a form is the thing that it writes, and then what it does to it, `word_add`. The space comes first for memory, `global_load_word`, and the thing marked first for the text around a lane, `lane_open`.
@@ -377,4 +446,4 @@ A declaration takes the bank it declares: `declare_file`, `declare_signs`, `decl
 
    Nobody started the syntax for a query loop yet.
 
-6. **The high order language's mnemonics are not a matrix yet.** The three sets map onto each other only once the high order words are in a matrix of their own. The *needed* cells are the forms that the measuring stick asks for next.
+6. **The forms in italics.** The matrix of the high order words names forms that no matrix of the transpiler has. The *needed* cells are the forms that the measuring stick asks for next.

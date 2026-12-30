@@ -11,7 +11,7 @@ i32_t	type	i<n>_t at n = 32					32	1	signed_word
 u32_t	type	u<n>_t at n = 32					32	0	word																																																			
 i64_t	type	i<n>_t at n = 64					64	1	signed_wide																																																			
 u64_t	type	u<n>_t at n = 64					64	0	wide																																																			
-equals	plain	a name given a value																																	1																									
+equals	plain	a name given a value							set																										1																									
 evaluate	plain	the true or false answer of what follows																																																										
 is identical to	plain	two values the same							eq															1																																				
 add	core op									1																																																		

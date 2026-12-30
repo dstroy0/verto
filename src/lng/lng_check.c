@@ -126,6 +126,7 @@ int program_main(int argc, char **argv)
     LngNotes defects = {0};
     LngNotes findings = {0};
     LngTable table = {0};
+    LngTable compounds = {0};
     LngTable hol = {0};
     LngTable asm_table = {0};
     lng_check_table("src/lng/transpiler_lng.tsv", &table, &defects);
@@ -152,6 +153,8 @@ int program_main(int argc, char **argv)
     }
     lng_words_ended(&ladder_anchors);
     lng_table_findings(&table, &findings);
+    lng_check_table("src/lng/compound_lng.tsv", &compounds, &defects);
+    lng_compounds_check(&table, &compounds, &defects);
     lng_check_table("src/lng/gnascor_hol_lng.tsv", &hol, &defects);
     lng_table_check(&hol, LNG_HIGH_ORDER, &defects);
     lng_table_findings(&hol, &findings);
@@ -265,7 +268,7 @@ int program_main(int argc, char **argv)
         lng_word_set(&target_names[target_count], name,
                      EMBED_CALL(cellul.len, CatenaFinitaCfg, .src = name, .cap = PLATFORM_TEXT_TO_TERMINATOR));
         target_texts[target_count] = target_names[target_count].text;
-        lng_target_check(&table, read, name, &defects, &findings);
+        lng_target_check(&table, &compounds, read, name, &defects, &findings);
         // each witnessed relation of the table has a theorem of its bridge word in its Lean file
         LngPath proof_path;
         VerbaLinea proof_line = mmgr_line_over(proof_path.text, EMBED_SIZEOF(proof_path.text));
@@ -308,6 +311,8 @@ int program_main(int argc, char **argv)
         mmgr_line_put(output_line, " findings, ");
         mmgr_line_decimal(output_line, table.rows, 1u);
         mmgr_line_put(output_line, " words, ");
+        mmgr_line_decimal(output_line, compounds.rows, 1u);
+        mmgr_line_put(output_line, " compounds, ");
         mmgr_line_decimal(output_line, hol.rows, 1u);
         mmgr_line_put(output_line, " high order words, ");
         mmgr_line_decimal(output_line, asm_table.rows, 1u);
@@ -336,6 +341,7 @@ int program_main(int argc, char **argv)
     platform_cell_released((void *)checked, platform_place_g_program_owner);
     lng_table_free(&asm_table);
     lng_table_free(&hol);
+    lng_table_free(&compounds);
     lng_table_free(&table);
     lng_notes_ended(&findings);
     lng_notes_ended(&defects);

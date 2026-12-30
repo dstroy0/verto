@@ -193,6 +193,9 @@ extern "C"
     // expected output. The witness cell names the run that gave every answer (harness.py lng witness). A row with no
     // witness is a hole, and so is a relation whose bridge word has no anchor. No lift goes through a hole.
     //
+    // A bridge word is a word of `transpiler` or a compound of `compounds`, which is EMBED_NULL where a caller has
+    // none. A compound has no anchor, and it needs no probe here.
+    //
     // Defects of the target table `target`, named `name`, against `transpiler`, put into `defects`. A type outside the
     // types of .g is a defect, and so is a type's probe with no expected output. A relation with an expected output is
     // a defect, and so is an anchored relation with no probe. A bridge word the transpiler has no word for is a
@@ -200,8 +203,12 @@ extern "C"
     //
     // A type that disagrees with its bridge on width or sign is a defect. A relation the row marks and its bridge does
     // not is a defect. Each hole goes into `findings`
-    void lng_target_check(const LngTable *transpiler, const LngTable *target, const char *name, LngNotes *defects,
-                          LngNotes *findings);
+    void lng_target_check(const LngTable *transpiler, const LngTable *compounds, const LngTable *target,
+                          const char *name, LngNotes *defects, LngNotes *findings);
+    // Defects of the compounds of `compounds`, put into `defects`. Each part of a compound, between two `_`, is a word
+    // of `transpiler`. A compound with one part is a defect, and so are two rows with one compound. A compound that is
+    // also a word of `transpiler` is a defect too
+    void lng_compounds_check(const LngTable *transpiler, const LngTable *compounds, LngNotes *defects);
     // The holes between the target tables `targets`, `count` of them, with their names in `names`. A finding goes into
     // `findings` for each bridge word one table gives and another does not. Two tables whose expected outputs for one
     // bridge word are not the same are a defect in `defects`

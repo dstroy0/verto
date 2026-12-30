@@ -1946,10 +1946,71 @@ static VerbaLinea *lng_target_note(LngNotes *notes, const char *name, const char
     return note;
 }
 
-void lng_target_check(const LngTable *transpiler, const LngTable *target, const char *name, LngNotes *defects,
-                      LngNotes *findings)
+// 1 where `word` is a compound of `compounds`, and 0 where `compounds` is EMBED_NULL
+static int lng_compound_known(const LngTable *compounds, const char *word)
 {
-    // each row whose bridge word the transpiler has, with that word as its key; a row of a run after its first
+    unsigned int count = 0u;
+    if (compounds != EMBED_NULL)
+    {
+        (void)lng_rows_of(compounds, "word", word, &count);
+    }
+    return count != 0u;
+}
+
+void lng_compounds_check(const LngTable *transpiler, const LngTable *compounds, LngNotes *defects)
+{
+    for (unsigned int row = 0u; row < compounds->rows; row += 1u)
+    {
+        const char *const word = lng_cell_or_none(compounds, row, "word");
+        unsigned int same = 0u;
+        const unsigned int *const rows = lng_rows_of(compounds, "word", word, &same);
+        // the first row of a run speaks for the run
+        if ((same > 1u) && (rows[0] == row))
+        {
+            VerbaLinea *const note = lng_note_line(defects);
+            mmgr_line_put(note, "the compound ");
+            mmgr_line_put(note, word);
+            mmgr_line_put(note, " has two rows");
+            lng_note_ended(defects);
+        }
+        if (lng_bridge_word_row(transpiler, word) != transpiler->rows)
+        {
+            VerbaLinea *const note = lng_note_line(defects);
+            mmgr_line_put(note, "the compound ");
+            mmgr_line_put(note, word);
+            mmgr_line_put(note, " is a word of the transpiler too");
+            lng_note_ended(defects);
+        }
+        LngFew parts = {0};
+        lng_words_of(word, &parts);
+        if (parts.count < 2u)
+        {
+            VerbaLinea *const note = lng_note_line(defects);
+            mmgr_line_put(note, "the compound ");
+            mmgr_line_put(note, word);
+            mmgr_line_put(note, " has one part");
+            lng_note_ended(defects);
+        }
+        for (unsigned int at = 0u; at < parts.count; at += 1u)
+        {
+            if (lng_bridge_word_row(transpiler, parts.word[at].text) == transpiler->rows)
+            {
+                VerbaLinea *const note = lng_note_line(defects);
+                mmgr_line_put(note, "the compound ");
+                mmgr_line_put(note, word);
+                mmgr_line_put(note, " has the part ");
+                mmgr_line_put(note, parts.word[at].text);
+                mmgr_line_put(note, ", which the transpiler has no word for");
+                lng_note_ended(defects);
+            }
+        }
+    }
+}
+
+void lng_target_check(const LngTable *transpiler, const LngTable *compounds, const LngTable *target, const char *name,
+                      LngNotes *defects, LngNotes *findings)
+{
+    // Each row whose bridge word is a word or a compound, with that word as its key. A row of a run after its first
     // bridges twice
     LngKeyed *const keyed =
         (LngKeyed *)lng_taken(platform_cell_taken(((embed_word)target->rows + 1u) * EMBED_SIZEOF(LngKeyed),
@@ -1960,7 +2021,8 @@ void lng_target_check(const LngTable *transpiler, const LngTable *target, const 
     for (unsigned int row = 0u; row < target->rows; row += 1u)
     {
         const char *const bridge = lng_cell_or_none(target, row, "transpiler");
-        if ((bridge[0] != '\0') && (lng_bridge_word_row(transpiler, bridge) != transpiler->rows))
+        if ((bridge[0] != '\0') &&
+            ((lng_bridge_word_row(transpiler, bridge) != transpiler->rows) || lng_compound_known(compounds, bridge)))
         {
             lng_word_set(&keyed[reached].key, bridge, lng_length(bridge));
             keyed[reached].row = row;
@@ -2016,7 +2078,8 @@ void lng_target_check(const LngTable *transpiler, const LngTable *target, const 
             continue;
         }
         const unsigned int crossed = lng_bridge_word_row(transpiler, bridge);
-        if (crossed == transpiler->rows)
+        const int compound = lng_compound_known(compounds, bridge);
+        if ((crossed == transpiler->rows) && !compound)
         {
             VerbaLinea *const note = lng_target_note(defects, name, word);
             mmgr_line_put(note, " bridges to ");
@@ -2033,6 +2096,11 @@ void lng_target_check(const LngTable *transpiler, const LngTable *target, const 
             mmgr_line_put(note, bridge);
             mmgr_line_put(note, " twice");
             lng_note_ended(defects);
+        }
+        // a compound marks no operator and has no width, and the checks below have nothing to read
+        if (compound)
+        {
+            continue;
         }
         // a type and its bridge agree on width and sign
         if (typed &&

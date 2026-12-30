@@ -24,7 +24,8 @@ def languageOf (folder name : String) : IO Language := do
 def main (words : List String) : IO UInt32 := do
   let folder :: fromName :: toName :: source :: target :: flavor := words
     | IO.eprintln "usage: lng_text <folder of the tables> <from> <to> <source> <target> [<flavor>]"; return 2
-  let crossings := crossingsOf (← IO.FS.readFile s!"{folder}/transpiler_lng.tsv")
+  -- a bridge word is a word of the transpiler, or a compound of them
+  let crossings := crossingsOf (← IO.FS.readFile s!"{folder}/transpiler_lng.tsv") ++ crossingsOf (← IO.FS.readFile s!"{folder}/compound_lng.tsv")
   let mut origin ← languageOf folder fromName
   let mut other ← languageOf folder toName
   for name in flavor do

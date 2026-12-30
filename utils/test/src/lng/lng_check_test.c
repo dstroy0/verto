@@ -740,7 +740,7 @@ int program_main(int argc, char **argv)
         language_row("+", "core op", "", "cc", "", "", "add", s_add, 1u);
         language_row("uint32_t", "type", "32 0", "cc", "32", "0", "word", EMBED_NULL, 0u);
         table_of(&table, &defects);
-        lng_target_check(&bridge, &table, "c", &defects, &findings);
+        lng_target_check(&bridge, EMBED_NULL, &table, "c", &defects, &findings);
         expect("a clean language table", &defects, EMBED_NULL, 0u);
         expect("a clean language table", &findings, EMBED_NULL, 0u);
         lng_table_free(&bridge);
@@ -759,7 +759,7 @@ int program_main(int argc, char **argv)
         language_row("uint16_t", "type", "16 0", "", "16", "0", "word", EMBED_NULL, 0u);
         language_row("+=", "core op", "", "", "", "", "", EMBED_NULL, 0u);
         table_of(&table, &defects);
-        lng_target_check(&bridge, &table, "c", &defects, &findings);
+        lng_target_check(&bridge, EMBED_NULL, &table, "c", &defects, &findings);
         static const char *const s_defects[5] = {
             "c's + has the type verb, which no table names",
             "c bridges to add twice",
@@ -776,6 +776,40 @@ int program_main(int argc, char **argv)
         expect("each hole of a language table", &findings, s_holes, 3u);
         lng_notes_ended(&defects);
         lng_notes_ended(&findings);
+        lng_table_free(&bridge);
+    }
+
+    {
+        // each defect of a compound, and a compound as a bridge word
+        LngTable bridge = {0};
+        LngTable compounds = {0};
+        bridge_of(&bridge, &defects);
+        hol_head();
+        hol_row("add_word", "thing", "", "", "", "", "");
+        hol_row("add_wide", "thing", "", "", "", "", "");
+        hol_row("add", "thing", "", "", "", "", "");
+        hol_row("word_add", "thing", "", "", "", "", "");
+        hol_row("word_add", "thing", "", "", "", "", "");
+        table_of(&compounds, &defects);
+        lng_compounds_check(&bridge, &compounds, &defects);
+        static const char *const s_compounds[4] = {
+            "the compound add_wide has the part wide, which the transpiler has no word for",
+            "the compound add is a word of the transpiler too",
+            "the compound add has one part",
+            "the compound word_add has two rows",
+        };
+        expect("each defect of a compound", &defects, s_compounds, 4u);
+        lng_notes_ended(&defects);
+        language_head();
+        language_row("//", "plain", "", "cc", "", "", "add_word", EMBED_NULL, 0u);
+        language_row("#", "plain", "", "cc", "", "", "add_byte", EMBED_NULL, 0u);
+        table_of(&table, &defects);
+        lng_target_check(&bridge, &compounds, &table, "c", &defects, &findings);
+        static const char *const s_unknown[1] = {"c's # bridges to add_byte, which the transpiler has no word for"};
+        expect("a compound as a bridge word", &defects, s_unknown, 1u);
+        expect("a compound as a bridge word", &findings, EMBED_NULL, 0u);
+        lng_notes_ended(&defects);
+        lng_table_free(&compounds);
         lng_table_free(&bridge);
     }
 

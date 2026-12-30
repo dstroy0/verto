@@ -299,11 +299,11 @@ def topNotes (headed : Bool) (code : Option Nat) (notes : List Note) : List Rema
 
 /-- The bridge words of a declaration that change no output. The first list has those of a function, and the second one has
 those of a variable. The third one has each of them, with the one that C writes after the star of a pointer. -/
-def unitWords : List String := ["internal_linkage", "external_linkage", "inline_function", "const_qualifier"]
+def unitWords : List String := ["file_unit", "global_unit", "unit_copy", "declare_constant"]
 
-def valueWords : List String := ["const_qualifier", "register_storage"]
+def valueWords : List String := ["declare_constant", "declare_temporary"]
 
-def markWords : List String := ["const_qualifier", "register_storage", "internal_linkage", "external_linkage", "inline_function", "const_pointer"]
+def markWords : List String := ["declare_constant", "declare_temporary", "file_unit", "global_unit", "unit_copy", "address_constant"]
 
 /-- The bridge word that a language writes as `word`. -/
 def bridgeOf (said : List (String × String)) (word : String) : Option String := (said.find? (·.2 == word)).map (·.1)
@@ -369,8 +369,8 @@ def typeWord (language : Language) (t : Ty) : String := (rowOf language t.word_)
 
 /-- The signs of the comments, from the rows of the language. -/
 def remarksOf (language : Language) : Remarks :=
-  let signs := ((rowOf language "block_comment").side.word.splitOn " ").map String.toList
-  ⟨(rowOf language "line_comment").side.word.toList, signs.getD 0 [], signs.getD 1 [], language.layout.block⟩
+  let signs := ((rowOf language "program_note").side.word.splitOn " ").map String.toList
+  ⟨(rowOf language "step_note").side.word.toList, signs.getD 0 [], signs.getD 1 [], language.layout.block⟩
 
 /-- A language in the flavor of an author or an institution: its dirty table with the rows of the flavor over it. A row of
 the flavor takes the place of each row with the same defect, and of each row for the same step. -/
@@ -849,7 +849,7 @@ def formsOf (language : Language) : Forms :=
     toInt := read language.layout.toInt
     said := markWords.map fun word => (word, (rowOf language word).side.word)
     remarks := remarksOf language
-    turns := (rowOf language "counted_loop").side.word.splitOn " "
+    turns := (rowOf language "loop_next").side.word.splitOn " "
     wraps := answerOf language "signed_past" == "wrap" }
 
 /-! ## An expression to the program -/
@@ -2138,10 +2138,10 @@ def arrayC (forms : Forms) (marks : List String) (t : Ty) (x : String) (placed :
         zeros := true
     | none => return none
   if sizes.isEmpty then return none
-  if marks.contains "const_qualifier" && first == .none then return none
+  if marks.contains "declare_constant" && first == .none then return none
   modify fun s => { s with
     seen := x :: s.seen, arrays := ⟨x, t, sizes.map constant, false, false⟩ :: s.arrays.filter (·.name != x)
-    consts := if marks.contains "const_qualifier" then x :: s.consts else s.consts.filter (· != x) }
+    consts := if marks.contains "declare_constant" then x :: s.consts else s.consts.filter (· != x) }
   return some (underMarks marks (.array t x (argumentChain sizes) first (if zeros then .clear t x 0 .done else .done)), after)
 
 /-- The declarators after a type, up to the semicolon. -/
@@ -2162,7 +2162,7 @@ partial def declared (forms : Forms) (nested : Bool) (marks : List String) (t : 
       askAt place s!"a second {x} of another type"
       return none
     let old := (state.known.lookup x).isSome && !state.bound.contains x
-    if old && !marks.contains "const_qualifier" && (state.marks.lookup x).getD [] != marks then
+    if old && !marks.contains "declare_constant" && (state.marks.lookup x).getD [] != marks then
       askAt place s!"a second {x} with other words before its type"
       return none
     match rest with
@@ -2172,7 +2172,7 @@ partial def declared (forms : Forms) (nested : Bool) (marks : List String) (t : 
     | ⟨.mark "=", _⟩ :: value =>
       let some (raw, rest) := expression forms.syntax_ value | return none
       let some e ← valueAs forms place t raw | return none
-      if marks.contains "const_qualifier" then
+      if marks.contains "declare_constant" then
         let some first ← boundTo place x t marks e | return none
         return ← ending first rest
       -- in a block, it belongs to the block, where no other block declares one with no value
@@ -2190,7 +2190,7 @@ partial def declared (forms : Forms) (nested : Bool) (marks : List String) (t : 
       if !fair x then
         askAt place s!"{x}, which is no name of a variable in each language"
         return none
-      if marks.contains "const_qualifier" then return none
+      if marks.contains "declare_constant" then return none
       give nested x t false marks
       -- a second turn, or a second block, starts with no value too
       modify fun s => { s with stale := if old || s.step.isSome then x :: s.stale else s.stale }
@@ -2396,7 +2396,7 @@ partial def simplesC (language : Language) (forms : Forms) (placed : List Placed
 partial def headC (language : Language) (forms : Forms) (placed : List Placed) : Read (Option Program) := do
   let (marks, typed_) := marksAt forms.said valueWords placed
   let some (t, rest) := typeAt forms.syntax_.types typed_ | simplesC language forms placed
-  if marks.contains "const_qualifier" then return none
+  if marks.contains "declare_constant" then return none
   let mut program := Program.done
   for one in pieces "," rest do
     let ⟨.name x, place⟩ :: ⟨.mark "=", _⟩ :: value := one | return none
@@ -2447,8 +2447,8 @@ partial def parametersC (forms : Forms) (placed : List Placed) : Option (List Pa
     let (marks, placed) := marksAt forms.said valueWords placed
     (typeAt forms.syntax_.types placed).bind fun (t, rest) =>
     -- `star` is 1 for `*x`, and `open_` is 1 where the first size is not there
-    let fixed := bare (tokensOf false ((forms.said.lookup "const_pointer").getD ""))
-    let own := if (past fixed rest).isSome then ["const_pointer"] else []
+    let fixed := bare (tokensOf false ((forms.said.lookup "address_constant").getD ""))
+    let own := if (past fixed rest).isSome then ["address_constant"] else []
     -- `bare_` is 1 for `x[]`
     let (star, x, open_, bare_, rest) := match rest with
       | ⟨.mark "(", _⟩ :: ⟨.mark "*", _⟩ :: ⟨.name x, _⟩ :: ⟨.mark ")", _⟩ :: rest => (false, x, true, false, rest)
@@ -2493,7 +2493,7 @@ def bodied (place : Nat) (f : Function) (body : Read Program) : Read Function :=
   let arrays := (f.parameters.filter (·.array)).map fun p => (⟨p.name, p.type, none :: p.rows.map some, true, false⟩ : Array_)
   modify fun s => { s with
     known := f.values ++ before.known, sure := f.values.map (·.1) ++ before.sure, seen := names ++ before.seen, lifted := [], answer := f.answer, inside := true, step := none, arrays := arrays ++ before.arrays, stale := []
-    bound := [], marks := [], consts := (f.parameters.filter (·.marks.contains "const_qualifier")).map (·.name) ++ before.consts }
+    bound := [], marks := [], consts := (f.parameters.filter (·.marks.contains "declare_constant")).map (·.name) ++ before.consts }
   let mark := (← get).holes.length
   let body ← body
   if f.answer.isSome && !Program.ends body && (← get).holes.length == mark then
@@ -2552,12 +2552,12 @@ def fileVariables (forms : Forms) (functions : List Function) (main : Option Pro
       return false
     match rest with
     | ⟨.mark "[", _⟩ :: _ =>
-      if marks.contains "external_linkage" then return false
+      if marks.contains "global_unit" then return false
       let some (made, []) ← arrayC forms marks t x rest | return false
       let some made := fileVariable made | return false
       filed x made
     | [] =>
-      if marks.contains "external_linkage" then return false
+      if marks.contains "global_unit" then return false
       give false x t
       filed x (underMarks marks (.bind t x (.num t 0) .done))
     | ⟨.mark "=", _⟩ :: value =>
@@ -2569,7 +2569,7 @@ def fileVariables (forms : Forms) (functions : List Function) (main : Option Pro
       give false x t
       filed x (underMarks marks (.bind t x e .done))
     | _ => return false
-    if marks.contains "const_qualifier" then modify fun s => { s with consts := x :: s.consts }
+    if marks.contains "declare_constant" then modify fun s => { s with consts := x :: s.consts }
   return true
 
 /-- The lines that a source of C can start with. -/
@@ -2625,10 +2625,10 @@ partial def partsC (language : Language) (forms : Forms) (functions : List Funct
             if !fair name || library.contains name then askAt place s!"{name}, which is no name of a function in each language"
             if functions.any (·.name == name) then askAt place s!"a second function {name}"
             -- C does not say which definition a call of an inline function uses where the file has no other one
-            let alone := f.marks.contains "inline_function" && !f.marks.contains "internal_linkage" && !f.marks.contains "external_linkage"
+            let alone := f.marks.contains "unit_copy" && !f.marks.contains "file_unit" && !f.marks.contains "global_unit"
             let answer := ((language.dirty.find? (·.step == "inline_alone")).map (·.answer)).getD "ask"
             if alone && answer != "extern" then askAt place s!"{name}, an inline function with no definition for the other files"
-            let f := if alone then { f with marks := "external_linkage" :: f.marks } else f
+            let f := if alone then { f with marks := "global_unit" :: f.marks } else f
             entered f
             let (before, others) := (← get).notes.span (·.line < place)
             modify ({ · with rest := body, notes := others })
@@ -2821,12 +2821,12 @@ def simplePython (language : Language) (forms : Forms) (nested : Bool) (placed :
     match typeAt forms.syntax_.types rest with
     | some (t, ⟨.mark "=", _⟩ :: words) =>
       let own := nested && !((state.known.lookup x).isSome && !state.bound.contains x)
-      if own && !marks.contains "const_qualifier" then
+      if own && !marks.contains "declare_constant" then
         let some (raw, after) := expression forms.syntax_ words | return none
         let some e ← valueAs forms place t raw | return none
         return (← ownTo place x t e).map fun first => (underMarks marks first, after)
       if marks.isEmpty then return ← value x (some t) words
-      if !marks.contains "const_qualifier" || ((state.known.lookup x).getD t) != t || state.arrays.any (·.name == x) then
+      if !marks.contains "declare_constant" || ((state.known.lookup x).getD t) != t || state.arrays.any (·.name == x) then
         askAt place s!"{x}, which is no name of a new const here"
         return none
       let some (raw, after) := expression forms.syntax_ words | return none
@@ -2837,7 +2837,7 @@ def simplePython (language : Language) (forms : Forms) (nested : Bool) (placed :
       if !fair x || state.arrays.any (·.name == x) then
         askAt place s!"{x}, which is no name of a variable in each language"
         return none
-      if marks.contains "const_qualifier" then return none
+      if marks.contains "declare_constant" then return none
       match if state.bound.contains x then none else state.known.lookup x with
       | some old =>
         if old != t || (state.marks.lookup x).getD [] != marks then
@@ -2854,11 +2854,11 @@ def simplePython (language : Language) (forms : Forms) (nested : Bool) (placed :
       let some (t, rest) := typeAt forms.syntax_.types rest | return none
       let some rest := past (bare (tokensOf true "] = (")) rest | return none
       let made ← match past (bare (tokensOf true "ctypes.py_object")) rest with
-        | some rest => if marks.contains "const_qualifier" then pure none else arrayPython forms t x true rest
+        | some rest => if marks.contains "declare_constant" then pure none else arrayPython forms t x true rest
         | none => match typeAt forms.syntax_.types rest with
           | some (u, rest) => if t == u then arrayPython forms t x false rest else pure none
           | none => pure none
-      modify fun s => { s with consts := if marks.contains "const_qualifier" then x :: s.consts else s.consts.filter (· != x) }
+      modify fun s => { s with consts := if marks.contains "declare_constant" then x :: s.consts else s.consts.filter (· != x) }
       return made.map fun (program, after) => (underMarks marks program, after)
   | _ => jumps forms placed fun rest => if rest.isEmpty then some [] else none
 
@@ -2871,7 +2871,7 @@ def ownPython (language : Language) (forms : Forms) (placed : List Placed) : Rea
   if let ⟨.name x, _⟩ :: ⟨.mark ":", _⟩ :: rest := placed then
     let (rest, marks) := unwrapped forms.said rest
     let some (t, ⟨.mark "=", _⟩ :: words) := typeAt forms.syntax_.types rest | return none
-    if marks.contains "const_qualifier" then return none
+    if marks.contains "declare_constant" then return none
     let some (raw, []) := expression forms.syntax_ words | return none
     let some e ← valueAs forms place t raw | return none
     return (← ownTo place x t e).map (underMarks marks)
@@ -3155,7 +3155,7 @@ def nested (words : List Placed) : Nat :=
     | _ => (depth, most)) (0, 0)).2
 
 /-- The note after the variables of a file with no function, since nothing else ends them. -/
-def noteOfFile (language : Language) : String := "typing.Annotated[None, " ++ (rowOf language "file_variable").side.word ++ "]"
+def noteOfFile (language : Language) : String := "typing.Annotated[None, " ++ (rowOf language "declare_file").side.word ++ "]"
 
 /-- A line that makes a variable outside the functions of Python. -/
 def fileLine (language : Language) (forms : Forms) (line : Line) : Read (Option (String × Program)) := do
@@ -3171,7 +3171,7 @@ def fileLine (language : Language) (forms : Forms) (line : Line) : Read (Option 
           | some (raw, []) => match ← valueAs forms place t raw with
             | some e =>
               give false x t
-              if marks.contains "const_qualifier" then modify fun s => { s with consts := x :: s.consts }
+              if marks.contains "declare_constant" then modify fun s => { s with consts := x :: s.consts }
               pure (some (underMarks marks (.bind t x e .done)))
             | none => pure none
           | _ => pure none
@@ -3652,7 +3652,7 @@ def Writer.says (w : Writer) (mark : String) : String := (w.forms.said.lookup ma
 def Writer.typed (w : Writer) (marks : List String) (type : String) : String :=
   if marks.isEmpty then type
   else if w.block then "typing.Annotated[" ++ type ++ String.join (marks.map (", " ++ w.says ·)) ++ "]"
-  else String.join ((marks.filter (· != "const_pointer")).map (w.says · ++ " ")) ++ type
+  else String.join ((marks.filter (· != "address_constant")).map (w.says · ++ " ")) ++ type
 
 /-- The lines of a program after the margin `margin`. `known` holds the variables that the function declared before it.
 The answer holds them after it too. -/
@@ -3823,7 +3823,7 @@ def Writer.heads (w : Writer) (f : Function) : String :=
     "def " ++ f.name ++ "(" ++ ", ".intercalate parameters ++ ")" ++ answer ++ ":"
   else
     let parameters := if f.parameters.isEmpty then ["void"] else f.parameters.map fun p =>
-      let star := if p.marks.contains "const_pointer" then w.says "const_pointer" ++ " " else "*"
+      let star := if p.marks.contains "address_constant" then w.says "address_constant" ++ " " else "*"
       let rows := String.join (p.rows.map (s!"[{·}]"))
       w.typed p.marks (word p.type) ++ " " ++ (if !p.array then p.name else match p.shape with
         | .bare => p.name ++ "[]" ++ rows

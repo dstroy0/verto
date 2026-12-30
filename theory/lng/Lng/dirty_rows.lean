@@ -199,4 +199,11 @@ def probes : List (String × String) := [
   ("python", "import typing; left = 0; typing.Annotated[None, \"file\"]; exec(\"def right():\\n    global left\\n    left += 5\"); right(); print(left)")
 ]
 
+def keys : List String := [
+  "error_exit",
+  "program_exit",
+  "error_exit",
+  "program_exit"
+]
+
 end Lng.DirtyRows

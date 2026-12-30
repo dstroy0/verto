@@ -425,6 +425,109 @@ grid dim & \texttt{grid\_\allowbreak{}dim\_\allowbreak{}x} & \texttt{grid\_\allo
 
 \texttt{warp\_\allowbreak{}size} is alone, as CUDA names it.
 
+\subsection{\texorpdfstring{The high order words: the type, by the operation on it}{The high order words: the type, by the operation on it}}
+
+The words of \texttt{.\allowbreak{}g} are a matrix too. Its rows are the exact types, its columns are the core ops, and a cell holds the transpiler's name for the two. A name in code is a form of the matrices above. A name in italics is a form that they do not have.
+
+{\tiny
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{>{\RaggedRight\arraybackslash}p{\dimexpr0.0380\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.0675\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.0675\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.0675\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.0675\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.0844\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.0844\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.0675\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.0675\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.0802\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.0759\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.0802\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.0675\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.0844\linewidth-2\tabcolsep\relax}}
+\toprule
+type & \texttt{equals} & \texttt{add} & \texttt{sub} & \texttt{mul} & \texttt{div} & \texttt{rem} & \texttt{neg} & \texttt{not} & \texttt{bitand} & \texttt{bitor} & \texttt{bitxor} & \texttt{shl} & \texttt{shr} \\
+\midrule
+\endhead
+\texttt{u8\_\allowbreak{}t} & \emph{byte\_\allowbreak{}set} & \emph{byte\_\allowbreak{}add} & \emph{byte\_\allowbreak{}sub} & \emph{byte\_\allowbreak{}mul} & \emph{byte\_\allowbreak{}div} & \emph{byte\_\allowbreak{}rem} & \emph{byte\_\allowbreak{}neg} & \emph{byte\_\allowbreak{}not} & \emph{byte\_\allowbreak{}bitand} & \emph{byte\_\allowbreak{}bitor} & \emph{byte\_\allowbreak{}bitxor} & \emph{byte\_\allowbreak{}shl} & \emph{byte\_\allowbreak{}shr} \\
+\texttt{i8\_\allowbreak{}t} & \emph{byte\_\allowbreak{}set} & \emph{byte\_\allowbreak{}add} & \emph{byte\_\allowbreak{}sub} & \emph{byte\_\allowbreak{}mul} & \emph{signed\_\allowbreak{}byte\_\allowbreak{}div} & \emph{signed\_\allowbreak{}byte\_\allowbreak{}rem} & \emph{byte\_\allowbreak{}neg} & \emph{byte\_\allowbreak{}not} & \emph{byte\_\allowbreak{}bitand} & \emph{byte\_\allowbreak{}bitor} & \emph{byte\_\allowbreak{}bitxor} & \emph{byte\_\allowbreak{}shl} & \emph{signed\_\allowbreak{}byte\_\allowbreak{}shr} \\
+\texttt{u16\_\allowbreak{}t} & \emph{halfword\_\allowbreak{}set} & \emph{halfword\_\allowbreak{}add} & \emph{halfword\_\allowbreak{}sub} & \emph{halfword\_\allowbreak{}mul} & \emph{halfword\_\allowbreak{}div} & \emph{halfword\_\allowbreak{}rem} & \emph{halfword\_\allowbreak{}neg} & \emph{halfword\_\allowbreak{}not} & \emph{halfword\_\allowbreak{}bitand} & \emph{halfword\_\allowbreak{}bitor} & \emph{halfword\_\allowbreak{}bitxor} & \emph{halfword\_\allowbreak{}shl} & \emph{halfword\_\allowbreak{}shr} \\
+\texttt{i16\_\allowbreak{}t} & \emph{halfword\_\allowbreak{}set} & \emph{halfword\_\allowbreak{}add} & \emph{halfword\_\allowbreak{}sub} & \emph{halfword\_\allowbreak{}mul} & \emph{signed\_\allowbreak{}halfword\_\allowbreak{}div} & \emph{signed\_\allowbreak{}halfword\_\allowbreak{}rem} & \emph{halfword\_\allowbreak{}neg} & \emph{halfword\_\allowbreak{}not} & \emph{halfword\_\allowbreak{}bitand} & \emph{halfword\_\allowbreak{}bitor} & \emph{halfword\_\allowbreak{}bitxor} & \emph{halfword\_\allowbreak{}shl} & \emph{signed\_\allowbreak{}halfword\_\allowbreak{}shr} \\
+\texttt{u32\_\allowbreak{}t} & \texttt{word\_\allowbreak{}set} & \texttt{word\_\allowbreak{}add} & \texttt{word\_\allowbreak{}sub} & \texttt{word\_\allowbreak{}mul} & \texttt{word\_\allowbreak{}div} & \emph{word\_\allowbreak{}rem} & \emph{word\_\allowbreak{}neg} & \texttt{word\_\allowbreak{}not} & \texttt{word\_\allowbreak{}bitand} & \texttt{word\_\allowbreak{}bitor} & \texttt{word\_\allowbreak{}bitxor} & \texttt{word\_\allowbreak{}shl} & \texttt{word\_\allowbreak{}shr} \\
+\texttt{i32\_\allowbreak{}t} & \texttt{word\_\allowbreak{}set} & \texttt{word\_\allowbreak{}add} & \texttt{word\_\allowbreak{}sub} & \texttt{word\_\allowbreak{}mul} & \emph{signed\_\allowbreak{}word\_\allowbreak{}div} & \emph{signed\_\allowbreak{}word\_\allowbreak{}rem} & \emph{word\_\allowbreak{}neg} & \texttt{word\_\allowbreak{}not} & \texttt{word\_\allowbreak{}bitand} & \texttt{word\_\allowbreak{}bitor} & \texttt{word\_\allowbreak{}bitxor} & \texttt{word\_\allowbreak{}shl} & \texttt{signed\_\allowbreak{}word\_\allowbreak{}shr} \\
+\texttt{u64\_\allowbreak{}t} & \emph{wide\_\allowbreak{}set} & \texttt{wide\_\allowbreak{}add} & \texttt{wide\_\allowbreak{}sub} & \texttt{wide\_\allowbreak{}mul} & \texttt{wide\_\allowbreak{}div} & \emph{wide\_\allowbreak{}rem} & \emph{wide\_\allowbreak{}neg} & \texttt{wide\_\allowbreak{}not} & \texttt{wide\_\allowbreak{}bitand} & \texttt{wide\_\allowbreak{}bitor} & \texttt{wide\_\allowbreak{}bitxor} & \texttt{wide\_\allowbreak{}shl} & \texttt{wide\_\allowbreak{}shr} \\
+\texttt{i64\_\allowbreak{}t} & \emph{wide\_\allowbreak{}set} & \texttt{wide\_\allowbreak{}add} & \texttt{wide\_\allowbreak{}sub} & \texttt{wide\_\allowbreak{}mul} & \emph{signed\_\allowbreak{}wide\_\allowbreak{}div} & \emph{signed\_\allowbreak{}wide\_\allowbreak{}rem} & \emph{wide\_\allowbreak{}neg} & \texttt{wide\_\allowbreak{}not} & \texttt{wide\_\allowbreak{}bitand} & \texttt{wide\_\allowbreak{}bitor} & \texttt{wide\_\allowbreak{}bitxor} & \texttt{wide\_\allowbreak{}shl} & \texttt{signed\_\allowbreak{}wide\_\allowbreak{}shr} \\
+\bottomrule
+\end{longtable}
+}
+
+The tests of \texttt{.\allowbreak{}g}:
+
+{\tiny
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{>{\RaggedRight\arraybackslash}p{\dimexpr0.0604\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.1342\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.1342\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.1342\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.1342\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.1342\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.1342\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.1342\linewidth-2\tabcolsep\relax}}
+\toprule
+type & \texttt{eq} & \texttt{ne} & \texttt{lt} & \texttt{le} & \texttt{gt} & \texttt{ge} & \texttt{unless} \\
+\midrule
+\endhead
+\texttt{u8\_\allowbreak{}t} & \emph{test\_\allowbreak{}byte\_\allowbreak{}eq} & \emph{test\_\allowbreak{}byte\_\allowbreak{}ne} & \emph{test\_\allowbreak{}byte\_\allowbreak{}lt} & \emph{test\_\allowbreak{}byte\_\allowbreak{}le} & \emph{test\_\allowbreak{}byte\_\allowbreak{}gt} & \emph{test\_\allowbreak{}byte\_\allowbreak{}ge} & \emph{test\_\allowbreak{}byte\_\allowbreak{}zero} \\
+\texttt{i8\_\allowbreak{}t} & \emph{test\_\allowbreak{}byte\_\allowbreak{}eq} & \emph{test\_\allowbreak{}byte\_\allowbreak{}ne} & \emph{test\_\allowbreak{}signed\_\allowbreak{}byte\_\allowbreak{}lt} & \emph{test\_\allowbreak{}signed\_\allowbreak{}byte\_\allowbreak{}le} & \emph{test\_\allowbreak{}signed\_\allowbreak{}byte\_\allowbreak{}gt} & \emph{test\_\allowbreak{}signed\_\allowbreak{}byte\_\allowbreak{}ge} & \emph{test\_\allowbreak{}byte\_\allowbreak{}zero} \\
+\texttt{u16\_\allowbreak{}t} & \emph{test\_\allowbreak{}halfword\_\allowbreak{}eq} & \emph{test\_\allowbreak{}halfword\_\allowbreak{}ne} & \emph{test\_\allowbreak{}halfword\_\allowbreak{}lt} & \emph{test\_\allowbreak{}halfword\_\allowbreak{}le} & \emph{test\_\allowbreak{}halfword\_\allowbreak{}gt} & \emph{test\_\allowbreak{}halfword\_\allowbreak{}ge} & \emph{test\_\allowbreak{}halfword\_\allowbreak{}zero} \\
+\texttt{i16\_\allowbreak{}t} & \emph{test\_\allowbreak{}halfword\_\allowbreak{}eq} & \emph{test\_\allowbreak{}halfword\_\allowbreak{}ne} & \emph{test\_\allowbreak{}signed\_\allowbreak{}halfword\_\allowbreak{}lt} & \emph{test\_\allowbreak{}signed\_\allowbreak{}halfword\_\allowbreak{}le} & \emph{test\_\allowbreak{}signed\_\allowbreak{}halfword\_\allowbreak{}gt} & \emph{test\_\allowbreak{}signed\_\allowbreak{}halfword\_\allowbreak{}ge} & \emph{test\_\allowbreak{}halfword\_\allowbreak{}zero} \\
+\texttt{u32\_\allowbreak{}t} & \texttt{test\_\allowbreak{}word\_\allowbreak{}eq} & \texttt{test\_\allowbreak{}word\_\allowbreak{}ne} & \texttt{test\_\allowbreak{}word\_\allowbreak{}lt} & \texttt{test\_\allowbreak{}word\_\allowbreak{}le} & \texttt{test\_\allowbreak{}word\_\allowbreak{}gt} & \texttt{test\_\allowbreak{}word\_\allowbreak{}ge} & \texttt{test\_\allowbreak{}word\_\allowbreak{}zero} \\
+\texttt{i32\_\allowbreak{}t} & \texttt{test\_\allowbreak{}word\_\allowbreak{}eq} & \texttt{test\_\allowbreak{}word\_\allowbreak{}ne} & \texttt{test\_\allowbreak{}signed\_\allowbreak{}word\_\allowbreak{}lt} & \texttt{test\_\allowbreak{}signed\_\allowbreak{}word\_\allowbreak{}le} & \texttt{test\_\allowbreak{}signed\_\allowbreak{}word\_\allowbreak{}gt} & \texttt{test\_\allowbreak{}signed\_\allowbreak{}word\_\allowbreak{}ge} & \texttt{test\_\allowbreak{}word\_\allowbreak{}zero} \\
+\texttt{u64\_\allowbreak{}t} & \texttt{test\_\allowbreak{}wide\_\allowbreak{}eq} & \texttt{test\_\allowbreak{}wide\_\allowbreak{}ne} & \texttt{test\_\allowbreak{}wide\_\allowbreak{}lt} & \texttt{test\_\allowbreak{}wide\_\allowbreak{}le} & \texttt{test\_\allowbreak{}wide\_\allowbreak{}gt} & \texttt{test\_\allowbreak{}wide\_\allowbreak{}ge} & \texttt{test\_\allowbreak{}wide\_\allowbreak{}zero} \\
+\texttt{i64\_\allowbreak{}t} & \texttt{test\_\allowbreak{}wide\_\allowbreak{}eq} & \texttt{test\_\allowbreak{}wide\_\allowbreak{}ne} & \texttt{test\_\allowbreak{}signed\_\allowbreak{}wide\_\allowbreak{}lt} & \texttt{test\_\allowbreak{}signed\_\allowbreak{}wide\_\allowbreak{}le} & \texttt{test\_\allowbreak{}signed\_\allowbreak{}wide\_\allowbreak{}gt} & \texttt{test\_\allowbreak{}signed\_\allowbreak{}wide\_\allowbreak{}ge} & \texttt{test\_\allowbreak{}wide\_\allowbreak{}zero} \\
+\bottomrule
+\end{longtable}
+}
+
+\begin{itemize}
+\item \textbf{A cell of \texttt{.\allowbreak{}g} is a cell of the transpiler.} The type gives the thing, and the core op gives the operation on it. No two types give one thing, and no two core ops give one operation.
+\item \textbf{The sign stays with the type.} The name \texttt{word\_\allowbreak{}add} serves \texttt{u32\_\allowbreak{}t} and \texttt{i32\_\allowbreak{}t}, since an operation that writes the same for either sign takes no sign. The pair of the type and the core op still tells the two apart, as the pair does under a mnemonic.
+\item \textbf{The plain \texttt{=}} is \texttt{equals}, and it crosses to \texttt{set}.
+\item \textbf{A compound assignment} is a core op of its own, such as \texttt{add\_\allowbreak{}assign}. Its name in the table of the transpiler is the same, and the matrix shows only the operation in it.
+\item \textbf{The \texttt{!x}} is \texttt{unless} in both sets. Its anchor is \texttt{zero}, and so its test has the name of \texttt{zero}.
+\end{itemize}
+
+\subsection{\texorpdfstring{How the three sets map}{How the three sets map}}
+
+A transition of the branch pair does one of two things to each side: it keeps the bit, or it turns it. The two are \texttt{set} and \texttt{not} of the transpiler, and \texttt{equals} and \texttt{not} of \texttt{.\allowbreak{}g}.
+
+{\footnotesize
+\setlength{\tabcolsep}{6pt}
+\begin{longtable}{>{\RaggedRight\arraybackslash}p{\dimexpr0.2497\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.2485\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.2654\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.2364\linewidth-2\tabcolsep\relax}}
+\toprule
+side & mnemonic & transpiler & \texttt{.\allowbreak{}g} \\
+\midrule
+\endhead
+the bit stays & \texttt{=} & \texttt{set} & \texttt{equals} \\
+the bit turns & \texttt{0} or \texttt{1} & \texttt{not} & \texttt{not} \\
+\bottomrule
+\end{longtable}
+}
+
+From each of the four states with bits, the four pairs of these words reach the four states, each once. A transition is then the state it leaves and a pair of words, in either of the other two sets. \texttt{theory/\allowbreak{}lng/\allowbreak{}Lng/\allowbreak{}aligned.\allowbreak{}lean} proves each of the three maps, and that the two ways around give the same words.
+
+The proof covers the 16 transitions between states with bits. The states busy, wait, blok and gray have no bit, and so their transitions have no words in the other two sets. They are open.
+
+\subsection{\texorpdfstring{Compounds}{Compounds}}
+
+A bridge word is a word of the transpiler, or a compound of them. \texttt{compound\_\allowbreak{}lng.\allowbreak{}tsv} has the compounds that a whole program needs, and each part of one is a word of \texttt{transpiler\_\allowbreak{}lng.\allowbreak{}tsv}. The key of a flavor is a compound too.
+
+{\small
+\setlength{\tabcolsep}{6pt}
+\begin{longtable}{>{\RaggedRight\arraybackslash}p{\dimexpr0.4434\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.5566\linewidth-2\tabcolsep\relax}}
+\toprule
+compound & what it names \\
+\midrule
+\endhead
+\texttt{step\_\allowbreak{}note} & a comment up to the end of its line \\
+\texttt{program\_\allowbreak{}note} & a comment with a sign at each end, which can take more lines \\
+\texttt{declare\_\allowbreak{}constant} & a name whose value does not change \\
+\texttt{address\_\allowbreak{}constant} & an argument that stays the same array \\
+\texttt{declare\_\allowbreak{}temporary} & a variable that the author wants close to the processor \\
+\texttt{file\_\allowbreak{}unit} & a function that its own file alone can call \\
+\texttt{global\_\allowbreak{}unit} & a function that another file can call \\
+\texttt{unit\_\allowbreak{}copy} & a function that the author wants in the place of its call \\
+\texttt{loop\_\allowbreak{}next} & a loop with a start, a test and a step, and with variables of its own \\
+\texttt{value\_\allowbreak{}set\_\allowbreak{}read} & the value that an assignment gives \\
+\texttt{value\_\allowbreak{}read\_\allowbreak{}set} & the value of a variable before the step that changes it \\
+\texttt{words\_\allowbreak{}size} & how many elements an array has, or how many rows \\
+\texttt{declare\_\allowbreak{}file} & a variable outside the functions, which each of them has \\
+\texttt{error\_\allowbreak{}exit} & the end of a run as a failure \\
+\texttt{program\_\allowbreak{}exit} & the end of a run with a status \\
+\bottomrule
+\end{longtable}
+}
+
 \subsection{\texorpdfstring{How the words resolve}{How the words resolve}}
 
 \begin{itemize}
@@ -506,5 +609,5 @@ The loop runs on real asks. \texttt{utils/\allowbreak{}maint/\allowbreak{}engine
 \texttt{gnascor\_\allowbreak{}read.\allowbreak{}py -\allowbreak{}-\allowbreak{}scenario} then holds every state read off the trace to the one its sides imply. \texttt{utils/\allowbreak{}maint/\allowbreak{}engine/\allowbreak{}gnascor\_\allowbreak{}scenario.\allowbreak{}txt} of LStar runs drop, pass, join, a sync passage into wait, loss, fuzz and fizz through gray, fuse and sprk on the host. Every state is as implied (\texttt{utils/\allowbreak{}maint/\allowbreak{}engine/\allowbreak{}chain\_\allowbreak{}check.\allowbreak{}sh} of LStar).
 
 Nobody started the syntax for a query loop yet.
-\item \textbf{The high order language's mnemonics are not a matrix yet.} The three sets map onto each other only once the high order words are in a matrix of their own. The \emph{needed} cells are the forms that the measuring stick asks for next.
+\item \textbf{The forms in italics.} The matrix of the high order words names forms that no matrix of the transpiler has. The \emph{needed} cells are the forms that the measuring stick asks for next.
 \end{enumerate}

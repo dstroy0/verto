@@ -60,13 +60,13 @@ Some parts of a source change no output, and they hold what its author wanted to
 
 | bridge word | C | Python |
 |---|---|---|
-| `line_comment` | `//` | `#` |
-| `block_comment` | `/* */` | `""" """` |
-| `const_qualifier` | `const` | `"const"` in `typing.Annotated[ctypes.c_int32, "const"]` |
-| `const_pointer` | `*const` | `"*const"` in the same note |
-| `register_storage` | `register` | `"register"` in the same note |
-| `internal_linkage`, `external_linkage` | `static`, `extern` | the same note on the answer of the function |
-| `inline_function` | `inline` | the same note on the answer of the function |
+| `step_note` | `//` | `#` |
+| `program_note` | `/* */` | `""" """` |
+| `declare_constant` | `const` | `"const"` in `typing.Annotated[ctypes.c_int32, "const"]` |
+| `address_constant` | `*const` | `"*const"` in the same note |
+| `declare_temporary` | `register` | `"register"` in the same note |
+| `file_unit`, `global_unit` | `static`, `extern` | the same note on the answer of the function |
+| `unit_copy` | `inline` | the same note on the answer of the function |
 
 - **Nothing in a comment changes.** C reads the inside of `/* */` only to find its end (C11 6.4.9), and so does the reader. A comment stands for one space, between any two tokens.
 - **A comment keeps its place.** It stays on its own line, or at the end of its line. One in the middle of a statement goes to the end of that line, since Python allows none there.
@@ -87,7 +87,7 @@ A `for` of C is not a `while` with more parts, and it is not the `for` of Python
 | a new value of the variable in the body | the next turn reads it | the next turn reads it | lost |
 | the variable after the last turn | one step past the last value | what the body left | the last value |
 
-The bridge word is `counted_loop`. The program holds it as `for_`, with its start, its test, its step and its body.
+The bridge word is `loop_next`. The program holds it as `for_`, with its start, its test, its step and its body.
 
 - **From C, with the same turns as a range:** `for i in range(a, b):`. The step adds 1, the test is `i < b`, the body changes neither `i` nor `b`, and `i` belongs to the loop. None of the differences above can then show.
 - **From C, in each other case:** a `while` with two notes, `typing.Annotated[None, "for"]` before its start and `typing.Annotated[None, "step"]` before its step. The step also stands before each `continue`.
@@ -100,10 +100,10 @@ An expression of C can change a variable and give a value too. The value tells `
 
 | C | what `x` holds after it, from 5 | its own value | Python | bridge word |
 |---|---|---|---|---|
-| `x++` | 6 | 5 | `(x, x := x + 1)[0]` | `value_before` |
-| `++x` | 6 | 6 | `(x := x + 1)` | `assigned_value` |
-| `(x += 3)` | 8 | 8 | `(x := x + 3)` | `assigned_value` |
-| `(x = 9)` | 9 | 9 | `(x := 9)` | `assigned_value` |
+| `x++` | 6 | 5 | `(x, x := x + 1)[0]` | `value_read_set` |
+| `++x` | 6 | 6 | `(x := x + 1)` | `value_set_read` |
+| `(x += 3)` | 8 | 8 | `(x := x + 3)` | `value_set_read` |
+| `(x = 9)` | 9 | 9 | `(x := 9)` | `value_set_read` |
 
 The sums in Python have the checks of the table of steps with no value.
 
@@ -111,11 +111,11 @@ The sums in Python have the checks of the table of steps with no value.
 - **C fixes no order** of the two sides of an operator, or of two arguments. `y = x++ + x` and `x = x++` thus have no value (C11 6.5 p2). Python gives them one, and so each is a question.
 - **`x++` finds its variable once**, and `x = x + 1` finds it twice. The two part where finding it does something, as in `a[f()]++`, which is a question.
 - **An array argument keeps its form.** `int *a` is `ctypes.POINTER(ctypes.c_int32)`, `int a[]` is `ctypes.Array[ctypes.c_int32]`, and `int a[3]` is `ctypes.c_int32 * 3`. C reads the three in the same way (C11 6.7.6.3 p7).
-- **The length of an array**, `sizeof(a) / sizeof(a[0])`, is `a._length_` in Python, and not a number. The bridge word is `array_length`.
+- **The length of an array**, `sizeof(a) / sizeof(a[0])`, is `a._length_` in Python, and not a number. The bridge word is `words_size`.
 
 ## Variables outside the functions
 
-Each function has a variable of the file, and a change of it lasts after the call. The bridge word is `file_variable`.
+Each function has a variable of the file, and a change of it lasts after the call. The bridge word is `declare_file`.
 
 | C | Python |
 |---|---|

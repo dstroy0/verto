@@ -96,7 +96,7 @@ structure Remark where
   deriving DecidableEq, Inhabited
 
 /-- The bridge word of a comment. -/
-def Remark.word_ (remark : Remark) : String := if remark.block then "block_comment" else "line_comment"
+def Remark.word_ (remark : Remark) : String := if remark.block then "program_note" else "step_note"
 
 /-- A program: its first statement, and then the program after it. `act` is a call whose answer nothing reads. `ret`
 ends a function with an answer, and `leave` ends one that has none. `stop` ends a loop, and `next` ends one turn.
@@ -112,7 +112,7 @@ value, and `clear` gives each byte of an array one value. `quit` ends the whole 
 as a failure.
 
 Three parts carry what the author wrote and change no output. `note` is a comment, and `beside` is 1 where it stands at
-the end of the line before it. `marks` holds the bridge words of the declaration after it, such as `const_qualifier`. `bind`
+the end of the line before it. `marks` holds the bridge words of the declaration after it, such as `declare_constant`. `bind`
 gives a variable of its own block or loop its first value. -/
 inductive Program
   | done
@@ -354,9 +354,9 @@ def Expr.words : Expr → List (Ty × String)
   | .call _ _ args => (.word, "unit") :: args.words
   | .at_ t _ i => (.word, t.word_) :: (.word, "words") :: i.words
   | .ref t _ => [(.word, t.word_), (.word, "words")]
-  | .length _ => [(.word, "array_length")]
-  | .assign t _ e => (.word, "assigned_value") :: (.word, t.word_) :: e.words
-  | .post op t _ => [(.word, "value_before"), (.word, t.word_), (t, op.word)]
+  | .length _ => [(.word, "words_size")]
+  | .assign t _ e => (.word, "value_set_read") :: (.word, t.word_) :: e.words
+  | .post op t _ => [(.word, "value_read_set"), (.word, t.word_), (t, op.word)]
   | .arg first rest => first.words ++ rest.words
   | .none => []
 
@@ -371,7 +371,7 @@ def Program.words : Program → List (Ty × String)
   | .act _ args rest => (.word, "unit") :: (args.words ++ rest.words)
   | .branch c yes no rest => (.word, "predicate") :: (c.words ++ yes.words ++ no.words ++ rest.words)
   | .loop c body rest => (.word, "loop") :: (c.words ++ body.words ++ rest.words)
-  | .for_ first c step body rest => (.word, "counted_loop") :: (first.words ++ c.words ++ step.words ++ body.words ++ rest.words)
+  | .for_ first c step body rest => (.word, "loop_next") :: (first.words ++ c.words ++ step.words ++ body.words ++ rest.words)
   | .ret e rest => (.word, "unit") :: (e.words ++ rest.words)
   | .leave rest => (.word, "unit") :: rest.words
   | .stop rest | .next rest => (.word, "loop") :: rest.words
@@ -387,6 +387,6 @@ def Function.words (f : Function) : List (Ty × String) :=
     f.notes.map (fun n => (.word, n.word_)) ++ f.body.words)
 
 def Source.words (source : Source) : List (Ty × String) :=
-  (.word, "program") :: (if source.statics = .done then [] else [(.word, "file_variable")]) ++ source.statics.words ++ (source.notes.map (fun n => (.word, n.word_)) ++ source.functions.flatMap (·.words) ++ source.main.words)
+  (.word, "program") :: (if source.statics = .done then [] else [(.word, "declare_file")]) ++ source.statics.words ++ (source.notes.map (fun n => (.word, n.word_)) ++ source.functions.flatMap (·.words) ++ source.main.words)
 
 end LngProgram

@@ -24,7 +24,7 @@ def holRows : List HolRow := [
   ⟨"u32_t", "type", "32", "0", "word", []⟩,
   ⟨"i64_t", "type", "64", "1", "signed_wide", []⟩,
   ⟨"u64_t", "type", "64", "0", "wide", []⟩,
-  ⟨"equals", "plain", "", "", "", ["="]⟩,
+  ⟨"equals", "plain", "", "", "set", ["="]⟩,
   ⟨"evaluate", "plain", "", "", "", []⟩,
   ⟨"is identical to", "plain", "", "", "eq", ["=="]⟩,
   ⟨"add", "core op", "", "", "", ["+"]⟩,
@@ -90,6 +90,24 @@ def anchors : List (String × String) := [
   ("bitxor_assign", "differ"),
   ("shl_assign", "up"),
   ("shr_assign", "down")
+]
+
+def compounds : List (String × List String) := [
+  ("step_note", ["step", "note"]),
+  ("program_note", ["program", "note"]),
+  ("declare_constant", ["declare", "constant"]),
+  ("address_constant", ["address", "constant"]),
+  ("declare_temporary", ["declare", "temporary"]),
+  ("file_unit", ["file", "unit"]),
+  ("global_unit", ["global", "unit"]),
+  ("unit_copy", ["unit", "copy"]),
+  ("loop_next", ["loop", "next"]),
+  ("value_set_read", ["value", "set", "read"]),
+  ("value_read_set", ["value", "read", "set"]),
+  ("words_size", ["words", "size"]),
+  ("declare_file", ["declare", "file"]),
+  ("error_exit", ["error", "exit"]),
+  ("program_exit", ["program", "exit"])
 ]
 
 def gsmFiles : List (String × List (List Nat × Nat)) := [

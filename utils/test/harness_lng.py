@@ -55,6 +55,7 @@ from utils.tools import findroot  # noqa: E402
 ROOT = findroot.root()
 TABLES = os.path.join(ROOT, "src", "lng")
 TRANSPILER = os.path.join(TABLES, "transpiler_lng.tsv")
+COMPOUNDS = os.path.join(TABLES, "compound_lng.tsv")
 LADDER = os.path.join(ROOT, "includes", "compute", "transpiler", "transpiler_ladder", "transpiler_ladder_calls.h")
 OUT = os.path.join(ROOT, "build", "lng", "witness")
 
@@ -398,7 +399,8 @@ def tsv_rows(path):
 
 def write_g_rows():
     """Lng/g_rows.lean: the rows of gnascor_hol_lng.tsv, each with the operators it marks. With them go the
-    transpiler's own words that have an anchor, and the cases of each .gsm file of the protocol's tables."""
+    transpiler's own words that have an anchor, and the compounds with their parts. The cases of each .gsm file of the
+    protocol's tables go last."""
     head, hol = tsv_rows(HOL)
     operators = head[head.index("transpiler") + 1:]
     lines = ["/-! The high order words, the anchors of the transpiler's words and the .gsm files, written by harness.py",
@@ -416,7 +418,10 @@ def write_g_rows():
     _, transpiler = tsv_rows(TRANSPILER)
     pairs = ["  (%s, %s)" % (lean_text(row["word"]), lean_text(row["anchor"])) for row in transpiler
              if row["target"] == "" and row["anchor"] != ""]
-    lines += [",\n".join(pairs), "]", "", "def gsmFiles : List (String × List (List Nat × Nat)) := ["]
+    _, compounds = tsv_rows(COMPOUNDS)
+    parted = ["  (%s, [%s])" % (lean_text(row["word"]), ", ".join(lean_text(part) for part in row["word"].split("_"))) for row in compounds]
+    lines += [",\n".join(pairs), "]", "", "def compounds : List (String × List String) := [", ",\n".join(parted), "]", "",
+              "def gsmFiles : List (String × List (List Nat × Nat)) := ["]
     files = []
     for path in sorted(glob.glob(os.path.join(GSM_FILES, "*.gsm"))):
         cases = []
@@ -457,21 +462,26 @@ def write_charts():
 
 
 def write_dirty_rows():
-    """Lng/dirty_rows.lean: each row of each dirty table, and the probe of each row of each target table."""
+    """Lng/dirty_rows.lean: each row of each dirty table, the probe of each row of each target table, and each key of
+    each flavor."""
     lines = ["/-! The rows of each dirty table and the probes of each target table, written by harness.py lng prove. -/", "",
              "namespace Lng.DirtyRows", "", "structure DirtyRow where", "  target : String", "  defect : String",
              "  symbol : String", "", "def rows : List DirtyRow := ["]
     entries = []
     probes = []
+    keys = []
     for name, path in tables():
         _, dirty = tsv_rows(path.replace("_lng.tsv", "_dirty.tsv"))
         # the rows of each flavor obey the same laws as those of its language
         for flavor in sorted(glob.glob(os.path.join(TABLES, "flavors", name + "_*_dirty.tsv"))):
-            dirty = dirty + tsv_rows(flavor)[1]
+            flavored = tsv_rows(flavor)[1]
+            dirty = dirty + flavored
+            keys += ["  " + lean_text(row["key"]) for row in flavored if row.get("key", "") != ""]
         entries += ["  ⟨%s, %s, %s⟩" % (lean_text(name), lean_text(row["defect"]), lean_text(row["symbol"])) for row in dirty]
         _, canonical = tsv_rows(path)
         probes += ["  (%s, %s)" % (lean_text(name), lean_text(row["probe"])) for row in canonical]
     lines += [",\n".join(entries), "]", "", "def probes : List (String × String) := [", ",\n".join(probes), "]", "",
+              "def keys : List String := [", ",\n".join(keys), "]", "",
               "end Lng.DirtyRows", ""]
     with open(os.path.join(THEORY, "Lng", "dirty_rows.lean"), "w", encoding="utf-8", newline="\n") as handle:
         handle.write("\n".join(lines))

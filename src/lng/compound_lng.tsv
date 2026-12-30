@@ -1,0 +1,16 @@
+word	type	names
+step_note	thing	a comment up to the end of its line
+program_note	thing	a comment with a sign at each end, which can take more lines
+declare_constant	thing	a name whose value does not change
+address_constant	thing	an argument that stays the same array
+declare_temporary	thing	a variable that the author wants close to the processor
+file_unit	thing	a function that its own file alone can call
+global_unit	thing	a function that another file can call
+unit_copy	thing	a function that the author wants in the place of its call
+loop_next	thing	a loop with a start, a test and a step, and with variables of its own
+value_set_read	thing	the value that an assignment gives
+value_read_set	thing	the value of a variable before the step that changes it
+words_size	thing	how many elements an array has, or how many rows
+declare_file	thing	a variable outside the functions, which each of them has
+error_exit	thing	the end of a run as a failure
+program_exit	thing	the end of a run with a status

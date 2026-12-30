@@ -1,3 +1,3 @@
 defect	symbol	form	refuses	step	answer	clause	probe	key
-__builtin_abort();	exit	abort();						builtin_abort
-__builtin_exit(right);	exit	exit(right);						builtin_exit
+__builtin_abort();	exit	abort();						error_exit
+__builtin_exit(right);	exit	exit(right);						program_exit

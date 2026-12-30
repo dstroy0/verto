@@ -81,18 +81,18 @@ Some parts of a source change no output, and they hold what its author wanted to
 
 {\small
 \setlength{\tabcolsep}{6pt}
-\begin{longtable}{>{\RaggedRight\arraybackslash}p{\dimexpr0.3698\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.2246\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.4056\linewidth-2\tabcolsep\relax}}
+\begin{longtable}{>{\RaggedRight\arraybackslash}p{\dimexpr0.3634\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.2267\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.4099\linewidth-2\tabcolsep\relax}}
 \toprule
 bridge word & C & Python \\
 \midrule
 \endhead
-\texttt{line\_\allowbreak{}comment} & \texttt{/\allowbreak{}/\allowbreak{}} & \texttt{\#} \\
-\texttt{block\_\allowbreak{}comment} & \texttt{/\allowbreak{}* */\allowbreak{}} & \texttt{""" """} \\
-\texttt{const\_\allowbreak{}qualifier} & \texttt{const} & \texttt{"const"} in \texttt{typing.\allowbreak{}Annotated[ctypes.\allowbreak{}c\_\allowbreak{}int32, "const"]} \\
-\texttt{const\_\allowbreak{}pointer} & \texttt{*const} & \texttt{"*const"} in the same note \\
-\texttt{register\_\allowbreak{}storage} & \texttt{register} & \texttt{"register"} in the same note \\
-\texttt{internal\_\allowbreak{}linkage}, \texttt{external\_\allowbreak{}linkage} & \texttt{static}, \texttt{extern} & the same note on the answer of the function \\
-\texttt{inline\_\allowbreak{}function} & \texttt{inline} & the same note on the answer of the function \\
+\texttt{step\_\allowbreak{}note} & \texttt{/\allowbreak{}/\allowbreak{}} & \texttt{\#} \\
+\texttt{program\_\allowbreak{}note} & \texttt{/\allowbreak{}* */\allowbreak{}} & \texttt{""" """} \\
+\texttt{declare\_\allowbreak{}constant} & \texttt{const} & \texttt{"const"} in \texttt{typing.\allowbreak{}Annotated[ctypes.\allowbreak{}c\_\allowbreak{}int32, "const"]} \\
+\texttt{address\_\allowbreak{}constant} & \texttt{*const} & \texttt{"*const"} in the same note \\
+\texttt{declare\_\allowbreak{}temporary} & \texttt{register} & \texttt{"register"} in the same note \\
+\texttt{file\_\allowbreak{}unit}, \texttt{global\_\allowbreak{}unit} & \texttt{static}, \texttt{extern} & the same note on the answer of the function \\
+\texttt{unit\_\allowbreak{}copy} & \texttt{inline} & the same note on the answer of the function \\
 \bottomrule
 \end{longtable}
 }
@@ -126,7 +126,7 @@ the variable after the last turn & one step past the last value & what the body 
 \end{longtable}
 }
 
-The bridge word is \texttt{counted\_\allowbreak{}loop}. The program holds it as \texttt{for\_\allowbreak{}}, with its start, its test, its step and its body.
+The bridge word is \texttt{loop\_\allowbreak{}next}. The program holds it as \texttt{for\_\allowbreak{}}, with its start, its test, its step and its body.
 
 \begin{itemize}
 \item \textbf{From C, with the same turns as a range:} \texttt{for i in range(a, b):}. The step adds 1, the test is \texttt{i < b}, the body changes neither \texttt{i} nor \texttt{b}, and \texttt{i} belongs to the loop. None of the differences above can then show.
@@ -141,15 +141,15 @@ An expression of C can change a variable and give a value too. The value tells \
 
 {\footnotesize
 \setlength{\tabcolsep}{6pt}
-\begin{longtable}{>{\RaggedRight\arraybackslash}p{\dimexpr0.1544\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.1616\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.1544\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.2076\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.3219\linewidth-2\tabcolsep\relax}}
+\begin{longtable}{>{\RaggedRight\arraybackslash}p{\dimexpr0.1541\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.1613\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.1541\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.2071\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.3234\linewidth-2\tabcolsep\relax}}
 \toprule
 C & what \texttt{x} holds after it, from 5 & its own value & Python & bridge word \\
 \midrule
 \endhead
-\texttt{x++} & 6 & 5 & \texttt{(x, x := x + 1)[0]} & \texttt{value\_\allowbreak{}before} \\
-\texttt{++x} & 6 & 6 & \texttt{(x := x + 1)} & \texttt{assigned\_\allowbreak{}value} \\
-\texttt{(x += 3)} & 8 & 8 & \texttt{(x := x + 3)} & \texttt{assigned\_\allowbreak{}value} \\
-\texttt{(x = 9)} & 9 & 9 & \texttt{(x := 9)} & \texttt{assigned\_\allowbreak{}value} \\
+\texttt{x++} & 6 & 5 & \texttt{(x, x := x + 1)[0]} & \texttt{value\_\allowbreak{}read\_\allowbreak{}set} \\
+\texttt{++x} & 6 & 6 & \texttt{(x := x + 1)} & \texttt{value\_\allowbreak{}set\_\allowbreak{}read} \\
+\texttt{(x += 3)} & 8 & 8 & \texttt{(x := x + 3)} & \texttt{value\_\allowbreak{}set\_\allowbreak{}read} \\
+\texttt{(x = 9)} & 9 & 9 & \texttt{(x := 9)} & \texttt{value\_\allowbreak{}set\_\allowbreak{}read} \\
 \bottomrule
 \end{longtable}
 }
@@ -161,12 +161,12 @@ The sums in Python have the checks of the table of steps with no value.
 \item \textbf{C fixes no order} of the two sides of an operator, or of two arguments. \texttt{y = x++ + x} and \texttt{x = x++} thus have no value (C11 6.5 p2). Python gives them one, and so each is a question.
 \item \textbf{\texttt{x++} finds its variable once}, and \texttt{x = x + 1} finds it twice. The two part where finding it does something, as in \texttt{a[f()]++}, which is a question.
 \item \textbf{An array argument keeps its form.} \texttt{int *a} is \texttt{ctypes.\allowbreak{}POINTER(ctypes.\allowbreak{}c\_\allowbreak{}int32)}, \texttt{int a[]} is \texttt{ctypes.\allowbreak{}Array[ctypes.\allowbreak{}c\_\allowbreak{}int32]}, and \texttt{int a[3]} is \texttt{ctypes.\allowbreak{}c\_\allowbreak{}int32 * 3}. C reads the three in the same way (C11 6.7.6.3 p7).
-\item \textbf{The length of an array}, \texttt{sizeof(a) /\allowbreak{} sizeof(a[0])}, is \texttt{a.\allowbreak{}\_\allowbreak{}length\_\allowbreak{}} in Python, and not a number. The bridge word is \texttt{array\_\allowbreak{}length}.
+\item \textbf{The length of an array}, \texttt{sizeof(a) /\allowbreak{} sizeof(a[0])}, is \texttt{a.\allowbreak{}\_\allowbreak{}length\_\allowbreak{}} in Python, and not a number. The bridge word is \texttt{words\_\allowbreak{}size}.
 \end{itemize}
 
 \section{\texorpdfstring{Variables outside the functions}{Variables outside the functions}}
 
-Each function has a variable of the file, and a change of it lasts after the call. The bridge word is \texttt{file\_\allowbreak{}variable}.
+Each function has a variable of the file, and a change of it lasts after the call. The bridge word is \texttt{declare\_\allowbreak{}file}.
 
 {\small
 \setlength{\tabcolsep}{6pt}

@@ -48,6 +48,41 @@ Each compound assignment $\sigma{=}$ has the anchor of its operator $\sigma$.
 
 Each of these theorems is a statement about closed data, and the kernel decides it.
 
+\section{The three sets}
+
+The words of \texttt{.g}, the mnemonics of the branch pair and the words of the transpiler are three relational
+matrices \cite{src:gnascor}. The rows of the matrix of \texttt{.g} are its exact types, and its columns are the core
+ops with the plain $=$. The cell of $t$ and $\sigma$ is the pair $(\beta(t), \beta(\sigma))$.
+
+\begin{theorem}[\texttt{cell\_there}, \texttt{cell\_injective}]
+Each cell of \texttt{.g} is a thing word and a doing word of the transpiler, and no two cells are the same pair.
+\end{theorem}
+
+Let $S$ be the four states with bits. A pair of words acts on a state, one word on each side, through the anchors copy
+and invert. The words with these anchors are \texttt{set} and \texttt{not} of the transpiler, and \texttt{equals} and
+\texttt{not} of \texttt{.g}.
+
+\begin{theorem}[\texttt{transpiler\_once}, \texttt{g\_once}, \texttt{gsm\_onto}]
+For all $p, q \in S$, exactly one pair of transpiler words takes $p$ to $q$. Exactly one pair of \texttt{.g} words does.
+The state-transition matrix of gsm has exactly one row from $p$ to $q$.
+\end{theorem}
+
+\begin{theorem}[\texttt{gsm\_there}, \texttt{g\_onto}, \texttt{around}]
+The anchors of the row from $p$ to $q$ are those of its pair of transpiler words. The map $\beta$ takes the pairs of
+\texttt{.g} onto the pairs of the transpiler, none twice. From gsm to \texttt{.g} to the transpiler gives the same pair as
+from gsm to the transpiler.
+\end{theorem}
+
+The kernel decides each of them on the tables. The states busy, wait, blok and gray have no bit, and their
+transitions have no words in the other two sets.
+
+A bridge word of a target is a word of the transpiler or a compound of its words.
+
+\begin{theorem}[\texttt{compounds\_law}, \texttt{bridges\_law}, \texttt{flavors\_law}]
+Each part of each compound is a word of the transpiler, and no two compounds are the same. Each bridge word of each
+chart is a word or a compound. Each key of a flavor is a compound.
+\end{theorem}
+
 \section{Every word}
 
 The theorems of this section hold for every width $n$, both signs $s$ and all $a, b \in W_n$. Each has the name
