@@ -1,5 +1,12 @@
 # Verto
 
+[![build](https://github.com/dstroy0/verto/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/dstroy0/verto/actions/workflows/build.yml)
+[![proofs](https://github.com/dstroy0/verto/actions/workflows/proofs.yml/badge.svg?branch=main)](https://github.com/dstroy0/verto/actions/workflows/proofs.yml)
+[![bounds](https://github.com/dstroy0/verto/actions/workflows/bounds.yml/badge.svg?branch=main)](https://github.com/dstroy0/verto/actions/workflows/bounds.yml)
+[![codeql](https://github.com/dstroy0/verto/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/dstroy0/verto/actions/workflows/codeql.yml)
+[![sonarcloud](https://github.com/dstroy0/verto/actions/workflows/sonarcloud.yml/badge.svg?branch=main)](https://github.com/dstroy0/verto/actions/workflows/sonarcloud.yml)
+[![docs](https://github.com/dstroy0/verto/actions/workflows/docs.yml/badge.svg?branch=main)](https://github.com/dstroy0/verto/actions/workflows/docs.yml)
+
 The transpiler translates source code from one language to another.
 
 - **Languages as tables.** A grammar table in [`src/lng/`](src/lng) defines each language, as a TSV
