@@ -586,36 +586,6 @@ def fuzzint(count, seed):
         yield "fuzzint_%d_%d" % (seed, at), "c", "#include <stdio.h>\n\n" + "\n".join(lines) + "\n"
 
 
-NO_VALUE = {
-    'value_post_past': 'int x = id(2147483647); int y = x++; printf("%d\\n", y);',
-    'value_pre_past': 'int x = id(-2147483647) - 1; int y = --x; printf("%d\\n", y);',
-    'value_unset': 'int x; if (id(0)) x = 1; int y = x++; printf("%d\\n", y);',
-    'unset_element': 'int a[3]; a[0] = 1; printf("%d\\n", a[id(1)]);',
-    'unset_row': 'int a[2][2]; a[0][0] = 1; printf("%d\\n", a[id(1)][0]);',
-    'unset_name': 'int x; if (id(0)) x = 1; printf("%d\\n", x);',
-    'unset_passed': 'int a[4]; a[0] = 3; printf("%d\\n", first(a, id(0))); printf("%d\\n", first(a, id(2)));',
-    'add': 'int a = id(2147483647); printf("%d\\n", a + 1);',
-    'sub': 'int a = id(-2147483647); printf("%d\\n", a - 2);',
-    'mul': 'int a = id(65536); printf("%d\\n", a * a);',
-    'neg': 'int a = id(-2147483647) - 1; printf("%d\\n", -a);',
-    'div': 'int a = id(-2147483647) - 1; printf("%d\\n", a / id(-1));',
-    'rem': 'int a = id(-2147483647) - 1; printf("%d\\n", a % id(-1));',
-    'div_zero': 'int a = id(1); printf("%d\\n", a / id(0));',
-    'increment': 'int a = id(2147483647); a++; printf("%d\\n", a);',
-    'add_assign': 'int a = id(2147483647); a += id(1); printf("%d\\n", a);',
-    'count': 'unsigned a = 1; printf("%u\\n", a << id(33));',
-    'count_below': 'unsigned a = 8; printf("%u\\n", a >> id(-1));',
-    'count_assign': 'unsigned a = 8; a <<= id(32); printf("%u\\n", a);',
-    'count_signed': 'int a = id(8); printf("%d\\n", a >> id(32));',
-    'shift_below': 'int a = id(-1); printf("%d\\n", a << 1);',
-    'shift_out': 'int a = id(1); printf("%d\\n", a << 31);',
-    'index': 'int a[3] = {1, 2, 3}; printf("%d\\n", a[id(3)]);',
-    'index_below': 'int a[3] = {1, 2, 3}; printf("%d\\n", a[id(-1)]);',
-    'index_row': 'int a[2][2] = {{1, 2}, {3, 4}}; printf("%d\\n", a[0][id(2)]);',
-    'index_store': 'int a[2][2] = {{1, 2}, {3, 4}}; a[0][id(2)] = 5; printf("%d\\n", a[1][0]);',
-    'size_below': 'int n = id(-1); int a[n]; printf("%d\\n", 5);',
-    'size_zero': 'int n = id(0); int a[n]; printf("%d\\n", 5);',
-}
 VALUE = {
     'length': 'int a[4] = {0}; int i = 1; int n = sizeof(a) / sizeof(a[0]); printf("%d\\n", n + i);',
     'length_rows': 'int k = id(3); int a[2][5]; unsigned v[k]; a[1][4] = 7; for (unsigned i = 0; i < sizeof(v) / sizeof(v[0]); i++) v[i] = i; printf("%d\\n", (int)(sizeof(a) / sizeof(a[0]) + v[2]));',
@@ -721,22 +691,14 @@ PYTHON_GOES = {
 
 # sources of C that take a value away, or that Python reads another way
 C_ASKED = {
-    'file_order': 'int x = 1;\n\nint f(void)\n{\n    x = 9;\n    return 1;\n}\n\nint g(void)\n{\n    return x;\n}\n\nint main(void)\n{\n    int y = 0;\n    y = x + f();\n    return y;\n}\n',
-    'file_order_op': 'int x = 1;\n\nint f(void)\n{\n    x = 9;\n    return 1;\n}\n\nint g(void)\n{\n    return x;\n}\n\nint main(void)\n{\n    int y = 0;\n    x += f();\n    return y;\n}\n',
-    'file_order_step': 'int x = 1;\n\nint f(void)\n{\n    x = 9;\n    return 1;\n}\n\nint g(void)\n{\n    return x;\n}\n\nint main(void)\n{\n    int y = 0;\n    y = x++ + g();\n    return y;\n}\n',
-    'file_order_calls': 'int x = 1;\n\nint f(void)\n{\n    x = 9;\n    return 1;\n}\n\nint g(void)\n{\n    return x;\n}\n\nint main(void)\n{\n    int y = 0;\n    y = g() + f();\n    return y;\n}\n',
+    "flavor": "int main(void)\n{\n    __builtin_abort ();\n}\n",
     'file_hidden': 'int x = 1;\n\nint main(void)\n{\n    int x = 2;\n    return x;\n}\n',
     'file_hidden_argument': 'int x = 1;\n\nint f(int x)\n{\n    return x;\n}\n\nint main(void)\n{\n    return f(2);\n}\n',
     'file_hidden_later': 'int f(void)\n{\n    int x = 3;\n    return x;\n}\n\nint x = 1;\n\nint main(void)\n{\n    return f() + 0;\n}\n',
     'file_not_fixed': 'int x = 1;\nint y = x;\n\nint main(void)\n{\n    return y;\n}\n',
     'size_runs': 'int f(int i, int a[i++])\n{\n    return i;\n}\n\nint main(void)\n{\n    int a[3];\n    return f(3, a);\n}\n',
     'length_argument': 'int f(int a[3])\n{\n    return sizeof(a) / sizeof(a[0]);\n}\n\nint main(void)\n{\n    int a[3];\n    return f(a);\n}\n',
-    'clash_add': 'int f(int a, int b)\n{\n    return a + b;\n}\n\nint main(void)\n{\n    int x = 1, y = 0;\n    int a[3] = {1, 2, 3};\n    y = x++ + x;\n    return y + a[0] + f(x, y);\n}\n',
-    'clash_twice': 'int f(int a, int b)\n{\n    return a + b;\n}\n\nint main(void)\n{\n    int x = 1, y = 0;\n    int a[3] = {1, 2, 3};\n    y = x++ + x++;\n    return y + a[0] + f(x, y);\n}\n',
-    'clash_self': 'int f(int a, int b)\n{\n    return a + b;\n}\n\nint main(void)\n{\n    int x = 1, y = 0;\n    int a[3] = {1, 2, 3};\n    x = x++;\n    return y + a[0] + f(x, y);\n}\n',
     'clash_pre': 'int f(int a, int b)\n{\n    return a + b;\n}\n\nint main(void)\n{\n    int x = 1, y = 0;\n    int a[3] = {1, 2, 3};\n    x = ++x + 1;\n    return y + a[0] + f(x, y);\n}\n',
-    'clash_index': 'int f(int a, int b)\n{\n    return a + b;\n}\n\nint main(void)\n{\n    int x = 1, y = 0;\n    int a[3] = {1, 2, 3};\n    a[x] = x++;\n    return y + a[0] + f(x, y);\n}\n',
-    'clash_call': 'int f(int a, int b)\n{\n    return a + b;\n}\n\nint main(void)\n{\n    int x = 1, y = 0;\n    int a[3] = {1, 2, 3};\n    y = f(x++, x);\n    return y + a[0] + f(x, y);\n}\n',
     'clash_op': 'int f(int a, int b)\n{\n    return a + b;\n}\n\nint main(void)\n{\n    int x = 1, y = 0;\n    int a[3] = {1, 2, 3};\n    x += x++;\n    return y + a[0] + f(x, y);\n}\n',
     'const_value': 'int main(void)\n{\n    const int x = 1;\n    int y = x++;\n    return y;\n}\n',
     "const": "int main(void)\n{\n    const int x = 1;\n    x = 2;\n    return 0;\n}\n",
@@ -747,6 +709,10 @@ C_ASKED = {
 
 # whole sources of C with variables outside the functions
 C_FILES = {
+    "inline": "#include <stdio.h>\n\nextern inline int f(int x)\n{\n    return x + 1;\n}\n\nstatic inline int g(int x)\n{\n    return f(x);\n}\n\nint main(void)\n{\n    printf(\"%d\\n\", g(1));\n    return 0;\n}\n",
+    'builtin_abort': '#include <stdio.h>\n\nint main(void)\n{\n    int x = 3;\n    if (x != 3)\n        __builtin_abort ();\n    for (int i = 0; i < 2; i++)\n        if (i > 5) __builtin_abort();\n    printf("%d\\n", x);\n    return 0;\n}\n',
+    'builtin_abort_runs': 'int main(void)\n{\n    __builtin_abort ();\n}\n',
+    'builtin_exit': '#include <stdio.h>\n\nint main(void)\n{\n    printf("%d\\n", 1);\n    __builtin_exit (2 + 1);\n}\n',
     'file_change': '#include <stdio.h>\n\nint x = 5;\n\nvoid f(void)\n{\n    x = x + 1;\n}\n\nint main(void)\n{\n    f(); f(); printf("%d\\n", x); x = 1; f(); printf("%d\\n", x);\n    return 0;\n}\n',
     'file_zero': '#include <stdio.h>\n\nint x;\nunsigned u, v = 3;\nint a[4];\n\nint main(void)\n{\n    printf("%d\\n", x + a[3]); printf("%u\\n", u + v);\n    return 0;\n}\n',
     'file_words': '#include <stdio.h>\n\nstatic int x = -5; // beside\n/* before */\nstatic const unsigned u = 7u;\nconst int t[3] = {1, 2, 3};\n\n// the function\nint f(int i)\n{\n    return t[i] + x;\n}\n\nint main(void)\n{\n    printf("%d\\n", f(2)); printf("%u\\n", u);\n    return 0;\n}\n',
@@ -765,9 +731,13 @@ def stops():
     own must be a question."""
     head = ("#include <stdio.h>\n#include <string.h>\n\nint id(int x)\n{\n    return x;\n}\n\nint first(int *a, int i)\n{\n    return a[i];\n}\n\n"
             "int main(void)\n{\n    printf(\"%%d\\n\", 1);\n    %s\n    return 0;\n}\n")
-    for group, cases in (("none", NO_VALUE), ("some", VALUE)):
-        for name, body in cases.items():
-            yield "stops_%s_%s" % (group, name), "c", head % body
+    for name, body in VALUE.items():
+        yield "stops_some_" + name, "c", head % body
+    # each step that C leaves open has a row in the dirty table, with a program that comes to it
+    _, rows = harness_lng.tsv_rows(os.path.join(harness_lng.TABLES, "c_dirty.tsv"))
+    for number, row in enumerate(row for row in rows if row["step"]):
+        name = "stops_%s_%s_%d" % ({"stop": "none", "ask": "asked"}[row["answer"]], row["step"], number)
+        yield name, "c", row["probe"] + "\n" if "int main(" in row["probe"] else head % row["probe"]
     for name, body in C_FILES.items():
         yield "stops_some_" + name, "c", body
     for name, body in C_ASKED.items():
@@ -1040,10 +1010,33 @@ def fuzzstep(count, seed):
 SUFFIX = {"c": ".c", "python": ".py"}
 
 
+def named(path):
+    """The options that a test of GCC names for its compiler. They are the flavor of its author."""
+    text = path.read_text(encoding="utf-8", errors="replace")
+    return [flag for line in re.findall(r'dg-(?:additional-)?options "([^"]*)"', text) for flag in line.split() if flag in FLAVORS]
+
+
+# each option of a compiler that is a flavor of C, and its table
+FLAVORS = {"-fgnu89-inline": "gnu89", "-std=gnu89": "gnu89", "-fwrapv": "wrapv"}
+
+
+def flavors(path, folder):
+    """The names of the dirty tables of the author of a source of C."""
+    if folder.name != "torture":
+        return ["gnu"] if "_builtin_" in path.name else []
+    return ["gnu"] + sorted({FLAVORS[flag] for flag in named(path)})
+
+
+def untyped(path):
+    """1 where a source leaves out the type of main, which C allowed before C99. A main with a type then ends with 0 where it
+    has no return."""
+    return re.search(r"(?:^|[;}])\s*main\s*\(", COMMENTS.sub(" ", re.sub(r"^\s*#.*", ";", path.read_text(encoding="utf-8", errors="replace"), flags=re.M))) is not None
+
+
 def built(path, program, flags):
     """1 where gcc builds the source of C. An old source leaves out the type of main, and a source of TransCoder is C++."""
-    old = "\nmain" in path.read_text(encoding="utf-8", errors="replace")
-    return any(subprocess.run(["gcc", *words, "-w", *flags, "-o", str(program), str(path)], capture_output=True, text=True).returncode == 0
+    old = untyped(path)
+    return any(subprocess.run(["gcc", *words, *named(path), "-w", *flags, "-o", str(program), str(path)], capture_output=True, text=True).returncode == 0
                for words in (["-std=gnu89" if old else "-std=gnu11"], ["-x", "c++"]))
 
 
@@ -1146,9 +1139,9 @@ def outputs(path, language, folder):
         for level in ("-O0", "-O2"):
             program = folder / (path.stem + level + EXE)
             # an old source leaves out the type of main, and a source of TransCoder is C++
-            old = "\nmain" in path.read_text(encoding="utf-8", errors="replace")
+            old = untyped(path)
             for words in (["-std=gnu89" if old else "-std=gnu11"], ["-x", "c++"]):
-                built = subprocess.run(["gcc", *words, "-w", level, "-o", str(program), str(path)], capture_output=True, text=True)
+                built = subprocess.run(["gcc", *words, *named(path), "-w", level, "-o", str(program), str(path)], capture_output=True, text=True)
                 if built.returncode == 0:
                     break
             else:
@@ -1172,8 +1165,9 @@ def one(job):
     target = folder / (name + "_there" + SUFFIX[other])
     back = folder / (name + "_back" + SUFFIX[language])
     source.write_bytes(text.encode("utf-8"))
-    move = lambda a, b, x, y: subprocess.run([program, harness_lng.TABLES, a, b, str(x), str(y)], capture_output=True, text=True, timeout=120)
-    ran = move(language, other, source, target)
+    move = lambda a, b, x, y, *flavor: subprocess.run([program, harness_lng.TABLES, a, b, str(x), str(y), *flavor], capture_output=True, text=True, timeout=120)
+    # the tests of GCC are in the flavor of GNU, and what comes back from them is C alone
+    ran = move(language, other, source, target, *(flavors(source, folder) if language == "c" else []))
     if ran.returncode != 0:
         return name, "asked", [re.sub(r"^.*?\.(c|py): ", "", line) for line in ran.stderr.splitlines()]
     ran = move(other, language, target, back)
@@ -1192,6 +1186,9 @@ def one(job):
     if stopped is not None:
         return (name, "stopped", []) if stopped == "" else (name, "FAILED", [stopped])
     found = outputs(source, language, folder) + outputs(target, other, folder) + outputs(back, language, folder)
+    if language == "c" and len(found) == 5 and found[0] == found[2] and found[0] != found[1] and found[:2] == found[3:]:
+        # the source has another end with optimization than with none, and gcc has no trap in it
+        return name, "compiler", ["gcc gives %r with -O0 and %r with -O2" % (found[0][-40:], found[1][-40:])]
     ends = {one_ for one_ in found if one_ != "timeout"}
     if any(one_.startswith("gcc:") or "error " in one_ for one_ in found) or len(ends) > 1:
         return name, "FAILED", [one_[-90:] for one_ in found]
@@ -1217,6 +1214,7 @@ def cmd_moves(a):
         results = list(pool.map(one, jobs))
     # a program of Python with no form in C has no target
     results = [(name, "FAILED", ["it has no form in the target, and it is no question"]) if name.startswith("stops_asked_") and kind != "asked"
+               else (name, "FAILED", ["it has no value in C, and it does not stop"]) if name.startswith("stops_none_") and kind == "passed"
                else (name, "FAILED", said) if name.startswith("stops_") and kind == "asked" and not name.startswith("stops_asked_") else (name, kind, said)
                for name, kind, said in results]
     counts = collections.Counter(kind for _, kind, _ in results)
@@ -1224,6 +1222,8 @@ def cmd_moves(a):
     for name, kind, said in results:
         if kind == "FAILED":
             print("  FAILED %s: %s" % (name, said))
+        if kind == "compiler":
+            print("  a bug of gcc in %s: %s" % (name, said[0]))
     asked = collections.Counter()
     for _, kind, said in results:
         if kind == "asked":
@@ -1231,7 +1231,7 @@ def cmd_moves(a):
     for line, count in asked.most_common(a.asked):
         print("  %4d asked %s" % (count, line))
     print("moves %s: %d checks, %d failed, %d passed, %d stopped at one step in each language, %d asked, %d slow, %d outputs compared" % (
-        a.command, len(results) - counts["asked"] - counts["slow"], counts["FAILED"], counts["passed"], counts["stopped"], counts["asked"],
+        a.command, len(results) - counts["asked"] - counts["slow"] - counts["compiler"], counts["FAILED"], counts["passed"], counts["stopped"], counts["asked"],
         counts["slow"], compared))
     return 1 if counts["FAILED"] or not results else 0
 

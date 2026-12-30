@@ -465,6 +465,9 @@ def write_dirty_rows():
     probes = []
     for name, path in tables():
         _, dirty = tsv_rows(path.replace("_lng.tsv", "_dirty.tsv"))
+        # the rows of each flavor obey the same laws as those of its language
+        for flavor in sorted(glob.glob(os.path.join(TABLES, "flavors", name + "_*_dirty.tsv"))):
+            dirty = dirty + tsv_rows(flavor)[1]
         entries += ["  ⟨%s, %s, %s⟩" % (lean_text(name), lean_text(row["defect"]), lean_text(row["symbol"])) for row in dirty]
         _, canonical = tsv_rows(path)
         probes += ["  (%s, %s)" % (lean_text(name), lean_text(row["probe"])) for row in canonical]
@@ -525,10 +528,11 @@ def language_of(path):
     return name
 
 
-def translated(program, source, origin, target, out):
-    """The source of the language `origin` written to `out` in the language `target`: 1 where lng_text gives it."""
+def translated(program, source, origin, target, out, flavor=None):
+    """The source of the language `origin` written to `out` in the language `target`: 1 where lng_text gives it. `flavor` names
+    the dirty table of the author of the source."""
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
-    return subprocess.run([program, TABLES, origin, target, source, out]).returncode == 0
+    return subprocess.run([program, TABLES, origin, target, source, out] + ([flavor] if flavor else [])).returncode == 0
 
 
 def cmd_translate(a):
@@ -539,7 +543,7 @@ def cmd_translate(a):
         return 2
     suffix = next(one for one, name in SUFFIXES.items() if name == a.target)
     out = a.out or os.path.join(ROOT, "build", "lng", "translate", os.path.splitext(os.path.basename(a.file))[0] + suffix)
-    if not translated(program, a.file, origin, a.target, out):
+    if not translated(program, a.file, origin, a.target, out, a.flavor):
         return 1
     print("lng translate: %s" % os.path.relpath(out, ROOT).replace("\\", "/"))
     return 0
@@ -572,7 +576,8 @@ def cmd_round(a):
     second, again = os.path.join(folder, stem + "_second" + there), os.path.join(folder, stem + "_again" + here)
     trips = ((a.file, origin, a.target, first), (first, a.target, origin, back), (back, origin, a.target, second),
              (second, a.target, origin, again))
-    if not all(translated(program, *trip) for trip in trips):
+    # the C that comes back is canonical, and so the flavor is that of the source alone
+    if not all(translated(program, *trip, a.flavor if at_ == 0 else None) for at_, trip in enumerate(trips)):
         return 1
     failed = 0
 
@@ -613,8 +618,10 @@ def register(sub):
     p.add_argument("file", help="the source, whose suffix gives its language")
     p.add_argument("target", choices=sorted(SUFFIXES.values()), help="the language to write")
     p.add_argument("--out", default="", help="the file written, under build/lng/translate where none is named")
+    p.add_argument("--flavor", default="", help="the dirty table of the author of the source, src/lng/flavors/<language>_<flavor>_dirty.tsv")
     p.set_defaults(fn=cmd_translate)
     p = lng.add_parser("round", help="a source taken to another language and back, and each program run")
     p.add_argument("file", help="the source, whose suffix gives its language")
     p.add_argument("target", choices=sorted(SUFFIXES.values()), help="the language in the middle")
+    p.add_argument("--flavor", default="", help="the dirty table of the author of the source, src/lng/flavors/<language>_<flavor>_dirty.tsv")
     p.set_defaults(fn=cmd_round)

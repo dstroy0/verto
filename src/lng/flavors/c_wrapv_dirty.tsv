@@ -1,0 +1,2 @@
+defect	symbol	form	refuses	step	answer	clause	probe
+a sum past its type, which wraps	+			signed_past	wrap	6.5 p5	int a = id(2147483647); printf("%d\n", a + 1);

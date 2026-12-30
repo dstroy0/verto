@@ -14,6 +14,22 @@ A translation keeps the intent of its source. No target says a thing that its so
 - **No difference is a note.** Where the two languages part, the transpiler carries the difference whole, or it asks.
 - **A question goes to a person.** The answer goes in the canonical table or in the dirty table of the language.
 
+## The dirty tables
+
+The transpiler maps the intent of a codebase to the canonical language, and a dirty table is where that map lives.
+
+| table | what it holds |
+|---|---|
+| `c_lng.tsv` | canonical C |
+| `c_dirty.tsv` | what C itself writes in more than one way, and each step that C leaves open |
+| `flavors/c_<name>_dirty.tsv` | the flavor of one author or one institution, over the table of C |
+
+- **Each step that C leaves open has a row**, with its symbol, its paragraph of C11, its answer, and a program that comes to it. The answer `stop` ends the run in each language, and `ask` is a question. With no row for a step, the transpiler does not run.
+- **Each author and each institution has a flavor.** `__builtin_abort` is of GNU, and C has no such name. A row of a flavor takes the place of a row of its language.
+- **An option of a compiler is a flavor too.** `-fgnu89-inline` answers which definition a call of an inline function uses. `-fwrapv` answers a sum past its type with one that wraps, and the transpiler does not carry that answer yet.
+- **The C of the way back is canonical**, and it needs no flavor.
+- **The tests take their cases from the rows**, and no other list has them.
+
 ## The steps with no value
 
 C gives no value to each step in this table. The plain form of Python gives most of them one, and so Python takes a form that stops.
@@ -169,10 +185,12 @@ Each comment must be in the target and in the C of the way back, character for c
 
 ## Open
 
-1. **A stop that Python gives.** No form of C stops as Python does, and so each such stop is a question. A form of C with a check of its own answers it.
+1. **A flavor does not come back.** A source in the flavor of GNU comes back in canonical C. A row needs a key that the tables of two languages share. The flavor of an author is then there on the other side too. The answer `ask` for an order belongs to the codebase, and no flavor can give another one yet.
 
-2. **The layout of a source does not cross.** The writer gives each program its own blank lines and margins. On a line of its own, `x++` comes back as `x = x + 1`, which does the same there.
+2. **A stop that Python gives.** No form of C stops as Python does, and so each such stop is a question. A form of C with a check of its own answers it.
 
-3. **A step of an element as a value.** `y = a[i]++` is a question, since the forms of Python take a variable alone. So is the first size of an argument that runs an expression, as in `int a[i++]`.
+3. **The layout of a source does not cross.** The writer gives each program its own blank lines and margins. On a line of its own, `x++` comes back as `x = x + 1`, which does the same there.
 
-4. **Types of another width.** `char`, `short`, `long`, structures and other pointers are questions.
+4. **A step of an element as a value.** `y = a[i]++` is a question, since the forms of Python take a variable alone. So is the first size of an argument that runs an expression, as in `int a[i++]`.
+
+5. **Types of another width.** `char`, `short`, `long`, structures and other pointers are questions.

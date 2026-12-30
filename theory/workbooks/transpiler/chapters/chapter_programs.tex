@@ -17,6 +17,32 @@ A translation keeps the intent of its source. No target says a thing that its so
 \item \textbf{A question goes to a person.} The answer goes in the canonical table or in the dirty table of the language.
 \end{itemize}
 
+\section{\texorpdfstring{The dirty tables}{The dirty tables}}
+
+The transpiler maps the intent of a codebase to the canonical language, and a dirty table is where that map lives.
+
+{\small
+\setlength{\tabcolsep}{6pt}
+\begin{longtable}{>{\RaggedRight\arraybackslash}p{\dimexpr0.4440\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.5560\linewidth-2\tabcolsep\relax}}
+\toprule
+table & what it holds \\
+\midrule
+\endhead
+\texttt{c\_\allowbreak{}lng.\allowbreak{}tsv} & canonical C \\
+\texttt{c\_\allowbreak{}dirty.\allowbreak{}tsv} & what C itself writes in more than one way, and each step that C leaves open \\
+\texttt{flavors/\allowbreak{}c\_\allowbreak{}<name>\_\allowbreak{}dirty.\allowbreak{}tsv} & the flavor of one author or one institution, over the table of C \\
+\bottomrule
+\end{longtable}
+}
+
+\begin{itemize}
+\item \textbf{Each step that C leaves open has a row}, with its symbol, its paragraph of C11, its answer, and a program that comes to it. The answer \texttt{stop} ends the run in each language, and \texttt{ask} is a question. With no row for a step, the transpiler does not run.
+\item \textbf{Each author and each institution has a flavor.} \texttt{\_\allowbreak{}\_\allowbreak{}builtin\_\allowbreak{}abort} is of GNU, and C has no such name. A row of a flavor takes the place of a row of its language.
+\item \textbf{An option of a compiler is a flavor too.} \texttt{-\allowbreak{}fgnu89-\allowbreak{}inline} answers which definition a call of an inline function uses. \texttt{-\allowbreak{}fwrapv} answers a sum past its type with one that wraps, and the transpiler does not carry that answer yet.
+\item \textbf{The C of the way back is canonical}, and it needs no flavor.
+\item \textbf{The tests take their cases from the rows}, and no other list has them.
+\end{itemize}
+
 \section{\texorpdfstring{The steps with no value}{The steps with no value}}
 
 C gives no value to each step in this table. The plain form of Python gives most of them one, and so Python takes a form that stops.
@@ -246,6 +272,7 @@ Each comment must be in the target and in the C of the way back, character for c
 \section{\texorpdfstring{Open}{Open}}
 
 \begin{enumerate}
+\item \textbf{A flavor does not come back.} A source in the flavor of GNU comes back in canonical C. A row needs a key that the tables of two languages share. The flavor of an author is then there on the other side too. The answer \texttt{ask} for an order belongs to the codebase, and no flavor can give another one yet.
 \item \textbf{A stop that Python gives.} No form of C stops as Python does, and so each such stop is a question. A form of C with a check of its own answers it.
 \item \textbf{The layout of a source does not cross.} The writer gives each program its own blank lines and margins. On a line of its own, \texttt{x++} comes back as \texttt{x = x + 1}, which does the same there.
 \item \textbf{A step of an element as a value.} \texttt{y = a[i]++} is a question, since the forms of Python take a variable alone. So is the first size of an argument that runs an expression, as in \texttt{int a[i++]}.

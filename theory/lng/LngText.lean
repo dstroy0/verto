@@ -325,6 +325,8 @@ structure Defect where
   symbol : String
   form : String
   refuses : String
+  step : String
+  answer : String
   deriving Inhabited
 
 /-- A language: its canonical table, the table of its operators on signed words, its dirty table and its layout. -/
@@ -351,7 +353,7 @@ def rowsOf (text : String) : List Row :=
     ⟨⟨cell "transpiler", cell "word", cell "witness"⟩, cell "type", cell "probe", cell "expected"⟩
 
 def dirtyOf (text : String) : List Defect :=
-  (tableOf text).map fun cell => ⟨cell "defect", cell "symbol", cell "form", cell "refuses"⟩
+  (tableOf text).map fun cell => ⟨cell "defect", cell "symbol", cell "form", cell "refuses", cell "step", cell "answer"⟩
 
 def crossingsOf (text : String) : List LngLift.Crossing :=
   (tableOf text).map fun cell => ⟨cell "word", cell "type", cell "anchor", cell "target"⟩
@@ -369,6 +371,28 @@ def remarksOf (language : Language) : Remarks :=
   let signs := ((rowOf language "block_comment").side.word.splitOn " ").map String.toList
   ⟨(rowOf language "line_comment").side.word.toList, signs.getD 0 [], signs.getD 1 [], language.layout.block⟩
 
+/-- A language in the flavor of an author or an institution: its dirty table with the rows of the flavor over it. A row of
+the flavor takes the place of each row with the same defect, and of each row for the same step. -/
+def flavored (language : Language) (flavor : List Defect) : Language :=
+  let steps := (flavor.map (·.step)).filter (· != "")
+  { language with dirty := flavor ++ language.dirty.filter fun d => !steps.contains d.step && !flavor.any (·.defect == d.defect) }
+
+/-- Each step that C leaves open, and the answers that the transpiler can carry. `stop` ends the run in each language, and
+`ask` is a question. `extern` gives an inline function a definition for the other files. -/
+def openSteps : List (String × List String) :=
+  [("signed_past", ["stop"]), ("zero_divisor", ["stop"]), ("count_past", ["stop"]), ("unset_read", ["stop"]), ("index_past", ["stop"]),
+   ("size_below", ["stop"]), ("order", ["ask"]), ("inline_alone", ["ask", "extern"])]
+
+/-- The steps of C with no answer in its dirty table, or with one that the transpiler does not carry. -/
+def unanswered (language : Language) : List String :=
+  if language.layout.block then []
+  else
+    let rows := language.dirty.filter (·.step != "")
+    (openSteps.filter fun (step, _) => !rows.any (·.step == step)).map (fun (step, _) => s!"{language.name}'s dirty table has no answer for {step}") ++
+      rows.filterMap fun d =>
+        if ((openSteps.lookup d.step).getD []).contains d.answer then none
+        else some s!"{language.name}'s dirty table answers {d.step} with {d.answer}, which the transpiler does not carry"
+
 /-- The faults of a dirty table against its canonical table: the three laws of a defect legend. -/
 def faults (language : Language) : List String :=
   let symbols := (language.rows ++ language.signed).map (·.side.word)
@@ -376,7 +400,7 @@ def faults (language : Language) : List String :=
   let canonical := [language.layout.head, language.layout.showWord, language.layout.showInt].map form
     ++ (language.rows ++ language.signed).map (fun r => form r.probe)
   let defects := language.dirty.map (fun d => form d.defect)
-  language.dirty.filterMap fun d =>
+  unanswered language ++ language.dirty.filterMap fun d =>
     if canonical.contains (form d.defect) then some s!"{language.name}'s defect {d.defect} is canonical"
     else if !symbols.contains d.symbol then
       some s!"{language.name}'s defect {d.defect} stands for {d.symbol}, which is no symbol"
@@ -2290,6 +2314,12 @@ partial def statementC (language : Language) (forms : Forms) (nested : Bool) (de
     | some program => raised nested program
     | none => asked forms placed mark
   | _ =>
+    -- a function that the source does not have can be another name of one of the library
+    if let ⟨.name f, _⟩ :: ⟨.mark "(", _⟩ :: _ := placed then
+      if (called (← get).functions f).isNone && depth < 6 then
+        if let some again := mended language forms.syntax_ placed then
+          modify ({ · with rest := again })
+          return ← statementC language forms nested (depth + 1)
     match ← simpleC language forms nested placed with
     | some (program, after) =>
       modify ({ · with rest := after })
@@ -2541,6 +2571,11 @@ partial def partsC (language : Language) (forms : Forms) (functions : List Funct
           if name != "main" then
             if !fair name || library.contains name then askAt place s!"{name}, which is no name of a function in each language"
             if functions.any (·.name == name) then askAt place s!"a second function {name}"
+            -- C does not say which definition a call of an inline function uses where the file has no other one
+            let alone := f.marks.contains "inline_function" && !f.marks.contains "internal_linkage" && !f.marks.contains "external_linkage"
+            let answer := ((language.dirty.find? (·.step == "inline_alone")).map (·.answer)).getD "ask"
+            if alone && answer != "extern" then askAt place s!"{name}, an inline function with no definition for the other files"
+            let f := if alone then { f with marks := "external_linkage" :: f.marks } else f
             entered f
             let (before, others) := (← get).notes.span (·.line < place)
             modify ({ · with rest := body, notes := others })

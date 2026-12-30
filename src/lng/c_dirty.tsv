@@ -1,24 +1,62 @@
-defect	symbol	form	refuses
-#include <inttypes.h>	main		
-#include <stdlib.h>	main		
-#include <string.h>	main		
-#include <math.h>	main		
-#include <limits.h>	main		
-int main()	main		
-main()	main		
-main(void)	main		
-int main(int argc, char **argv)	main		
-int main(int argc, char *argv[])	main		
-unsigned int	uint32_t	uint32_t	
-unsigned	uint32_t	uint32_t	
-int	int32_t	int32_t	
-signed int	int32_t	int32_t	
-signed	int32_t	int32_t	
-printf("text");	stdout	fputs("text", stdout);	%
-puts("text");	stdout	fputs("text\n", stdout);	
-fprintf(stdout, "text");	stdout	fputs("text", stdout);	%
-printf("%i\n", right);	stdout	printf("%d\n", right);	
-left++;	+=	left += 1;	
-++left;	+=	left += 1;	
-left--;	-=	left -= 1;	
---left;	-=	left -= 1;	
+defect	symbol	form	refuses	step	answer	clause	probe
+#include <inttypes.h>	main						
+#include <stdlib.h>	main						
+#include <string.h>	main						
+#include <math.h>	main						
+#include <limits.h>	main						
+int main()	main						
+main()	main						
+main(void)	main						
+int main(int argc, char **argv)	main						
+int main(int argc, char *argv[])	main						
+unsigned int	uint32_t	uint32_t					
+unsigned	uint32_t	uint32_t					
+int	int32_t	int32_t					
+signed int	int32_t	int32_t					
+signed	int32_t	int32_t					
+printf("text");	stdout	fputs("text", stdout);	%				
+puts("text");	stdout	fputs("text\n", stdout);					
+fprintf(stdout, "text");	stdout	fputs("text", stdout);	%				
+printf("%i\n", right);	stdout	printf("%d\n", right);					
+left++;	+=	left += 1;					
+++left;	+=	left += 1;					
+left--;	-=	left -= 1;					
+--left;	-=	left -= 1;					
+a sum past its type	+			signed_past	stop	6.5 p5	int a = id(2147483647); printf("%d\n", a + 1);
+a difference past its type	-			signed_past	stop	6.5 p5	int a = id(-2147483647); printf("%d\n", a - 2);
+a product past its type	*			signed_past	stop	6.5 p5	int a = id(65536); printf("%d\n", a * a);
+a negation past its type	-			signed_past	stop	6.5 p5	int a = id(-2147483647) - 1; printf("%d\n", -a);
+a quotient past its type	/			signed_past	stop	6.5.5 p6	int a = id(-2147483647) - 1; printf("%d\n", a / id(-1));
+a remainder whose quotient is past its type	%			signed_past	stop	6.5.5 p6	int a = id(-2147483647) - 1; printf("%d\n", a % id(-1));
+a step past its type	+=			signed_past	stop	6.5 p5	int a = id(2147483647); a++; printf("%d\n", a);
+a sum in an assignment past its type	+=			signed_past	stop	6.5 p5	int a = id(2147483647); a += id(1); printf("%d\n", a);
+a step past its type whose value is the one before	x++			signed_past	stop	6.5 p5	int x = id(2147483647); int y = x++; printf("%d\n", y);
+a step past its type whose value is the one after	(x = y)			signed_past	stop	6.5 p5	int x = id(-2147483647) - 1; int y = --x; printf("%d\n", y);
+a shift up of a word below 0	<<			signed_past	stop	6.5.7 p4	int a = id(-1); printf("%d\n", a << 1);
+a shift up past its type	<<			signed_past	stop	6.5.7 p4	int a = id(1); printf("%d\n", a << 31);
+a quotient by 0	/			zero_divisor	stop	6.5.5 p5	int a = id(1); printf("%d\n", a / id(0));
+a shift up by 32 or more	<<			count_past	stop	6.5.7 p3	unsigned a = 1; printf("%u\n", a << id(33));
+a shift down by a count below 0	>>			count_past	stop	6.5.7 p3	unsigned a = 8; printf("%u\n", a >> id(-1));
+a shift in an assignment by 32 or more	<<=			count_past	stop	6.5.7 p3	unsigned a = 8; a <<= id(32); printf("%u\n", a);
+a shift down of a signed word by 32 or more	>>			count_past	stop	6.5.7 p3	int a = id(8); printf("%d\n", a >> id(32));
+a read of a variable with no value	int32_t			unset_read	stop	6.3.2.1 p2	int x; if (id(0)) x = 1; printf("%d\n", x);
+a step of a variable with no value	x++			unset_read	stop	6.3.2.1 p2	int x; if (id(0)) x = 1; int y = x++; printf("%d\n", y);
+a read of an element with no value	[]			unset_read	stop	6.7.9 p10	int a[3]; a[0] = 1; printf("%d\n", a[id(1)]);
+a read of an element of a row with no value	[]			unset_read	stop	6.7.9 p10	int a[2][2]; a[0][0] = 1; printf("%d\n", a[id(1)][0]);
+a read in a function of an element with no value	[]			unset_read	stop	6.7.9 p10	int a[4]; a[0] = 3; printf("%d\n", first(a, id(0))); printf("%d\n", first(a, id(2)));
+an index past the end	[]			index_past	stop	6.5.6 p8	int a[3] = {1, 2, 3}; printf("%d\n", a[id(3)]);
+an index below 0	[]			index_past	stop	6.5.6 p8	int a[3] = {1, 2, 3}; printf("%d\n", a[id(-1)]);
+an index past its row	[]			index_past	stop	6.5.6 p8	int a[2][2] = {{1, 2}, {3, 4}}; printf("%d\n", a[0][id(2)]);
+a store past its row	[]			index_past	stop	6.5.6 p8	int a[2][2] = {{1, 2}, {3, 4}}; a[0][id(2)] = 5; printf("%d\n", a[1][0]);
+an array with a size below 0	[]			size_below	stop	6.7.6.2 p5	int n = id(-1); int a[n]; printf("%d\n", 5);
+an array with the size 0	[]			size_below	stop	6.7.6.2 p5	int n = id(0); int a[n]; printf("%d\n", 5);
+a read beside a call that changes it	+			order	ask	6.5.2.2 p10	int x = 1; int f(void) { x = 9; return 1; } int g(void) { return x; } int h(int a, int b) { return a - b; } int main(void) { int y = 0; int a[3] = {1, 2, 3}; int z = 1; y = x + f(); return y + z + a[0] + h(1, 1); }
+a sum in an assignment with a call that changes the variable	+=			order	ask	6.5.2.2 p10	int x = 1; int f(void) { x = 9; return 1; } int g(void) { return x; } int h(int a, int b) { return a - b; } int main(void) { int y = 0; int a[3] = {1, 2, 3}; int z = 1; x += f(); return y + z + a[0] + h(1, 1); }
+a step beside a call that reads the variable	x++			order	ask	6.5.2.2 p10	int x = 1; int f(void) { x = 9; return 1; } int g(void) { return x; } int h(int a, int b) { return a - b; } int main(void) { int y = 0; int a[3] = {1, 2, 3}; int z = 1; y = x++ + g(); return y + z + a[0] + h(1, 1); }
+two calls where one changes what the other reads	return			order	ask	6.5.2.2 p10	int x = 1; int f(void) { x = 9; return 1; } int g(void) { return x; } int h(int a, int b) { return a - b; } int main(void) { int y = 0; int a[3] = {1, 2, 3}; int z = 1; y = g() + f(); return y + z + a[0] + h(1, 1); }
+a step beside a read of the variable	x++			order	ask	6.5 p2	int x = 1; int f(void) { x = 9; return 1; } int g(void) { return x; } int h(int a, int b) { return a - b; } int main(void) { int y = 0; int a[3] = {1, 2, 3}; int z = 1; y = z++ + z; return y + z + a[0] + h(1, 1); }
+two steps of one variable	x++			order	ask	6.5 p2	int x = 1; int f(void) { x = 9; return 1; } int g(void) { return x; } int h(int a, int b) { return a - b; } int main(void) { int y = 0; int a[3] = {1, 2, 3}; int z = 1; y = z++ + z++; return y + z + a[0] + h(1, 1); }
+an assignment of a step to its own variable	x++			order	ask	6.5 p2	int x = 1; int f(void) { x = 9; return 1; } int g(void) { return x; } int h(int a, int b) { return a - b; } int main(void) { int y = 0; int a[3] = {1, 2, 3}; int z = 1; z = z++; return y + z + a[0] + h(1, 1); }
+a step of an index beside the assignment to the element	[]			order	ask	6.5 p2	int x = 1; int f(void) { x = 9; return 1; } int g(void) { return x; } int h(int a, int b) { return a - b; } int main(void) { int y = 0; int a[3] = {1, 2, 3}; int z = 1; a[z] = z++; return y + z + a[0] + h(1, 1); }
+a step in an argument beside a read in another	return			order	ask	6.5 p2	int x = 1; int f(void) { x = 9; return 1; } int g(void) { return x; } int h(int a, int b) { return a - b; } int main(void) { int y = 0; int a[3] = {1, 2, 3}; int z = 1; y = h(z++, z); return y + z + a[0] + h(1, 1); }
+an inline function with no definition for the other files	inline			inline_alone	ask	6.7.4 p7	inline int f(int x) { return x + 1; } int main(void) { return f(1) - 2; }
