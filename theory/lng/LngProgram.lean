@@ -139,6 +139,14 @@ inductive Program
   | abort (rest : Program)
   deriving DecidableEq, Inhabited
 
+/-- How the author writes an array that a function takes: as a pointer, with no first size, or with one. C reads the three
+in the same way (C11 6.7.6.3 paragraph 7), and each says another thing to a person. -/
+inductive Shape
+  | pointer
+  | bare
+  | sized (first : Nat)
+  deriving DecidableEq, Inhabited
+
 /-- A parameter: its name and its type. An array goes to a function as itself, and not as a copy. `rows` holds its sizes
 after the first one. `marks` holds the bridge words of its declaration. -/
 structure Parameter where
@@ -147,6 +155,7 @@ structure Parameter where
   array : Bool
   rows : List Nat := []
   marks : List String := []
+  shape : Shape := .pointer
   deriving DecidableEq, Inhabited
 
 /-- A function: its name, its parameters, the type of its answer and its body. It also has the comments before it, and

@@ -2330,8 +2330,9 @@ partial def parametersC (forms : Forms) (placed : List Placed) : Option (List Pa
     -- `star` is 1 for `*x`, and `open_` is 1 where the first size is not there
     let fixed := bare (tokensOf false ((forms.said.lookup "const_pointer").getD ""))
     let own := if (past fixed rest).isSome then ["const_pointer"] else []
-    let (star, x, open_, rest) := match rest with
-      | ⟨.mark "(", _⟩ :: ⟨.mark "*", _⟩ :: ⟨.name x, _⟩ :: ⟨.mark ")", _⟩ :: rest => (false, x, true, rest)
+    -- `bare_` is 1 for `x[]`
+    let (star, x, open_, bare_, rest) := match rest with
+      | ⟨.mark "(", _⟩ :: ⟨.mark "*", _⟩ :: ⟨.name x, _⟩ :: ⟨.mark ")", _⟩ :: rest => (false, x, true, false, rest)
       | rest =>
         let (star, rest) := match past fixed rest, rest with
           | some rest, _ => (true, rest)
@@ -2341,19 +2342,22 @@ partial def parametersC (forms : Forms) (placed : List Placed) : Option (List Pa
           | ⟨.name x, _⟩ :: rest => (x, rest)
           | _ => ("", rest)
         match rest with
-          | ⟨.mark "[", _⟩ :: ⟨.mark "]", _⟩ :: rest => (star, x, true, rest)
-          | rest => (star, x, false, rest)
+          | ⟨.mark "[", _⟩ :: ⟨.mark "]", _⟩ :: rest => (star, x, true, true, rest)
+          | rest => (star, x, false, false, rest)
     (indexes forms.syntax_ rest).bind fun (sizes, rest) =>
       let sizes := rawArguments sizes
       -- C gives the first size to no one, but it runs its expression at each call (C11 6.9.1 paragraph 10)
       let still := open_ || (match sizes.head? with | none | some (.num ..) => true | _ => false)
+      let shape : Shape := match open_, sizes.head? with
+        | false, some (.num n _ _) => .sized n
+        | _, _ => if bare_ then .bare else .pointer
       let rows := (if open_ then sizes else sizes.drop 1).mapM fun size => match size with
         | .num n _ _ => if n == 0 then none else some n
         | _ => none
       rows.bind fun rows =>
-        if !still || (star && (open_ || !sizes.isEmpty)) then none
+        if !still || shape == .sized 0 || (star && (open_ || !sizes.isEmpty)) then none
         else
-          let one : Parameter := ⟨x, t, star || open_ || !sizes.isEmpty, rows, marks ++ own⟩
+          let one : Parameter := ⟨x, t, star || open_ || !sizes.isEmpty, rows, marks ++ own, shape⟩
           match rest with
           | ⟨.mark ")", _⟩ :: after => some ([one], after)
           | ⟨.mark ",", _⟩ :: more => (parametersC forms more).map fun (others, after) => (one :: others, after)
@@ -2848,6 +2852,14 @@ where
 
 end
 
+/-- The sizes after a type of Python, from the first one of C to the last, and what follows them. -/
+def timed (placed : List Placed) : List Nat × List Placed :=
+  let rec sizes : List Placed → List Nat × List Placed
+    | ⟨.mark "*", _⟩ :: ⟨.num n, _⟩ :: rest => let (more, after) := sizes rest; (n.toNat! :: more, after)
+    | rest => ([], rest)
+  let (found, after) := sizes placed
+  (found.reverse, after)
+
 /-- The head of a function of Python: its name, its parameters and its answer, where its body gives one. -/
 def headPython (forms : Forms) (line : Line) (body : List Line) : Option Function :=
   let answers := body.any fun l => match l.words with
@@ -2861,21 +2873,28 @@ def headPython (forms : Forms) (line : Line) (body : List Line) : Option Functio
         let (rest, marks) := match rest with
           | ⟨.mark ":", at_⟩ :: note => ((⟨.mark ":", at_⟩ : Placed) :: (unwrapped forms.said note).1, (unwrapped forms.said note).2)
           | rest => (rest, ([] : List String))
-        let (t, array, rows, rest) : Ty × Bool × List Nat × List Placed := match rest with
+        let (t, array, rows, shape, rest) : Ty × Bool × List Nat × Shape × List Placed := match rest with
+          | ⟨.mark ":", _⟩ :: ⟨.name "ctypes", _⟩ :: ⟨.mark ".", _⟩ :: ⟨.name "Array", _⟩ :: ⟨.mark "[", _⟩ :: note =>
+            let found : Option (Ty × List Nat × List Placed) := (typeAt forms.syntax_.types note).map fun (t, note) => (t, timed note)
+            match found with
+            | some (t, rows, ⟨.mark "]", _⟩ :: after) => if rows.contains 0 then (.word, false, [], .pointer, rest) else (t, true, rows, .bare, after)
+            | _ => (.word, false, [], .pointer, rest)
           | ⟨.mark ":", _⟩ :: ⟨.name "ctypes", _⟩ :: ⟨.mark ".", _⟩ :: ⟨.name "POINTER", _⟩ :: ⟨.mark "(", _⟩ :: note =>
             match (typeAt forms.syntax_.types note).bind fun (t, note) => (sizesPython forms.syntax_ note).map (t, ·) with
             | some (t, sizes, after) =>
               match sizes.mapM fun size => match size with | .num n _ _ => if n == 0 then none else some n | _ => none with
-              | some rows => (t, true, rows, after)
-              | none => (.word, false, [], rest)
-            | none => (.word, false, [], rest)
+              | some rows => (t, true, rows, .pointer, after)
+              | none => (.word, false, [], .pointer, rest)
+            | none => (.word, false, [], .pointer, rest)
           | ⟨.mark ":", _⟩ :: note => match typeAt forms.syntax_.types note with
-            | some (t, after) => (t, false, [], after)
-            | none => (.word, false, [], rest)
-          | _ => (.word, false, [], rest)
+            | some (t, after) => match timed after with
+              | (first :: rows, after) => if first == 0 || rows.contains 0 then (.word, false, [], .pointer, rest) else (t, true, rows, .sized first, after)
+              | ([], after) => (t, false, [], .pointer, after)
+            | none => (.word, false, [], .pointer, rest)
+          | _ => (.word, false, [], .pointer, rest)
         match rest with
-        | ⟨.mark ")", _⟩ :: after => some ([⟨x, t, array, rows, marks⟩], after)
-        | ⟨.mark ",", _⟩ :: more => (parameters n more).map fun (others, after) => (⟨x, t, array, rows, marks⟩ :: others, after)
+        | ⟨.mark ")", _⟩ :: after => some ([⟨x, t, array, rows, marks, shape⟩], after)
+        | ⟨.mark ",", _⟩ :: more => (parameters n more).map fun (others, after) => (⟨x, t, array, rows, marks, shape⟩ :: others, after)
         | _ => none
       | _ => none
   match line.words with
@@ -3507,7 +3526,11 @@ def Writer.heads (w : Writer) (f : Function) : String :=
   let word := typeWord w.language
   if w.block then
     let parameters := f.parameters.map fun p =>
-      let type := if p.array then "ctypes.POINTER(" ++ word p.type ++ String.join (p.rows.reverse.map (s!" * {·}")) ++ ")" else word p.type
+      let times := fun (sizes : List Nat) => word p.type ++ String.join (sizes.reverse.map (s!" * {·}"))
+      let type := if !p.array then word p.type else match p.shape with
+        | .pointer => "ctypes.POINTER(" ++ times p.rows ++ ")"
+        | .bare => "ctypes.Array[" ++ times p.rows ++ "]"
+        | .sized first => times (first :: p.rows)
       if p.array || p.type == .int || !p.marks.isEmpty then p.name ++ ": " ++ w.typed p.marks type else p.name
     let answer := match f.answer with
       | some .int => " -> " ++ w.typed f.marks (word .int)
@@ -3517,8 +3540,11 @@ def Writer.heads (w : Writer) (f : Function) : String :=
   else
     let parameters := if f.parameters.isEmpty then ["void"] else f.parameters.map fun p =>
       let star := if p.marks.contains "const_pointer" then w.says "const_pointer" ++ " " else "*"
-      w.typed p.marks (word p.type) ++ (if !p.array then " " ++ p.name else if p.rows.isEmpty then " " ++ star ++ p.name
-        else " (*" ++ p.name ++ ")" ++ String.join (p.rows.map (s!"[{·}]")))
+      let rows := String.join (p.rows.map (s!"[{·}]"))
+      w.typed p.marks (word p.type) ++ " " ++ (if !p.array then p.name else match p.shape with
+        | .bare => p.name ++ "[]" ++ rows
+        | .sized first => p.name ++ s!"[{first}]" ++ rows
+        | .pointer => if p.rows.isEmpty then star ++ p.name else "(*" ++ p.name ++ ")" ++ rows)
     w.typed f.marks (match f.answer with | some t => word t | none => "void") ++ " " ++ f.name ++ "(" ++ ", ".intercalate parameters ++ ")"
 
 /-- 1 where a function calls one that comes after it, which C asks a declaration for. -/

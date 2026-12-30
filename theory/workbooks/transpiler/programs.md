@@ -91,6 +91,7 @@ The sums in Python have the checks of the table of steps with no value.
 - **On a line of its own**, nothing reads the value, and the four forms with 1 do the same.
 - **C fixes no order** of the two sides of an operator, or of two arguments. `y = x++ + x` and `x = x++` thus have no value (C11 6.5 p2). Python gives them one, and so each is a question.
 - **`x++` finds its variable once**, and `x = x + 1` finds it twice. The two part where finding it does something, as in `a[f()]++`, which is a question.
+- **An array argument keeps its form.** `int *a` is `ctypes.POINTER(ctypes.c_int32)`, `int a[]` is `ctypes.Array[ctypes.c_int32]`, and `int a[3]` is `ctypes.c_int32 * 3`. C reads the three in the same way (C11 6.7.6.3 p7).
 - **The length of an array**, `sizeof(a) / sizeof(a[0])`, is `a._length_` in Python, and not a number. The bridge word is `array_length`.
 
 ## The program between the languages
@@ -154,6 +155,6 @@ Each comment must be in the target and in the C of the way back, character for c
 
 2. **The layout of a source does not cross.** The writer gives each program its own blank lines and margins. On a line of its own, `x++` comes back as `x = x + 1`, which does the same there.
 
-3. **A step of an element as a value.** `y = a[i]++` is a question, since the forms of Python take a variable alone. The first size of an argument, as in `int a[3]`, does not cross where it is a constant. One that runs an expression is a question.
+3. **A step of an element as a value.** `y = a[i]++` is a question, since the forms of Python take a variable alone. So is the first size of an argument that runs an expression, as in `int a[i++]`.
 
 4. **Types of another width.** `char`, `short`, `long`, structures, other pointers and variables outside a function are questions.

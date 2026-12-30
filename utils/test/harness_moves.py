@@ -125,10 +125,11 @@ def fuzzarray(count, seed):
         size = dice.randrange(3, 9)
         rows, columns = dice.randrange(2, 5), dice.randrange(2, 5)
         first = ", ".join(str(dice.randrange(-50, 50)) for _ in range(dice.randrange(1, size + 1)))
+        shape = lambda: dice.choice(["int *a", "int a[]", "int a[%d]" % dice.randrange(1, 12)])
         lines = ["#include <stdio.h>", "#include <string.h>", "",
-                 "void swap(int *a, int i, int j)", "{", "    int t = a[i];", "    a[i] = a[j];", "    a[j] = t;", "}", "",
+                 "void swap(%s, int i, int j)" % shape(), "{", "    int t = a[i];", "    a[i] = a[j];", "    a[j] = t;", "}", "",
                  "int sum(int a[], int n)", "{", "    int s = 0;", "    for (int i = 0; i < n; i++)", "        s += a[i];", "    return s;", "}", "",
-                 "void turn(unsigned m[][%d], int n)" % columns, "{", "    for (int i = 0; i < n; i++)", "        for (int j = 0; j < %d; j++)" % columns,
+                 "void turn(%s, int n)" % dice.choice(["unsigned m[][%d]" % columns, "unsigned (*m)[%d]" % columns, "unsigned m[%d][%d]" % (rows, columns)]), "{", "    for (int i = 0; i < n; i++)", "        for (int j = 0; j < %d; j++)" % columns,
                  "            m[i][j] = m[i][j] * %du + j;" % dice.choice(EDGES), "}", "",
                  "int main(void)", "{", "    int n = %d, k = %d;" % (size, dice.randrange(size)),
                  "    int a[%d] = {%s};" % (size, first), "    int v[n + 1];", "    unsigned m[%d][%d];" % (rows, columns),
@@ -691,6 +692,8 @@ PYTHON_STOPS = {
     'called': 'def f(x):\n    return x\n\n\na = 0\nprint(f(7 // a))\n',
 }
 PYTHON_GOES = {
+    "shapes": "\"\"\"C11 gives some steps no value, and this program stops at each of them.\"\"\"\n\nimport ctypes\n\n\ndef f(a: ctypes.c_uint32 * 2, b: ctypes.Array[ctypes.c_uint32 * 3], c: ctypes.POINTER(ctypes.c_uint32)):\n    c[0] = a[1]\n    b[1][2] = 7\n\n\n"
+              "x = (ctypes.c_uint32 * 2)(4, 5)\ny = (ctypes.c_uint32 * 3 * 2)((1, 2, 3), (4,))\nz = (ctypes.c_uint32 * 1)(9)\nf(x, y, z)\nprint(y[1][2])\nprint(z[0])\n",
     'length': 'import ctypes\n\na = (ctypes.c_uint32 * 5)(1, 2)\nprint(a._length_)\n',
     'walrus': 'x = 5\ny = (x := (x + 2) & 0xffffffff)\nprint(x)\nprint(y)\n',
     'walrus_before': 'x = 5\ny = (x, x := (x + 1) & 0xffffffff)[0]\nprint(x)\nprint(y)\n',
@@ -881,6 +884,15 @@ def remarks(path):
 def loops(path):
     """How many loops of each kind a source of C has, with no comment and no text."""
     return collections.Counter(re.findall(r"\b(for|while)\s*\(", COMMENTS.sub(" ", path.read_text(encoding="utf-8", errors="replace"))))
+
+
+def shapes(path):
+    """How each array argument of a source of C stands there: with a star, with no size, or with one."""
+    text = COMMENTS.sub(" ", path.read_text(encoding="utf-8", errors="replace"))
+    heads = [re.sub(r"\s+", "", head) for name, head in re.findall(r"\b(\w+)\s*\(([^()]*(?:\(\s*\*\w+\)[^()]*)*)\)\s*\{", text)
+             if name not in ("for", "while", "if", "switch")]
+    found = [re.sub(r"\w+", "", re.sub(r"\[(\d+)\]", lambda m: "[" + "#" * int(m.group(1)) + "]", one)) for head in heads for one in head.split(",") if "*" in one or "[" in one]
+    return collections.Counter(found)
 
 
 def marks(path):
@@ -1089,6 +1101,8 @@ def one(job):
         return name, "FAILED", ["the comments differ in %s: %s" % (lost, dict((remarks(source) - remarks(folder / lost[0])) or (remarks(folder / lost[0]) - remarks(source))))]
     if language == "c" and loops(source) != loops(back):
         return name, "FAILED", ["the loops differ: %s and %s" % (dict(loops(source)), dict(loops(back)))]
+    if name.startswith(("fuzznote", "fuzzarray", "stops")) and language == "c" and shapes(source) != shapes(back):
+        return name, "FAILED", ["the array arguments differ: %s and %s" % (dict(shapes(source)), dict(shapes(back)))]
     if name.startswith("fuzznote") and marks(source) != marks(back):
         return name, "FAILED", ["the words of the declarations differ: %s and %s" % (dict(marks(source)), dict(marks(back)))]
     stopped = steps(source, target, back, language, folder)

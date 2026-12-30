@@ -131,6 +131,7 @@ The sums in Python have the checks of the table of steps with no value.
 \item \textbf{On a line of its own}, nothing reads the value, and the four forms with 1 do the same.
 \item \textbf{C fixes no order} of the two sides of an operator, or of two arguments. \texttt{y = x++ + x} and \texttt{x = x++} thus have no value (C11 6.5 p2). Python gives them one, and so each is a question.
 \item \textbf{\texttt{x++} finds its variable once}, and \texttt{x = x + 1} finds it twice. The two part where finding it does something, as in \texttt{a[f()]++}, which is a question.
+\item \textbf{An array argument keeps its form.} \texttt{int *a} is \texttt{ctypes.\allowbreak{}POINTER(ctypes.\allowbreak{}c\_\allowbreak{}int32)}, \texttt{int a[]} is \texttt{ctypes.\allowbreak{}Array[ctypes.\allowbreak{}c\_\allowbreak{}int32]}, and \texttt{int a[3]} is \texttt{ctypes.\allowbreak{}c\_\allowbreak{}int32 * 3}. C reads the three in the same way (C11 6.7.6.3 p7).
 \item \textbf{The length of an array}, \texttt{sizeof(a) /\allowbreak{} sizeof(a[0])}, is \texttt{a.\allowbreak{}\_\allowbreak{}length\_\allowbreak{}} in Python, and not a number. The bridge word is \texttt{array\_\allowbreak{}length}.
 \end{itemize}
 
@@ -219,6 +220,6 @@ Each comment must be in the target and in the C of the way back, character for c
 \begin{enumerate}
 \item \textbf{A stop that Python gives.} No form of C stops as Python does, and so each such stop is a question. A form of C with a check of its own answers it.
 \item \textbf{The layout of a source does not cross.} The writer gives each program its own blank lines and margins. On a line of its own, \texttt{x++} comes back as \texttt{x = x + 1}, which does the same there.
-\item \textbf{A step of an element as a value.} \texttt{y = a[i]++} is a question, since the forms of Python take a variable alone. The first size of an argument, as in \texttt{int a[3]}, does not cross where it is a constant. One that runs an expression is a question.
+\item \textbf{A step of an element as a value.} \texttt{y = a[i]++} is a question, since the forms of Python take a variable alone. So is the first size of an argument that runs an expression, as in \texttt{int a[i++]}.
 \item \textbf{Types of another width.} \texttt{char}, \texttt{short}, \texttt{long}, structures, other pointers and variables outside a function are questions.
 \end{enumerate}
