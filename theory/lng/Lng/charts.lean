@@ -65,6 +65,7 @@ def charts : List ChartRow := [
   ⟨"c", "static", "type", "internal_linkage", "cc 16.1.0 -std=c11 -O0"⟩,
   ⟨"c", "extern", "type", "external_linkage", "cc 16.1.0 -std=c11 -O0"⟩,
   ⟨"c", "inline", "type", "inline_function", "cc 16.1.0 -std=c11 -O0"⟩,
+  ⟨"c", "for", "type", "counted_loop", "cc 16.1.0 -std=c11 -O0"⟩,
   ⟨"python", "ctypes.c_int8", "type", "signed_byte", "python 3.15.3"⟩,
   ⟨"python", "ctypes.c_uint8", "type", "byte", "python 3.15.3"⟩,
   ⟨"python", "ctypes.c_int16", "type", "signed_halfword", "python 3.15.3"⟩,
@@ -117,7 +118,8 @@ def charts : List ChartRow := [
   ⟨"python", "\"register\"", "type", "register_storage", "python 3.15.3"⟩,
   ⟨"python", "\"static\"", "type", "internal_linkage", "python 3.15.3"⟩,
   ⟨"python", "\"extern\"", "type", "external_linkage", "python 3.15.3"⟩,
-  ⟨"python", "\"inline\"", "type", "inline_function", "python 3.15.3"⟩
+  ⟨"python", "\"inline\"", "type", "inline_function", "python 3.15.3"⟩,
+  ⟨"python", "\"for\" \"step\"", "type", "counted_loop", "python 3.15.3"⟩
 ]
 
 def crossings : List LngLift.Crossing := [
@@ -391,7 +393,8 @@ def crossings : List LngLift.Crossing := [
   ⟨"register_storage", "thing", "", ""⟩,
   ⟨"internal_linkage", "thing", "", ""⟩,
   ⟨"external_linkage", "thing", "", ""⟩,
-  ⟨"inline_function", "thing", "", ""⟩
+  ⟨"inline_function", "thing", "", ""⟩,
+  ⟨"counted_loop", "thing", "", ""⟩
 ]
 
 end Lng.Charts

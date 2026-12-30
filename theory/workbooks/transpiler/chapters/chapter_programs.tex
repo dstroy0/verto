@@ -73,7 +73,37 @@ bridge word & C & Python \\
 \item \textbf{A comment keeps its place.} It stays on its own line, or at the end of its line. One in the middle of a statement goes to the end of that line, since Python allows none there.
 \item \textbf{At the end of a line} Python has only \texttt{\#}. A comment with a sign at each end stands whole behind it, as \texttt{\# """ small """}.
 \item \textbf{After a brace that closes a block}, a comment goes with what follows the brace.
-\item \textbf{A \texttt{const} stays in its own block}, and a second value of it is a question.
+\item \textbf{A variable with a first value stays in its own block.} A second value of a \texttt{const} is a question.
+\item \textbf{A block alone}, \texttt{\{ \}} in C, is \texttt{if True:} in Python.
+\end{itemize}
+
+\section{\texorpdfstring{The two loops}{The two loops}}
+
+A \texttt{for} of C is not a \texttt{while} with more parts, and it is not the \texttt{for} of Python. Each of the three keeps its own rules.
+
+{\footnotesize
+\setlength{\tabcolsep}{6pt}
+\begin{longtable}{>{\RaggedRight\arraybackslash}p{\dimexpr0.2776\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.2598\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.2447\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.2180\linewidth-2\tabcolsep\relax}}
+\toprule
+what the loop does & \texttt{for} of C & \texttt{while} & \texttt{for} of Python over a range \\
+\midrule
+\endhead
+its variable & belongs to the loop & belongs to the block around it & stays after the loop \\
+\texttt{continue} & runs the step, and then the test & runs the test & takes the next value \\
+the end & the test runs in each turn & the test runs in each turn & read once \\
+a new value of the variable in the body & the next turn reads it & the next turn reads it & lost \\
+the variable after the last turn & one step past the last value & what the body left & the last value \\
+\bottomrule
+\end{longtable}
+}
+
+The bridge word is \texttt{counted\_\allowbreak{}loop}. The program holds it as \texttt{for\_\allowbreak{}}, with its start, its test, its step and its body.
+
+\begin{itemize}
+\item \textbf{From C, with the same turns as a range:} \texttt{for i in range(a, b):}. The step adds 1, the test is \texttt{i < b}, the body changes neither \texttt{i} nor \texttt{b}, and \texttt{i} belongs to the loop. None of the differences above can then show.
+\item \textbf{From C, in each other case:} a \texttt{while} with two notes, \texttt{typing.\allowbreak{}Annotated[None, "for"]} before its start and \texttt{typing.\allowbreak{}Annotated[None, "step"]} before its step. The step also stands before each \texttt{continue}.
+\item \textbf{From Python:} \texttt{for i in range(a, b):} is the loop of C with the same turns. The transpiler asks where a difference would show.
+\item \textbf{A name inside itself:} C allows a loop variable with the name of another one in scope. Python has one scope in a function, and so it is a question.
 \end{itemize}
 
 \section{\texorpdfstring{The program between the languages}{The program between the languages}}
@@ -82,7 +112,7 @@ A source reads as a program with no text of any language in it. These parts carr
 
 {\small
 \setlength{\tabcolsep}{6pt}
-\begin{longtable}{>{\RaggedRight\arraybackslash}p{\dimexpr0.3054\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.6946\linewidth-2\tabcolsep\relax}}
+\begin{longtable}{>{\RaggedRight\arraybackslash}p{\dimexpr0.3017\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.6983\linewidth-2\tabcolsep\relax}}
 \toprule
 part & what it holds \\
 \midrule
@@ -92,9 +122,10 @@ part & what it holds \\
 \texttt{at\_\allowbreak{}}, \texttt{store} & one index for each size of the array \\
 \texttt{bin}, \texttt{un} & an operator with its type. A signed one has no value where its result does not fit \\
 \texttt{clear} & one value in each byte of an array \\
+\texttt{for\_\allowbreak{}} & a loop with its start, its test, its step and its body \\
 \texttt{note} & a comment, whether it has a sign at each end, and whether it ends the line before it \\
 \texttt{marks} & the bridge words of the declaration after it \\
-\texttt{bind} & a \texttt{const} with its one value, in its own block \\
+\texttt{bind} & a variable of its own block or loop, with its first value \\
 \bottomrule
 \end{longtable}
 }
@@ -157,6 +188,7 @@ Each comment must be in the target and in the C of the way back, character for c
 
 \begin{enumerate}
 \item \textbf{A stop that Python gives.} No form of C stops as Python does, and so each such stop is a question. A form of C with a check of its own answers it.
-\item \textbf{The layout of a source does not cross.} The writer gives each program its own blank lines and margins. A \texttt{for} comes out as a \texttt{while}, and \texttt{x++} as \texttt{x = x + 1}.
+\item \textbf{The layout of a source does not cross.} The writer gives each program its own blank lines and margins. On a line of its own, \texttt{x++} comes back as \texttt{x = x + 1}, which does the same there.
+\item \textbf{A step as a value.} \texttt{y = x++} takes the old value of \texttt{x}, and \texttt{y = ++x} takes the new one. Both are questions.
 \item \textbf{Types of another width.} \texttt{char}, \texttt{short}, \texttt{long}, structures, other pointers and variables outside a function are questions.
 \end{enumerate}

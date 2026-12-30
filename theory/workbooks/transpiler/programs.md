@@ -53,7 +53,27 @@ Some parts of a source change no output, and they hold what its author wanted to
 - **A comment keeps its place.** It stays on its own line, or at the end of its line. One in the middle of a statement goes to the end of that line, since Python allows none there.
 - **At the end of a line** Python has only `#`. A comment with a sign at each end stands whole behind it, as `# """ small """`.
 - **After a brace that closes a block**, a comment goes with what follows the brace.
-- **A `const` stays in its own block**, and a second value of it is a question.
+- **A variable with a first value stays in its own block.** A second value of a `const` is a question.
+- **A block alone**, `{ }` in C, is `if True:` in Python.
+
+## The two loops
+
+A `for` of C is not a `while` with more parts, and it is not the `for` of Python. Each of the three keeps its own rules.
+
+| what the loop does | `for` of C | `while` | `for` of Python over a range |
+|---|---|---|---|
+| its variable | belongs to the loop | belongs to the block around it | stays after the loop |
+| `continue` | runs the step, and then the test | runs the test | takes the next value |
+| the end | the test runs in each turn | the test runs in each turn | read once |
+| a new value of the variable in the body | the next turn reads it | the next turn reads it | lost |
+| the variable after the last turn | one step past the last value | what the body left | the last value |
+
+The bridge word is `counted_loop`. The program holds it as `for_`, with its start, its test, its step and its body.
+
+- **From C, with the same turns as a range:** `for i in range(a, b):`. The step adds 1, the test is `i < b`, the body changes neither `i` nor `b`, and `i` belongs to the loop. None of the differences above can then show.
+- **From C, in each other case:** a `while` with two notes, `typing.Annotated[None, "for"]` before its start and `typing.Annotated[None, "step"]` before its step. The step also stands before each `continue`.
+- **From Python:** `for i in range(a, b):` is the loop of C with the same turns. The transpiler asks where a difference would show.
+- **A name inside itself:** C allows a loop variable with the name of another one in scope. Python has one scope in a function, and so it is a question.
 
 ## The program between the languages
 
@@ -66,9 +86,10 @@ A source reads as a program with no text of any language in it. These parts carr
 | `at_`, `store` | one index for each size of the array |
 | `bin`, `un` | an operator with its type. A signed one has no value where its result does not fit |
 | `clear` | one value in each byte of an array |
+| `for_` | a loop with its start, its test, its step and its body |
 | `note` | a comment, whether it has a sign at each end, and whether it ends the line before it |
 | `marks` | the bridge words of the declaration after it |
-| `bind` | a `const` with its one value, in its own block |
+| `bind` | a variable of its own block or loop, with its first value |
 
 ## What Lean proves
 
@@ -111,6 +132,8 @@ Each comment must be in the target and in the C of the way back, character for c
 
 1. **A stop that Python gives.** No form of C stops as Python does, and so each such stop is a question. A form of C with a check of its own answers it.
 
-2. **The layout of a source does not cross.** The writer gives each program its own blank lines and margins. A `for` comes out as a `while`, and `x++` as `x = x + 1`.
+2. **The layout of a source does not cross.** The writer gives each program its own blank lines and margins. On a line of its own, `x++` comes back as `x = x + 1`, which does the same there.
 
-3. **Types of another width.** `char`, `short`, `long`, structures, other pointers and variables outside a function are questions.
+3. **A step as a value.** `y = x++` takes the old value of `x`, and `y = ++x` takes the new one. Both are questions.
+
+4. **Types of another width.** `char`, `short`, `long`, structures, other pointers and variables outside a function are questions.

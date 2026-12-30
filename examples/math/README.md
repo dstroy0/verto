@@ -47,7 +47,7 @@ python utils/test/harness.py moves stops
 ## What the reader takes
 
 - variables of `uint32_t` and `int`, with the operators, the comparisons, `&&`, `||` and `? :`
-- `if`, `else`, `while`, `break` and `continue`, and the `for` of C
+- `if`, `else`, `while`, `break` and `continue`, the `for` of C, and the `for` of Python over a range
 - functions, with calls of a function by itself
 - arrays, `memset`, `exit` and `abort`
 - outputs of a word or of a text

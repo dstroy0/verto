@@ -13,10 +13,9 @@ int main(void)
     // the quotient and the remainder of Euclid, down to the greatest common divisor
     uint32_t x = 3528u;
     uint32_t y = 3780u;
-    uint32_t r;
     while (y != 0u)
     {
-        r = x % y;
+        uint32_t r = x % y;
         x = y;
         y = r;
     }
@@ -39,22 +38,16 @@ int main(void)
     // the xorshift of Marsaglia, and the ones in each of its words
     uint32_t state = 2463534242u;
     uint32_t ones = 0u;
-    uint32_t i;
-    uint32_t bits;
-    i = 0u;
-    while (i < 5u)
+    for (uint32_t i = 0u; i < 5u; i += 1u)
     {
         state ^= state << 13u;
         state ^= state >> 17u;
         state ^= state << 5u;
         printf("%u\n", state);
-        bits = state;
-        while (bits != 0u)
+        for (uint32_t bits = state; bits != 0u; bits &= bits - 1u)
         {
             ones += 1u;
-            bits &= bits - 1u;
         }
-        i += 1u;
     }
     printf("%u\n", ones);
     return 0;

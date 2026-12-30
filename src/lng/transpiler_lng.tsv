@@ -270,3 +270,4 @@ register_storage	thing	a variable that the author wants close to the processor
 internal_linkage	thing	a function that its own file alone can call																																																													
 external_linkage	thing	a function that another file can call																																																													
 inline_function	thing	a function that the author wants in the place of its call																																																													
+counted_loop	thing	a loop with a start, a test and a step, and with variables of its own																																																													

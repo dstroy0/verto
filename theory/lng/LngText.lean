@@ -713,7 +713,7 @@ def Raw.holds (gap : String) : Raw → Nat
   | _ => 0
 
 /-- The forms of a language, each read once from the probe of its row. `said` holds each bridge word of a declaration with the
-word of the language. The writer keeps the functions that run as a chain
+word of the language. `turns` holds the words of a loop with a step. The writer keeps the functions that run as a chain
 in `chains`, and 1 in `inChain` where it writes one of them. -/
 structure Forms where
   syntax_ : Syntax_
@@ -728,6 +728,7 @@ structure Forms where
   toInt : Raw
   said : List (String × String)
   remarks : Remarks
+  turns : List String
   chains : List String := []
   inChain : Bool := false
   deriving Inhabited
@@ -759,7 +760,8 @@ def formsOf (language : Language) : Forms :=
     toWord := read language.layout.toWord
     toInt := read language.layout.toInt
     said := markWords.map fun word => (word, (rowOf language word).side.word)
-    remarks := remarksOf language }
+    remarks := remarksOf language
+    turns := (rowOf language "counted_loop").side.word.splitOn " " }
 
 /-! ## An expression to the program -/
 
@@ -1373,6 +1375,91 @@ def withNotes (body : Read Program) : Read Program := do
     | _, after => after
   return before.append (made.append after)
 
+/-- The first statement of a program, and the program after it. -/
+def Program.split : Program → Option (Program × Program)
+  | .done => none
+  | .set t x e rest => some (.set t x e .done, rest)
+  | .bind t x e rest => some (.bind t x e .done, rest)
+  | .declare t x rest => some (.declare t x .done, rest)
+  | .update op x e rest => some (.update op x e .done, rest)
+  | .out e rest => some (.out e .done, rest)
+  | .text t rest => some (.text t .done, rest)
+  | .act f args rest => some (.act f args .done, rest)
+  | .branch t yes no rest => some (.branch t yes no .done, rest)
+  | .loop t body rest => some (.loop t body .done, rest)
+  | .for_ first t step body rest => some (.for_ first t step body .done, rest)
+  | .ret e rest => some (.ret e .done, rest)
+  | .leave rest => some (.leave .done, rest)
+  | .stop rest => some (.stop .done, rest)
+  | .next rest => some (.next .done, rest)
+  | .array t x sizes first rest => some (.array t x sizes first .done, rest)
+  | .store t x is e rest => some (.store t x is e .done, rest)
+  | .clear t x b rest => some (.clear t x b .done, rest)
+  | .quit e rest => some (.quit e .done, rest)
+  | .abort rest => some (.abort .done, rest)
+  | .marks ws rest => (Program.split rest).map fun (first, rest) => (.marks ws first, rest)
+  | .note b n rest => some (.note b n .done, rest)
+
+/-- Each statement of a program. -/
+partial def singles (p : Program) : List Program := match Program.split p with | some (first, rest) => first :: singles rest | none => []
+
+/-- The body of a loop with its step before each `next`, as Python writes it. A `next` of a loop inside is not one of these. -/
+partial def withStep (step : Program) (p : Program) : Program :=
+  match p with
+  | .next rest => step.append (.next (withStep step rest))
+  | .branch t yes no rest => .branch t (withStep step yes) (withStep step no) (withStep step rest)
+  | p => match Program.split p with | some (first, rest) => first.append (withStep step rest) | none => .done
+
+/-- The body with no step before each `next`. None where a `next` has none. -/
+partial def withoutStep (step : Program) (p : Program) : Option Program :=
+  match after step p with
+  | some (.next rest) => (withoutStep step rest).map .next
+  | _ => match p with
+    | .next _ => none
+    | .branch t yes no rest => do return .branch t (← withoutStep step yes) (← withoutStep step no) (← withoutStep step rest)
+    | p => match Program.split p with | some (first, rest) => (withoutStep step rest).map first.append | none => some .done
+where
+  after (start p : Program) : Option Program :=
+    match Program.split start, Program.split p with
+    | none, _ => some p
+    | some (one, more), some (other, rest) => if one == other then after more rest else none
+    | some _, none => none
+
+/-- Each variable that a program gives a value or takes one from. -/
+partial def Program.changes (p : Program) : List String :=
+  match p with
+  | .set _ x _ rest | .bind _ x _ rest | .declare _ x rest | .update _ x _ rest => x :: Program.changes rest
+  | .branch _ yes no rest => Program.changes yes ++ Program.changes no ++ Program.changes rest
+  | .loop _ body rest => Program.changes body ++ Program.changes rest
+  | .for_ first _ step body rest => Program.changes first ++ Program.changes step ++ Program.changes body ++ Program.changes rest
+  | p => match Program.split p with | some (_, rest) => Program.changes rest | none => []
+
+/-- The statement that adds 1 to a variable. -/
+def oneMore (t : Ty) (x : String) : Program :=
+  if t == .word then .update .add x (.num .word 1) .done else .set .int x (.bin .add .int (.var .int x) (.num .int 1)) .done
+
+/-- 1 where the end of a range is the same in each turn. No call and no element is then in it, and the body changes none of
+its variables. -/
+def steady (x : String) (last : Expr) (body : Program) : Bool :=
+  let rec plain_ : Expr → Bool
+    | .call .. | .at_ .. | .ref .. => false
+    | .var .. | .num .. | .none => true
+    | .bin _ _ l r | .cmp _ _ l r | .both l r | .either l r | .arg l r => plain_ l && plain_ r
+    | .un _ _ l | .cast _ l | .unless l => plain_ l
+    | .pick _ t a b => plain_ t && plain_ a && plain_ b
+  let changed := Program.changes body
+  plain_ last && !changed.contains x && !(Expr.names last).any fun y => y == x || changed.contains y
+
+/-- The type, the variable, the start and the end of a loop that the `for` of Python runs in the same way. Python reads the
+end of a range once, it gives the variable its next value itself, and it leaves the last one in it. The body then changes
+neither, and the variable belongs to the loop, so that nothing reads it after. The step adds 1 below the end, and so it
+always fits. -/
+def rangeOf (first : Program) (t : Expr) (step body : Program) : Option (Ty × String × Expr × Expr) :=
+  match first, t with
+  | .bind t x start .done, .cmp .lt u (.var _ y) last =>
+    if t == u && x == y && step == oneMore t x && steady x last body then some (t, x, start, last) else none
+  | _, _ => none
+
 /-- The program with a comment at the end of a line only where its statement has a line. A simple statement has one, and so
 does the head of a block. `line` is 1 where one is there. -/
 def settled (line : Bool) : Program → Program
@@ -1381,6 +1468,7 @@ def settled (line : Bool) : Program → Program
   | .marks ws rest => .marks ws (settled line rest)
   | .branch t yes no rest => .branch t (settled true yes) (settled true no) (settled false rest)
   | .loop t body rest => .loop t (settled true body) (settled false rest)
+  | .for_ first t step body rest => .for_ first t step (settled true body) (settled false rest)
   | .set t x e rest => .set t x e (settled true rest)
   | .bind t x e rest => .bind t x e (settled true rest)
   | .declare t x rest => .declare t x (settled true rest)
@@ -1422,12 +1510,13 @@ def valued (block : Bool) (place : Nat) (names : List String) : Read Bool := do
 
 /-- `x` made a variable of the function, with a value or with none. In a block, the program declares it before the block. -/
 def give (nested : Bool) (x : String) (t : Ty) (value : Bool := true) (marks : List String := []) : Read Unit := modify fun s =>
-  let old := (s.known.lookup x).isSome && !s.bound.contains x
+  -- a variable of a loop or of a block is a new one after the end of its scope
+  let old := (s.known.lookup x).isSome && (!s.bound.contains x || s.seen.contains x)
   { s with
     lifted := if nested && !old then s.lifted ++ [(x, t, marks)] else s.lifted
     known := if old then s.known else (x, t) :: s.known
     marks := if old then s.marks else (x, marks) :: s.marks
-    bound := s.bound.filter (· != x)
+    bound := if old then s.bound else s.bound.filter (· != x)
     consts := if old then s.consts else s.consts.filter (· != x)
     sure := if !value then s.sure.filter (· != x) else if s.sure.contains x then s.sure else x :: s.sure
     seen := if s.seen.contains x then s.seen else x :: s.seen }
@@ -1489,6 +1578,24 @@ def boundTo (place : Nat) (x : String) (t : Ty) (marks : List String) (e : Expr)
     known := if (s.known.lookup x).isSome then s.known else (x, t) :: s.known
     sure := x :: s.sure.filter (· != x), seen := x :: s.seen, consts := x :: s.consts.filter (· != x) }
   return some (.marks marks (.bind t x e .done))
+
+/-- A variable that belongs to a loop or to a block, with its first value. -/
+def ownTo (place : Nat) (x : String) (t : Ty) (e : Expr) : Read (Option Program) := do
+  let state ← get
+  if !fair x then
+    askAt place s!"{x}, which is no name of a variable in each language"
+    return none
+  if state.seen.contains x then
+    askAt place s!"a second {x} where the first is in scope"
+    return none
+  if ((state.known.lookup x).getD t) != t || state.arrays.any (·.name == x) then
+    askAt place s!"a second {x} of another type"
+    return none
+  modify fun s => { s with
+    bound := if (s.known.lookup x).isSome then s.bound else x :: s.bound
+    known := if (s.known.lookup x).isSome then s.known else (x, t) :: s.known
+    sure := x :: s.sure.filter (· != x), seen := x :: s.seen, consts := s.consts.filter (· != x) }
+  return some (.bind t x e .done)
 
 /-- A statement with no block in it that both languages have, where the tables hold its form. -/
 def shared (language : Language) (forms : Forms) (placed : List Placed) : Read (Option (Program × List Placed)) := do
@@ -1643,9 +1750,13 @@ where
 def Program.ends : Program → Bool
   | .ret .. | .leave _ | .stop _ | .next _ | .quit .. | .abort _ => true
   | .done => false
+  | .branch .none yes _ rest => Program.ends yes || Program.ends rest
   | .branch _ yes no rest => (Program.ends yes && Program.ends no) || Program.ends rest
   | .loop (.cmp .ne _ (.num _ n) (.num _ 0)) body rest => (n != 0 && !stops body) || Program.ends rest
   | .loop _ _ rest => Program.ends rest
+  | .for_ _ .none _ body rest => !stops body || Program.ends rest
+  | .for_ _ (.cmp .ne _ (.num _ n) (.num _ 0)) _ body rest => (n != 0 && !stops body) || Program.ends rest
+  | .for_ _ _ _ _ rest => Program.ends rest
   | .set _ _ _ rest | .update _ _ _ rest | .out _ rest | .text _ rest | .act _ _ rest | .array _ _ _ _ rest | .store _ _ _ _ rest
   | .clear _ _ _ rest | .declare _ _ rest | .bind _ _ _ rest | .marks _ rest | .note _ _ rest => Program.ends rest
 where
@@ -1654,7 +1765,7 @@ where
     | .stop _ => true
     | .branch _ yes no rest => stops yes || stops no || stops rest
     | .done | .ret .. | .leave _ | .next _ | .quit .. | .abort _ => false
-    | .loop _ _ rest | .set _ _ _ rest | .update _ _ _ rest | .out _ rest | .text _ rest | .act _ _ rest | .array _ _ _ _ rest
+    | .loop _ _ rest | .for_ _ _ _ _ rest | .set _ _ _ rest | .update _ _ _ rest | .out _ rest | .text _ rest | .act _ _ rest | .array _ _ _ _ rest
     | .store _ _ _ _ rest | .clear _ _ _ rest | .declare _ _ rest | .bind _ _ _ rest | .marks _ rest | .note _ _ rest => stops rest
 
 /-- The program of a part, with a declaration before it of each variable that its blocks declare first. -/
@@ -1851,6 +1962,10 @@ partial def declared (forms : Forms) (nested : Bool) (marks : List String) (t : 
       if marks.contains "const_qualifier" then
         let some first ← boundTo place x t marks e | return none
         return ← ending first rest
+      -- in a block, it belongs to the block, where no other block declares one with no value
+      if nested && !old then
+        let some first ← ownTo place x t e | return none
+        return ← ending (underMarks marks first) rest
       if !fair x then
         askAt place s!"{x}, which is no name of a variable in each language"
         return none
@@ -1966,7 +2081,21 @@ def simpleC (language : Language) (forms : Forms) (nested : Bool) (placed : List
     | ⟨.mark ";", _⟩ :: after => some after
     | _ => none
 
-/-- The tokens of the last part of a `for`, up to its parenthesis, and those after it. -/
+/-- The parts of `placed` between the marks `mark` that no bracket holds. -/
+def pieces (mark : String) (placed : List Placed) : List (List Placed) :=
+  let rec go : Nat → List Placed → List Placed × List (List Placed)
+    | _, [] => ([], [])
+    | depth, p :: rest =>
+      if depth == 0 && p.token == .mark mark then let (first, more) := go 0 rest; ([], first :: more)
+      else
+        let opens := p.token == .mark "(" || p.token == .mark "[" || p.token == .mark "{"
+        let closes := p.token == .mark ")" || p.token == .mark "]" || p.token == .mark "}"
+        let (first, more) := go (if opens then depth + 1 else if closes then depth - 1 else depth) rest
+        (p :: first, more)
+  let (first, more) := go 0 placed
+  first :: more
+
+/-- The tokens of the header of a `for`, up to its parenthesis, and those after it. -/
 def stepOf (depth : Nat) : List Placed → List Placed × List Placed
   | [] => ([], [])
   | p :: rest =>
@@ -2007,26 +2136,20 @@ partial def statementC (language : Language) (forms : Forms) (nested : Bool) (de
         return ← raised nested (.loop t made .done)
     asked forms placed mark
   | ⟨.name "for", _⟩ :: ⟨.mark "(", _⟩ :: after =>
-    -- the first part, the test, and the last part, which ends each turn
     let made ← inScope (α := Option Program) do
-      modify ({ · with rest := after })
-      let first ← statementC language forms true 0
-      let rest := (← get).rest
-      let test : Option (Expr × List Placed) ← match rest with
-        | ⟨.mark ";", _⟩ :: rest => pure (some (tested (.num .word 1), rest))
-        | _ => match expression forms.syntax_ rest with
-          | some (raw, ⟨.mark ";", _⟩ :: rest) => pure ((← testOf forms place raw).map (·, rest))
+      let (header, body) := stepOf 0 after
+      let [first, test, step] := pieces ";" header | return none
+      let some first ← headC language forms first | return none
+      let test ← match test with
+        | [] => pure (some Expr.none)
+        | test => match expression forms.syntax_ test with
+          | some (raw, []) => testOf forms place raw
           | _ => pure none
-      let some (t, rest) := test | return none
-      let (step, body) := stepOf 0 rest
-      let step ← if step.isEmpty then pure Program.done else do
-        modify ({ · with rest := step ++ [⟨.mark ";", place⟩] })
-        let made ← statementC language forms true 0
-        if !(← get).rest.isEmpty then askAt place (wordsOf step)
-        pure made
+      let some t := test | return none
+      let some step ← simplesC language forms step | return none
       modify ({ · with rest := body })
-      let inner ← looped step (withNotes (statementC language forms true 0))
-      return some (first.append (.loop t (if Program.ends inner then inner else inner.append step) .done))
+      let inner ← looped .done (withNotes (statementC language forms true 0))
+      return some (.for_ first t step inner .done)
     match made with
     | some program => raised nested program
     | none => asked forms placed mark
@@ -2041,6 +2164,28 @@ partial def statementC (language : Language) (forms : Forms) (nested : Bool) (de
           modify ({ · with rest := again })
           return ← statementC language forms nested (depth + 1)
       asked forms placed mark
+
+/-- The statements of a part of a `for`, with a comma between each two. -/
+partial def simplesC (language : Language) (forms : Forms) (placed : List Placed) : Read (Option Program) := do
+  let mut program := Program.done
+  for one in (if placed.isEmpty then [] else pieces "," placed) do
+    let some (made, []) ← simpleC language forms true (one ++ [⟨.mark ";", placeOf one⟩]) | return none
+    program := program.append made
+  return some program
+
+/-- The first part of a `for`. The variables that it declares belong to the loop. -/
+partial def headC (language : Language) (forms : Forms) (placed : List Placed) : Read (Option Program) := do
+  let (marks, typed_) := marksAt forms.said valueWords placed
+  let some (t, rest) := typeAt forms.syntax_.types typed_ | simplesC language forms placed
+  if marks.contains "const_qualifier" then return none
+  let mut program := Program.done
+  for one in pieces "," rest do
+    let ⟨.name x, place⟩ :: ⟨.mark "=", _⟩ :: value := one | return none
+    let some (raw, []) := expression forms.syntax_ value | return none
+    let some e ← valueAs forms place t raw | return none
+    let some made ← ownTo place x t e | return none
+    program := program.append made
+  return some (underMarks marks program)
 
 /-- The statements up to the brace that closes the block. -/
 partial def blockC (language : Language) (forms : Forms) (nested : Bool) : Read Program := do
@@ -2062,7 +2207,14 @@ partial def blockC (language : Language) (forms : Forms) (nested : Bool) : Read 
   | _ => statements_
 where
   statements_ : Read Program := do
-    let first ← withNotes (statementC language forms nested 0)
+    let first ← withNotes do
+      match (← get).rest with
+      | ⟨.mark "{", _⟩ :: after =>
+        -- a block alone, whose variables end with it
+        modify ({ · with rest := after })
+        let inner ← inScope (blockC language forms true)
+        raised nested (.branch .none inner .done .done)
+      | _ => statementC language forms nested 0
     return first.append (← blockC language forms nested)
 
 end
@@ -2356,6 +2508,11 @@ def simplePython (language : Language) (forms : Forms) (nested : Bool) (placed :
     let (rest, marks) := unwrapped forms.said rest
     match typeAt forms.syntax_.types rest with
     | some (t, ⟨.mark "=", _⟩ :: words) =>
+      let own := nested && !((state.known.lookup x).isSome && !state.bound.contains x)
+      if own && !marks.contains "const_qualifier" then
+        let some (raw, after) := expression forms.syntax_ words | return none
+        let some e ← valueAs forms place t raw | return none
+        return (← ownTo place x t e).map fun first => (underMarks marks first, after)
       if marks.isEmpty then return ← value x (some t) words
       if !marks.contains "const_qualifier" || ((state.known.lookup x).getD t) != t || state.arrays.any (·.name == x) then
         askAt place s!"{x}, which is no name of a new const here"
@@ -2393,7 +2550,53 @@ def simplePython (language : Language) (forms : Forms) (nested : Bool) (placed :
       return made.map fun (program, after) => (underMarks marks program, after)
   | _ => jumps forms placed fun rest => if rest.isEmpty then some [] else none
 
+/-- The note of the start of a loop of C, and that of its step. -/
+def noteOfTurn (forms : Forms) (at_ : Nat) : String := "typing.Annotated[None, " ++ forms.turns.getD at_ "" ++ "]"
+
+/-- A line at the start of a loop of C. A variable with its type there belongs to the loop. -/
+def ownPython (language : Language) (forms : Forms) (placed : List Placed) : Read (Option Program) := do
+  let place := placeOf placed
+  if let ⟨.name x, _⟩ :: ⟨.mark ":", _⟩ :: rest := placed then
+    let (rest, marks) := unwrapped forms.said rest
+    let some (t, ⟨.mark "=", _⟩ :: words) := typeAt forms.syntax_.types rest | return none
+    if marks.contains "const_qualifier" then return none
+    let some (raw, []) := expression forms.syntax_ words | return none
+    let some e ← valueAs forms place t raw | return none
+    return (← ownTo place x t e).map (underMarks marks)
+  let some (program, []) ← simplePython language forms true placed | return none
+  return some program
+
 mutual
+
+/-- A `for` of Python over a range, as the loop that has the same turns. -/
+partial def rangePython (language : Language) (forms : Forms) (place : Nat) (note : Option Ty) (x : String) (words : List Placed)
+    (body : List Line) : Read (Option Program) := do
+  let ⟨.name "range", _⟩ :: ⟨.mark "(", _⟩ :: words := words | return none
+  let some (raws, [⟨.mark ":", _⟩]) := arguments forms.syntax_ words | return none
+  if !body.any (!·.note) then return none
+  let (start, last) ← match rawArguments raws with
+    | [last] => pure (Raw.num 0 true "0", last)
+    | [start, last] => pure (start, last)
+    | _ => return none
+  let some a ← valueOf forms place start | return none
+  let some b ← valueOf forms place last | return none
+  let made : Except String (Ty × Expr × Expr) := match note with
+    | some t => do return (t, ← typed t a, ← typed t b)
+    | none => paired a b
+  match made with
+  | .error question =>
+    if question != "" then askAt place question
+    return none
+  | .ok (t, start, last) =>
+    inScope do
+      let some first ← ownTo place x t start | return none
+      -- the body cannot give the variable a value that the next turn reads
+      modify fun s => { s with consts := x :: s.consts }
+      let inner ← looped .done (blockPython language forms true body)
+      if !steady x last inner then
+        askAt place s!"a range whose end the loop of {x} can change, where Python reads it once"
+        return none
+      return some (.for_ first (.cmp .lt t (.var t x) last) (oneMore t x) inner .done)
 
 /-- The lines of a block, each at the margin of the first. -/
 partial def blockPython (language : Language) (forms : Forms) (nested : Bool) (lines : List Line) : Read Program := do
@@ -2429,8 +2632,59 @@ partial def statementPython (language : Language) (forms : Forms) (nested : Bool
     match expression forms.syntax_ words with
     | some (raw, [⟨.mark ":", _⟩]) => if !coded then pure none else testOf forms place raw
     | _ => pure none
+  -- the loop of C that has a start and a step, with a note before each of the two
+  if bare line.words == turnLine forms 0 then
+    let (firsts, others) := rest.span fun l => l.margin == line.margin && (l.words.head?.map (·.token)) != some (.name "while")
+    let loop :: more := others | return ← question
+    if loop.margin != line.margin then return ← question
+    let (body, after) := deeper line.margin more
+    let made ← inScope (α := Option Program) do
+      let mut first := Program.done
+      for l in firsts do
+        let some one ← ownPython language forms l.words | return none
+        first := first.append one
+      let test ← match loop.words with
+        | [⟨.name "while", _⟩, ⟨.name "True", _⟩, ⟨.mark ":", _⟩] => pure (some Expr.none)
+        | _ :: words => match expression forms.syntax_ words with
+          | some (raw, [⟨.mark ":", _⟩]) => testOf forms place raw
+          | _ => pure none
+        | [] => pure none
+      let some t := test | return none
+      let margin := (body.head?.map (·.margin)).getD 0
+      let isStep := fun (l : Line) => l.margin == margin && bare l.words == turnLine forms 1
+      let steps := (body.reverse.takeWhile (!isStep ·)).reverse
+      if steps.length == body.length then return none
+      let inner ← looped .done (blockPython language forms true (body.take (body.length - steps.length - 1)))
+      let mut step := Program.done
+      for l in steps do
+        let some (one, []) ← simplePython language forms true l.words | return none
+        step := step.append one
+      let some inner := withoutStep step inner | return none
+      return some (.for_ first t step inner .done)
+    let some program := made
+      | if (← get).holes.length == mark then askAt place "a loop of C with another start or step"
+        return (.done, after)
+    return (← raised nested program, after)
+  -- the type of the variable of a range stands on the line before it
+  if let ⟨.name x, _⟩ :: ⟨.mark ":", _⟩ :: type := line.words then
+    if let some (t, []) := typeAt forms.syntax_.types type then
+      if let loop :: more := rest then
+        if let ⟨.name "for", _⟩ :: ⟨.name y, _⟩ :: ⟨.name "in", _⟩ :: words := loop.words then
+          if x == y && loop.margin == line.margin then
+            let (body, after) := deeper line.margin more
+            if let some program ← rangePython language forms place (some t) x words body then return (← raised nested program, after)
+            if (← get).holes.length == mark then askAt place (wordsOf loop.words)
+            return (.done, after)
   match line.words with
+  | ⟨.name "for", _⟩ :: ⟨.name x, _⟩ :: ⟨.name "in", _⟩ :: words =>
+    match ← rangePython language forms place none x words body with
+    | some program => return (← raised nested program, after)
+    | none => question
   | [⟨.name "pass", _⟩] => if body.isEmpty then return (.done, after) else question
+  | [⟨.name "if", _⟩, ⟨.name "True", _⟩, ⟨.mark ":", _⟩] =>
+    if !coded then return ← question
+    let inner ← inScope (blockPython language forms true body)
+    return (← raised nested (.branch .none inner .done .done), after)
   | ⟨.name "if", _⟩ :: words =>
     match ← testAnd words with
     | none => question
@@ -2477,6 +2731,8 @@ partial def statementPython (language : Language) (forms : Forms) (nested : Bool
           return ← statementPython language forms nested (depth + 1) { line with words := again } rest
       question
 where
+  /-- The line that notes the start of a loop of C, or its step. -/
+  turnLine (forms : Forms) (at_ : Nat) : List Token := bare (tokensOf true (noteOfTurn forms at_))
   /-- The lines of an `elif` with each `elif` and `else` after it, and the lines after those. -/
   chain (margin : Nat) (lines : List Line) : List Line × List Line :=
     let (body, after) := deeper margin lines
@@ -2657,6 +2913,7 @@ def Program.parts : Program → List (Option String × Expr)
   | .array _ _ n first rest => (none, .arg n first) :: Program.parts rest
   | .branch t yes no rest => (none, t) :: (Program.parts yes ++ Program.parts no ++ Program.parts rest)
   | .loop t body rest => (none, t) :: (Program.parts body ++ Program.parts rest)
+  | .for_ first t step body rest => Program.parts first ++ (none, t) :: (Program.parts step ++ Program.parts body ++ Program.parts rest)
   | .text _ rest | .leave rest | .stop rest | .next rest | .clear _ _ _ rest | .abort rest | .declare _ _ rest
   | .marks _ rest | .note _ _ rest => Program.parts rest
 
@@ -2672,6 +2929,7 @@ def Program.shows (arrays : List String) : Program → Bool
   | .clear _ x _ rest => arrays.contains x || Program.shows arrays rest
   | .branch _ yes no rest => Program.shows arrays yes || Program.shows arrays no || Program.shows arrays rest
   | .loop _ body rest => Program.shows arrays body || Program.shows arrays rest
+  | .for_ first _ step body rest => Program.shows arrays first || Program.shows arrays step || Program.shows arrays body || Program.shows arrays rest
   | .set _ _ _ rest | .update _ _ _ rest | .act _ _ rest | .ret _ rest | .leave rest | .stop rest | .next rest
   | .array _ _ _ _ rest | .declare _ _ rest | .bind _ _ _ rest | .marks _ rest | .note _ _ rest => Program.shows arrays rest
 
@@ -2970,7 +3228,7 @@ def Writer.typed (w : Writer) (marks : List String) (type : String) : String :=
 
 /-- The lines of a program after the margin `margin`. `known` holds the variables that the function declared before it.
 The answer holds them after it too. -/
-def linesFrom (w : Writer) (margin : String) : Program → List String → List String × List String
+partial def linesFrom (w : Writer) (margin : String) : Program → List String → List String × List String
   | .done, known => ([], known)
   | .set t x e rest, known =>
     let fresh := !known.contains x
@@ -2985,7 +3243,7 @@ def linesFrom (w : Writer) (margin : String) : Program → List String → List 
   | .bind t x e rest, known =>
     let type := w.typed w.marks (typeWord w.language t)
     let value := (w.value e).shown
-    one (if w.block then x ++ ": " ++ type ++ " = " ++ value else type ++ " " ++ x ++ " = " ++ value ++ ";") rest known
+    one (if w.block then x ++ ": " ++ type ++ " = " ++ value else type ++ " " ++ x ++ " = " ++ value ++ ";") rest (x :: known)
   | .declare t x rest, known =>
     let type := w.typed w.marks (typeWord w.language t)
     one (if w.block then x ++ ": " ++ type else type ++ " " ++ x ++ ";") rest (x :: known)
@@ -3036,18 +3294,56 @@ def linesFrom (w : Writer) (margin : String) : Program → List String → List 
       | false, _ => w.typed w.marks word ++ " " ++ x ++ w.place sizes ++ " = {" ++ values ++ "};"
     one line rest known
   | .branch t yes no rest, known =>
-    let (first, known) := linesFrom w (margin ++ "    ") yes known
-    let (second, known) := linesFrom w (margin ++ "    ") no known
+    -- what a block declares ends with it
+    let (first, _) := linesFrom w (margin ++ "    ") yes known
+    let (second, _) := linesFrom w (margin ++ "    ") no known
     let (lines, after) := linesFrom w margin rest known
     let filled := fun lines => if codeIn w.forms.remarks lines then lines else lines ++ [margin ++ "    pass"]
-    let whole := if w.block then
+    let whole := if t = .none then
+        if w.block then [margin ++ "if True:"] ++ filled first else [margin ++ "{"] ++ first ++ [margin ++ "}"]
+      else if w.block then
         [margin ++ "if " ++ w.test t ++ ":"] ++ filled first ++ (if no = .done then [] else [margin ++ "else:"] ++ filled second)
       else
         [margin ++ "if (" ++ w.test t ++ ")", margin ++ "{"] ++ first ++ [margin ++ "}"] ++
           (if no = .done then [] else [margin ++ "else", margin ++ "{"] ++ second ++ [margin ++ "}"])
     (whole ++ lines, after)
+  | .for_ first t step body rest, known =>
+    let deeper := margin ++ "    "
+    let (lines, after) := linesFrom w margin rest known
+    -- the variables of the loop have their declaration in its first part
+    let rec bound_ : Program → List String
+      | .bind _ x _ rest => x :: bound_ rest
+      | .marks _ rest => bound_ rest
+      | _ => []
+    let known := bound_ first ++ known
+    let whole := if w.block then
+        match rangeOf first t step body with
+        | some (type, x, start, last) =>
+          let (inner, _) := linesFrom w deeper body known
+          let last := (w.value last).shown
+          let range := match start with | .num _ 0 => last | _ => (w.value start).shown ++ ", " ++ last
+          [margin ++ x ++ ": " ++ typeWord w.language type, margin ++ "for " ++ x ++ " in range(" ++ range ++ "):"] ++
+            (if codeIn w.forms.remarks inner then inner else inner ++ [deeper ++ "pass"])
+        | none =>
+          let (starts, _) := linesFrom w margin first known
+          let (inner, _) := linesFrom w deeper (withStep step body) known
+          let (steps, _) := linesFrom w deeper step known
+          [margin ++ noteOfTurn w.forms 0] ++ starts ++ [margin ++ "while " ++ (if t = .none then "True" else w.test t) ++ ":"] ++ inner ++
+            [deeper ++ noteOfTurn w.forms 1] ++ steps
+      else
+        -- the parts of the header, each a statement with no semicolon
+        let part := fun (p : Program) (at_ : Nat) =>
+          let line := match p with
+            | .bind _ x e .done => if at_ == 0 then "" else x ++ " = " ++ (w.value e).shown
+            | _ => ""
+          if line != "" then line else String.ofList (((linesFrom w "" p known).1.headD "").toList.dropLast)
+        let parts := fun (p : Program) => ", ".intercalate ((singles p).zipIdx.map fun (one, at_) => part one at_)
+        let after := fun (text : String) => if text == "" then "" else " " ++ text
+        let header := "for (" ++ parts first ++ ";" ++ after (if t = .none then "" else w.test t) ++ ";" ++ after (parts step) ++ ")"
+        [margin ++ header, margin ++ "{"] ++ (linesFrom w deeper body known).1 ++ [margin ++ "}"]
+    (whole ++ lines, after)
   | .loop t body rest, known =>
-    let (first, known) := linesFrom w (margin ++ "    ") body known
+    let (first, _) := linesFrom w (margin ++ "    ") body known
     let (lines, after) := linesFrom w margin rest known
     let whole := if w.block then
         [margin ++ "while " ++ w.test t ++ ":"] ++ (if codeIn w.forms.remarks first then first else first ++ [margin ++ "    pass"])
@@ -3064,7 +3360,7 @@ def Program.arrays : Program → List (String × Nat)
   | .done => []
   | .array _ x sizes _ rest => (x, (argumentsOf sizes).length) :: Program.arrays rest
   | .branch _ yes no rest => Program.arrays yes ++ Program.arrays no ++ Program.arrays rest
-  | .loop _ body rest => Program.arrays body ++ Program.arrays rest
+  | .loop _ body rest | .for_ _ _ _ body rest => Program.arrays body ++ Program.arrays rest
   | .set _ _ _ rest | .update _ _ _ rest | .out _ rest | .text _ rest | .act _ _ rest | .ret _ rest | .leave rest | .stop rest
   | .next rest | .store _ _ _ _ rest | .clear _ _ _ rest | .quit _ rest | .abort rest | .declare _ _ rest
   | .bind _ _ _ rest | .marks _ rest | .note _ _ rest => Program.arrays rest
@@ -3129,6 +3425,10 @@ def Program.stopping : Program → Bool
     first == .none || (argumentsOf sizes).any (fun size => (constant size).isNone) || !(Expr.stopping [] first).isEmpty || Program.stopping rest
   | .branch t yes no rest => !(Expr.stopping [] t).isEmpty || Program.stopping yes || Program.stopping no || Program.stopping rest
   | .loop t body rest => !(Expr.stopping [] t).isEmpty || Program.stopping body || Program.stopping rest
+  | .for_ first t step body rest =>
+    -- the step of a range always fits
+    Program.stopping first || !(Expr.stopping [] t).isEmpty || ((rangeOf first t step body).isNone && Program.stopping step) ||
+      Program.stopping body || Program.stopping rest
   | .text _ rest | .leave rest | .stop rest | .next rest | .clear _ _ _ rest | .abort rest | .marks _ rest | .note _ _ rest => Program.stopping rest
 
 /-- The canonical source of a program. -/
@@ -3177,6 +3477,7 @@ where
     | .clear _ _ _ rest => "cleared" :: endings rest
     | .branch _ yes no rest => endings yes ++ endings no ++ endings rest
     | .loop _ body rest => endings body ++ endings rest
+    | .for_ first _ step body rest => endings first ++ endings step ++ endings body ++ endings rest
     | .set _ _ _ rest | .update _ _ _ rest | .out _ rest | .text _ rest | .act _ _ rest | .ret _ rest | .leave rest | .stop rest
     | .next rest | .store _ _ _ _ rest | .array _ _ _ _ rest | .declare _ _ rest | .bind _ _ _ rest | .marks _ rest | .note _ _ rest => endings rest
 

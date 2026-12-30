@@ -609,6 +609,27 @@ NO_VALUE = {
     'size_zero': 'int n = id(0); int a[n]; printf("%d\\n", 5);',
 }
 VALUE = {
+    'block_alone': 'int a = 1; { int b = a + 1; printf("%d\\n", b); a = b; } { int b = 7; printf("%d\\n", a + b); }',
+    'block_inside': 'for (int i = 0; i < 2; i++) { int s = i; for (int j = 0; j < 2; j++) s = s + j; { int s2 = s; if (s2 > 1) s = 9; } printf("%d\\n", s); }',
+    'block_break': 'for (;;) { { int a = 3; if (a > 2) break; } } printf("%d\\n", 4);',
+    'for_continue': 'for (int i = 0; i < 4; i++) { if (i == 1) continue; printf("%d\\n", i); }',
+    'for_continue_step': 'for (int i = 0; i < 9; i += 2) { if (i == 4) continue; printf("%d\\n", i); }',
+    'for_break': 'int i; for (i = 0; i < 4; i++) if (i == 2) break; printf("%d\\n", i);',
+    'for_twice': 'for (int i = 0; i < 2; i++) printf("%d\\n", i); for (int i = 5; i < 7; i++) printf("%d\\n", i);',
+    'for_no_test': 'for (int i = 0; ; i++) { if (i > 2) break; printf("%d\\n", i); }',
+    'for_no_parts': 'int i = 0; for (;;) { i++; if (i > 2) break; } printf("%d\\n", i);',
+    'for_body_changes_it': 'for (int i = 0; i < 9; i++) { printf("%d\\n", i); i = i * 2; }',
+    'for_bound_changes': 'int n = 5; for (int i = 0; i < n; i++) { n--; printf("%d\\n", i); }',
+    'for_bound_in_array': 'int n[1] = {5}; for (int i = 0; i < n[0]; i++) { n[0]--; printf("%d\\n", i); }',
+    'for_bound_called': 'for (int i = 0; i < id(3); i++) printf("%d\\n", i);',
+    'for_value_after': 'int i; for (i = 0; i < 3; i++) ; printf("%d\\n", i);',
+    'for_no_turn': 'int i = 8; for (i = 5; i < 3; i++) printf("%d\\n", 1); printf("%d\\n", i);',
+    'for_two': 'for (int i = 0, j = 9; i < j; i++, j--) printf("%d\\n", i * j);',
+    'for_down': 'for (int i = 3; i >= 0; i--) printf("%d\\n", i);',
+    'for_unsigned': 'unsigned n = 3; for (unsigned i = 0; i < n; i++) printf("%u\\n", i);',
+    'for_inside': 'for (int i = 0; i < 3; i++) for (int j = i; j < 3; j++) { if (j == 1) continue; printf("%d\\n", i * 10 + j); }',
+    'for_same_step': 'for (int i = 0; i < 6; i++) { if (i == 2) { i++; continue; } printf("%d\\n", i); }',
+    'for_to_top': 'for (int i = 2147483645; i < 2147483647; i++) printf("%d\\n", i);',
     'unset_unread': 'int x; int a[3]; if (id(0)) x = 1; a[0] = 2; printf("%d\\n", a[id(0)]);',
     'set_late': 'int x; if (id(1)) x = 4; printf("%d\\n", x);',
     'unset_filled': 'int a[2][3]; memset(a, 255, sizeof(a)); printf("%d\\n", a[id(1)][2]);',
@@ -623,6 +644,11 @@ VALUE = {
 }
 # programs of Python that have no form in C: a stop, or a second value of a const. Beside them are some that have one
 PYTHON_STOPS = {
+    'range_read_after': 'for i in range(3):\n    print(i)\nprint(i)\n',
+    'range_end_changes': 'n = 3\nfor i in range(n):\n    n = 1\n    print(i)\n',
+    'range_variable_changes': 'for i in range(3):\n    i = 7\n    print(i)\n',
+    'range_name_before': 'i = 9\nfor i in range(3):\n    print(i)\nprint(i)\n',
+    'range_step': 'for i in range(0, 9, 2):\n    print(i)\n',
     'const': 'import ctypes\nimport typing\n\nx: typing.Annotated[ctypes.c_int32, "const"] = 5\nx = 6\nprint(x)\n',
     'const_element': 'import ctypes\nimport typing\n\na: typing.Annotated[ctypes.Array[ctypes.c_int32], "const"] = (ctypes.c_int32 * 2)(1, 2)\na[0] = 6\nprint(a[0])\n',
     'const_block': 'import ctypes\nimport typing\n\nif 1 < 2:\n    x: typing.Annotated[ctypes.c_int32, "const"] = 5\nprint(x)\n',
@@ -638,6 +664,11 @@ PYTHON_STOPS = {
     'called': 'def f(x):\n    return x\n\n\na = 0\nprint(f(7 // a))\n',
 }
 PYTHON_GOES = {
+    'range': 'for i in range(3):\n    print(i)\n',
+    'range_start': 'n = 6\nfor i in range(2, n):\n    if i == 3:\n        continue\n    if i == 5:\n        break\n    print(i)\n',
+    'range_signed': 'import ctypes\n\ni: ctypes.c_int32\nfor i in range(-2, 2):\n    print(i)\n',
+    'range_inside': 'for i in range(3):\n    for j in range(i, 3):\n        print((i * 10) & 0xffffffff)\n        print(j)\n',
+    'range_none': 'for i in range(5, 2):\n    print(i)\nprint(9)\n',
     'notes': '# the top\n\n# before a\na = 7  # beside a\nif a < 9:  # small\n    # inside\n    print(a)\n    # last inside\n# before the else\nelse:\n    print(1)\n# after\nwhile a > 5:\n    # step\n    a -= 1; a &= 0xffffffff  # down\n# the end\n',
     'notes_function': '# before f\n# and more\ndef f(x):  # its head\n    # only a comment and an answer\n    return x\n    # after the answer\n\n\n# before the program\nprint(f(3))\n',
     'notes_alone': '# only a comment\n',
@@ -806,6 +837,11 @@ def remarks(path):
     return collections.Counter(found + ([open_] if open_ is not None else []))
 
 
+def loops(path):
+    """How many loops of each kind a source of C has, with no comment and no text."""
+    return collections.Counter(re.findall(r"\b(for|while)\s*\(", COMMENTS.sub(" ", path.read_text(encoding="utf-8", errors="replace"))))
+
+
 def marks(path):
     """How often each word of a declaration stands in a source of C, with no comment and no text."""
     return collections.Counter(re.findall(r"\b(const|register|static|inline|extern)\b", COMMENTS.sub(" ", path.read_text(encoding="utf-8"))))
@@ -956,6 +992,8 @@ def one(job):
     lost = [path.name for path in (target, back) if remarks(path) != remarks(source)]
     if lost:
         return name, "FAILED", ["the comments differ in %s: %s" % (lost, dict((remarks(source) - remarks(folder / lost[0])) or (remarks(folder / lost[0]) - remarks(source))))]
+    if language == "c" and loops(source) != loops(back):
+        return name, "FAILED", ["the loops differ: %s and %s" % (dict(loops(source)), dict(loops(back)))]
     if name.startswith("fuzznote") and marks(source) != marks(back):
         return name, "FAILED", ["the words of the declarations differ: %s and %s" % (dict(marks(source)), dict(marks(back)))]
     stopped = steps(source, target, back, language, folder)

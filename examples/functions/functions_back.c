@@ -13,15 +13,12 @@ int32_t is_prime(int32_t n)
     {
         return 0;
     }
-    int32_t d;
-    d = 2;
-    while ((d * d) <= n)
+    for (int32_t d = 2; (d * d) <= n; d = d + 1)
     {
         if ((n % d) == 0)
         {
             return 0;
         }
-        d = d + 1;
     }
     return 1;
 }
@@ -59,17 +56,13 @@ int main(void)
     divide(7, 0);
     printf("%d\n", gcd(1071, -462));
     int32_t primes = 0;
-    int32_t n;
-    n = -5;
-    while (n < 100)
+    for (int32_t n = -5; n < 100; n = n + 1)
     {
         if ((n > 50) && (!(n & 1)))
         {
-            n = n + 1;
             continue;
         }
         primes = primes + is_prime(n);
-        n = n + 1;
     }
     printf("%d\n", primes);
     printf("%u\n", collatz(27u));

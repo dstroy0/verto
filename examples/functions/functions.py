@@ -3,6 +3,7 @@
 import ctypes
 import math
 import struct
+import typing
 
 
 def chain(call):
@@ -25,11 +26,12 @@ def gcd(a: ctypes.c_int32, b: ctypes.c_int32) -> ctypes.c_int32:
 def is_prime(n: ctypes.c_int32) -> ctypes.c_int32:
     if n < 2:
         return 0
-    d: ctypes.c_int32
-    d = 2
+    typing.Annotated[None, "for"]
+    d: ctypes.c_int32 = 2
     while struct.unpack("i", struct.pack("i", d * d))[0] <= n:
         if (lambda a, b: struct.pack("i", int(a / b)) and int(math.fmod(a, b)))(n, d) == 0:
             return 0
+        typing.Annotated[None, "step"]
         d = struct.unpack("i", struct.pack("i", d + 1))[0]
     return 1
 
@@ -60,13 +62,10 @@ divide(7, 0)
 print(chain(gcd(1071, -462)))
 primes: ctypes.c_int32 = 0
 n: ctypes.c_int32
-n = -5
-while n < 100:
+for n in range(-5, 100):
     if (n > 50) and (not (n & 1)):
-        n = struct.unpack("i", struct.pack("i", n + 1))[0]
         continue
     primes = struct.unpack("i", struct.pack("i", primes + is_prime(n)))[0]
-    n = struct.unpack("i", struct.pack("i", n + 1))[0]
 print(primes)
 print(collatz(27))
 # a shift down keeps the sign, and a comparison with an unsigned word has none

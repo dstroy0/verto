@@ -174,6 +174,10 @@ A comment and a word such as \texttt{const} change no output, and they say what 
 hold them. The sign of a comment lifts to the sign of the other language, and its text does not change. The program holds
 each of them, and so the theorem \texttt{one\_to\_one} holds for them too.
 
+The \texttt{for} of C is a part of its own, with a start, a test, a step and a body. A \texttt{continue} in it runs the step.
+Python runs its \texttt{for} over a range that it reads once, and so the writer gives it only to a loop where no
+difference can show. Each other loop is a \texttt{while} with a note before its start and one before its step.
+
 A semantics reads each operand of a form once. The translation therefore refuses a form that holds an operand twice,
 since a call in that operand would run twice.
 

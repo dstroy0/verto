@@ -88,6 +88,7 @@ def probes : List (String × String) := [
   ("c", "static uint32_t left(void) { return 5u; } int main(void) { printf(\"%u\", left()); return 0; }"),
   ("c", "extern uint32_t left(void) { return 5u; } int main(void) { printf(\"%u\", left()); return 0; }"),
   ("c", "static inline uint32_t left(void) { return 5u; } int main(void) { printf(\"%u\", left()); return 0; }"),
+  ("c", "for (uint32_t left = 0u; left < 5u; left++) { printf(\"%u\", left); }"),
   ("python", "import ctypes; print(ctypes.sizeof(ctypes.c_int8) * 8, int(ctypes.c_int8(-1).value < 0))"),
   ("python", "import ctypes; print(ctypes.sizeof(ctypes.c_uint8) * 8, int(ctypes.c_uint8(-1).value < 0))"),
   ("python", "import ctypes; print(ctypes.sizeof(ctypes.c_int16) * 8, int(ctypes.c_int16(-1).value < 0))"),
@@ -140,7 +141,8 @@ def probes : List (String × String) := [
   ("python", "import ctypes, typing; left: typing.Annotated[ctypes.c_uint32, \"register\"] = 5; print(left)"),
   ("python", "import ctypes, typing; left: typing.Annotated[ctypes.c_uint32, \"static\"] = 5; print(left)"),
   ("python", "import ctypes, typing; left: typing.Annotated[ctypes.c_uint32, \"extern\"] = 5; print(left)"),
-  ("python", "import ctypes, typing; left: typing.Annotated[ctypes.c_uint32, \"inline\"] = 5; print(left)")
+  ("python", "import ctypes, typing; left: typing.Annotated[ctypes.c_uint32, \"inline\"] = 5; print(left)"),
+  ("python", "import typing; typing.Annotated[None, \"for\"]; typing.Annotated[None, \"step\"]; print(*range(5), sep=\"\")")
 ]
 
 end Lng.DirtyRows

@@ -1,6 +1,7 @@
 """C11 gives some steps no value, and this program stops at each of them."""
 
 import ctypes
+import typing
 
 # the sum and the product leave the word, and each comes back modulo 2^32
 a = 4294967280
@@ -12,9 +13,8 @@ print((-b) & 0xffffffff)
 # the quotient and the remainder of Euclid, down to the greatest common divisor
 x = 3528
 y = 3780
-r: ctypes.c_uint32
 while y != 0:
-    r = x % y
+    r: ctypes.c_uint32 = x % y
     x = y
     y = r
 print("the greatest common divisor of 3528 and 3780:\n", end="")
@@ -33,16 +33,15 @@ print(result)
 state = 2463534242
 ones = 0
 i: ctypes.c_uint32
-bits: ctypes.c_uint32
-i = 0
-while i < 5:
+for i in range(5):
     state ^= (state << 13) & 0xffffffff
     state ^= state >> 17
     state ^= (state << 5) & 0xffffffff
     print(state)
-    bits = state
+    typing.Annotated[None, "for"]
+    bits: ctypes.c_uint32 = state
     while bits != 0:
         ones += 1; ones &= 0xffffffff
+        typing.Annotated[None, "step"]
         bits &= (bits - 1) & 0xffffffff
-    i += 1; i &= 0xffffffff
 print(ones)

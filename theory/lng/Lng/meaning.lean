@@ -361,7 +361,7 @@ def run {V : Type} (M : Machine V) (fs : List Function) : Nat → Program → St
         | .ended _ w => run M fs n rest s w
         | .over why => .over why
         | _ => .over .undefined
-    | .branch t yes no rest => (eval M fs n t s w).end fun x w =>
+    | .branch t yes no rest => (if t = .none then Got.value (M.flag true) w else eval M fs n t s w).end fun x w =>
       match run M fs n (if M.holds x then yes else no) s w with
       | .ended s w => run M fs n rest s w
       | other => other
@@ -373,6 +373,24 @@ def run {V : Type} (M : Machine V) (fs : List Function) : Nat → Program → St
         | .stopped s w => run M fs n rest s w
         | other => other
       else run M fs n rest s w
+    | .for_ first t step body rest =>
+      match run M fs n first s w with
+      | .ended s w =>
+        (if t = .none then Got.value (M.flag true) w else eval M fs n t s w).end fun x w =>
+          if M.holds x then
+            match run M fs n body s w with
+            | .ended s w =>
+              match run M fs n step s w with
+              | .ended s w => run M fs n (.for_ .done t step body rest) s w
+              | other => other
+            | .turned s w =>
+              match run M fs n step s w with
+              | .ended s w => run M fs n (.for_ .done t step body rest) s w
+              | other => other
+            | .stopped s w => run M fs n rest s w
+            | other => other
+          else run M fs n rest s w
+      | other => other
     | .ret e _ => (eval M fs n e s w).end fun v w => .answered (some v) w
     | .leave _ => .answered none w
     | .stop _ => .stopped s w
@@ -945,6 +963,17 @@ theorem called_safe (fs : List Function) (hf : ∀ f ∈ fs, f.safe fs = true) (
   simp only [Function.safe, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true, beq_iff_eq] at hm
   exact hm
 
+/-- A test moves, and one that is not there holds in both languages. -/
+theorem tested_moves {fs : List Function} {n : Nat} (types : Types) (t : Expr) (s : State Word) (w : World Word)
+    (h : eval python fs n t (s.ints types) w.ints = (eval c fs n t s w).ints (rep t.type)) :
+    (if t = .none then Got.value (Machine.flag python true) w.ints else eval python fs n t (s.ints types) w.ints) =
+      (if t = .none then Got.value (Machine.flag c true) w else eval c fs n t s w).ints (rep t.type) := by
+  by_cases hn : t = .none
+  · simp only [hn, ite_true, Got.ints]
+    exact congrArg (fun v => Got.value v w.ints) (flag_moves _ true)
+  · simp only [hn, ite_false]
+    exact h
+
 theorem moves (fs : List Function) (hf : ∀ f ∈ fs, f.safe fs = true) : ∀ n, Moves fs n := by
   intro n
   induction n with
@@ -1208,8 +1237,9 @@ theorem moves (fs : List Function) (hf : ∀ f ∈ fs, f.safe fs = true) : ∀ n
       | branch t yes no rest =>
         simp only [Program.safe, Bool.and_eq_true] at h
         obtain ⟨⟨⟨ht, hy⟩, hn⟩, hr⟩ := h
-        simp only [Meaning.run, ih.eval types t s o ht]
-        cases Meaning.eval c fs n t s o with
+        simp only [Meaning.run]
+        rw [tested_moves types t s o (ih.eval types t s o ht)]
+        cases (if t = .none then Got.value (Machine.flag c true) o else Meaning.eval c fs n t s o) with
         | over why => rfl
         | value x o1 =>
           simp only [Got.ints, Got.end, holds_moves]
@@ -1238,6 +1268,43 @@ theorem moves (fs : List Function) (hf : ∀ f ∈ fs, f.safe fs = true) : ∀ n
             | turned s' o2 => exact ih.run types answer _ s' o2 hall
             | stopped s' o2 => exact ih.run types answer rest s' o2 hr
             | _ => rfl
+      | for_ first t step body rest =>
+        simp only [Program.safe, Bool.and_eq_true] at h
+        obtain ⟨⟨⟨⟨hf1, ht⟩, hs⟩, hb⟩, hr⟩ := h
+        have hall : (Program.for_ .done t step body rest).safe fs types answer = true := by
+          simp only [Program.safe, Bool.and_eq_true]
+          exact ⟨⟨⟨⟨trivial, ht⟩, hs⟩, hb⟩, hr⟩
+        simp only [Meaning.run]
+        rw [ih.run types answer first s o hf1]
+        cases Meaning.run c fs n first s o with
+        | ended s1 o1 =>
+          simp only [End.ints]
+          rw [tested_moves types t s1 o1 (ih.eval types t s1 o1 ht)]
+          cases (if t = .none then Got.value (Machine.flag c true) o1 else Meaning.eval c fs n t s1 o1) with
+          | over why => rfl
+          | value x o2 =>
+            simp only [Got.ints, Got.end, holds_moves]
+            cases c.holds x
+            · simp only [Bool.false_eq_true, ite_false]
+              exact ih.run types answer rest s1 o2 hr
+            · simp only [ite_true]
+              rw [ih.run types answer body s1 o2 hb]
+              cases Meaning.run c fs n body s1 o2 with
+              | ended s2 o3 =>
+                simp only [End.ints]
+                rw [ih.run types answer step s2 o3 hs]
+                cases Meaning.run c fs n step s2 o3 with
+                | ended s3 o4 => exact ih.run types answer _ s3 o4 hall
+                | _ => rfl
+              | turned s2 o3 =>
+                simp only [End.ints]
+                rw [ih.run types answer step s2 o3 hs]
+                cases Meaning.run c fs n step s2 o3 with
+                | ended s3 o4 => exact ih.run types answer _ s3 o4 hall
+                | _ => rfl
+              | stopped s2 o3 => exact ih.run types answer rest s2 o3 hr
+              | _ => rfl
+        | _ => rfl
       | ret e rest =>
         simp only [Program.safe, Bool.and_eq_true, beq_iff_eq] at h
         obtain ⟨⟨he, ha⟩, _⟩ := h

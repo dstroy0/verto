@@ -94,14 +94,19 @@ def Remark.word_ (remark : Remark) : String := if remark.block then "block_comme
 /-- A program: its first statement, and then the program after it. `act` is a call whose answer nothing reads. `ret`
 ends a function with an answer, and `leave` ends one that has none. `stop` ends a loop, and `next` ends one turn.
 
-`declare` gives a variable no value. `array` makes a new array of a type, with a size for each of its rows in each other.
+`declare` gives a variable no value. `for_` runs `first` once. Each turn then runs `body` and `step`, while `test` holds. A `next` in the body goes to the step,
+and a `stop` leaves the loop with no step. A `bind` in `first` belongs to the loop.
+
+A loop with no test has `none` there, and so has a `branch` that is a block alone.
+
+`array` makes a new array of a type, with a size for each of its rows in each other.
 With no first elements, no element has a value. With one or more, the others are 0. `store` gives an element a
 value, and `clear` gives each byte of an array one value. `quit` ends the whole run with a status, and `abort` ends it
 as a failure.
 
 Three parts carry what the author wrote and change no output. `note` is a comment, and `beside` is 1 where it stands at
 the end of the line before it. `marks` holds the bridge words of the declaration after it, such as `const_qualifier`. `bind`
-gives a variable of its own block its one value. -/
+gives a variable of its own block or loop its first value. -/
 inductive Program
   | done
   | set (type : Ty) (name : String) (value : Expr) (rest : Program)
@@ -111,6 +116,7 @@ inductive Program
   | act (name : String) (args : Expr) (rest : Program)
   | branch (test : Expr) (yes no rest : Program)
   | loop (test : Expr) (body rest : Program)
+  | for_ (first : Program) (test : Expr) (step body rest : Program)
   | ret (value : Expr) (rest : Program)
   | leave (rest : Program)
   | stop (rest : Program)
@@ -164,6 +170,7 @@ def Program.append : Program → Program → Program
   | .act f args rest, second => .act f args (rest.append second)
   | .branch c yes no rest, second => .branch c yes no (rest.append second)
   | .loop c body rest, second => .loop c body (rest.append second)
+  | .for_ first c step body rest, second => .for_ first c step body (rest.append second)
   | .ret e rest, second => .ret e (rest.append second)
   | .leave rest, second => .leave (rest.append second)
   | .stop rest, second => .stop (rest.append second)
@@ -257,6 +264,9 @@ def Program.safe (functions : List Function) (types : Types) (answer : Option Ty
     c.safe functions types && yes.safe functions types answer && no.safe functions types answer &&
       rest.safe functions types answer
   | .loop c body rest => c.safe functions types && body.safe functions types answer && rest.safe functions types answer
+  | .for_ first c step body rest =>
+    first.safe functions types answer && c.safe functions types && step.safe functions types answer &&
+      body.safe functions types answer && rest.safe functions types answer
   | .ret e rest => e.safe functions types && answer == some e.type && rest.safe functions types answer
   | .leave rest | .stop rest | .next rest | .abort rest | .marks _ rest | .note _ _ rest => rest.safe functions types answer
   | .declare t x rest => types x == t && rest.safe functions types answer
@@ -274,6 +284,7 @@ def Program.sets : Program → List (String × Ty)
   | .set t x _ rest | .declare t x rest | .bind t x _ rest => (x, t) :: rest.sets
   | .branch _ yes no rest => yes.sets ++ no.sets ++ rest.sets
   | .loop _ body rest => body.sets ++ rest.sets
+  | .for_ first _ step body rest => first.sets ++ step.sets ++ body.sets ++ rest.sets
   | .update _ _ _ rest | .out _ rest | .text _ rest | .act _ _ rest | .ret _ rest | .leave rest | .stop rest
   | .next rest | .abort rest | .marks _ rest | .note _ _ rest | .array _ _ _ _ rest | .store _ _ _ _ rest | .clear _ _ _ rest | .quit _ rest => rest.sets
 
@@ -317,6 +328,7 @@ def Program.words : Program → List (Ty × String)
   | .act _ args rest => (.word, "unit") :: (args.words ++ rest.words)
   | .branch c yes no rest => (.word, "predicate") :: (c.words ++ yes.words ++ no.words ++ rest.words)
   | .loop c body rest => (.word, "loop") :: (c.words ++ body.words ++ rest.words)
+  | .for_ first c step body rest => (.word, "counted_loop") :: (first.words ++ c.words ++ step.words ++ body.words ++ rest.words)
   | .ret e rest => (.word, "unit") :: (e.words ++ rest.words)
   | .leave rest => (.word, "unit") :: rest.words
   | .stop rest | .next rest => (.word, "loop") :: rest.words
