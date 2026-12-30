@@ -5,6 +5,7 @@
 [![bounds](https://github.com/dstroy0/verto/actions/workflows/bounds.yml/badge.svg?branch=main)](https://github.com/dstroy0/verto/actions/workflows/bounds.yml)
 [![codeql](https://github.com/dstroy0/verto/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/dstroy0/verto/actions/workflows/codeql.yml)
 [![sonarcloud](https://github.com/dstroy0/verto/actions/workflows/sonarcloud.yml/badge.svg?branch=main)](https://github.com/dstroy0/verto/actions/workflows/sonarcloud.yml)
+[![quality gate](https://sonarcloud.io/api/project_badges/measure?project=dstroy0_verto&metric=alert_status)](https://sonarcloud.io/project/overview?id=dstroy0_verto)
 [![docs](https://github.com/dstroy0/verto/actions/workflows/docs.yml/badge.svg?branch=main)](https://github.com/dstroy0/verto/actions/workflows/docs.yml)
 
 The transpiler translates source code from one language to another.
