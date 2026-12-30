@@ -35,6 +35,26 @@ The C of the way back has the plain form of C in each row. The step has no value
 
 A sum of words with no sign wraps in C, and it wraps in Python. A cast to `int` of such a sum is another program than a signed sum, and the two stay apart.
 
+## What the author wrote for a reader
+
+Some parts of a source change no output, and they hold what its author wanted to say. Each of them crosses. The map is a set of rows in the two canonical tables, and the witness runs the probe of each one.
+
+| bridge word | C | Python |
+|---|---|---|
+| `line_comment` | `//` | `#` |
+| `block_comment` | `/* */` | `""" """` |
+| `const_qualifier` | `const` | `"const"` in `typing.Annotated[ctypes.c_int32, "const"]` |
+| `const_pointer` | `*const` | `"*const"` in the same note |
+| `register_storage` | `register` | `"register"` in the same note |
+| `internal_linkage`, `external_linkage` | `static`, `extern` | the same note on the answer of the function |
+| `inline_function` | `inline` | the same note on the answer of the function |
+
+- **Nothing in a comment changes.** C reads the inside of `/* */` only to find its end (C11 6.4.9), and so does the reader. A comment stands for one space, between any two tokens.
+- **A comment keeps its place.** It stays on its own line, or at the end of its line. One in the middle of a statement goes to the end of that line, since Python allows none there.
+- **At the end of a line** Python has only `#`. A comment with a sign at each end stands whole behind it, as `# """ small """`.
+- **After a brace that closes a block**, a comment goes with what follows the brace.
+- **A `const` stays in its own block**, and a second value of it is a question.
+
 ## The program between the languages
 
 A source reads as a program with no text of any language in it. These parts carry the steps above:
@@ -46,6 +66,9 @@ A source reads as a program with no text of any language in it. These parts carr
 | `at_`, `store` | one index for each size of the array |
 | `bin`, `un` | an operator with its type. A signed one has no value where its result does not fit |
 | `clear` | one value in each byte of an array |
+| `note` | a comment, whether it has a sign at each end, and whether it ends the line before it |
+| `marks` | the bridge words of the declaration after it |
+| `bind` | a `const` with its one value, in its own block |
 
 ## What Lean proves
 
@@ -67,9 +90,12 @@ The proofs trust the model of each language in Lean, and they trust the reader. 
 | `moves stops` | each step of the table above, and beside it the last step that has a value |
 | `moves fuzzedge` | random programs close to those steps |
 | `moves fuzz`, `fuzzpy`, `fuzzint`, `fuzzarray`, `deep` | random programs whose steps have values |
+| `moves fuzznote` | random programs with comments in each kind of place, and with the words of a declaration |
 | `moves torture`, `transcoder`, `delight` | sources from outside the project, as they are |
 
 A trap of gcc says where C has no value. For a read of a place with no value, gcc has no trap. There two runs with other values in such places are the witness, or the warning of gcc is. Python must stop at that step, with the outputs before it the same. A target that gives a value there is a failure.
+
+Each comment must be in the target and in the C of the way back, character for character. The tokenizer of Python reads those of Python.
 
 ## Where Python parts from C
 
@@ -85,6 +111,6 @@ A trap of gcc says where C has no value. For a read of a place with no value, gc
 
 1. **A stop that Python gives.** No form of C stops as Python does, and so each such stop is a question. A form of C with a check of its own answers it.
 
-2. **Comments and some words do not cross.** The reader drops comments, and it drops `const`, `register`, `inline`, `static` and `extern` before a type. No output depends on them.
+2. **The layout of a source does not cross.** The writer gives each program its own blank lines and margins. A `for` comes out as a `while`, and `x++` as `x = x + 1`.
 
 3. **Types of another width.** `char`, `short`, `long`, structures, other pointers and variables outside a function are questions.

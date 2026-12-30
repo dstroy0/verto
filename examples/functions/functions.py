@@ -17,6 +17,7 @@ def chain(call):
     return answer
 
 
+# the greatest common divisor, by a call of the function itself
 def gcd(a: ctypes.c_int32, b: ctypes.c_int32) -> ctypes.c_int32:
     return a if (b == 0) else (yield gcd(b, (lambda a, b: struct.pack("i", int(a / b)) and int(math.fmod(a, b)))(a, b)))
 
@@ -33,6 +34,7 @@ def is_prime(n: ctypes.c_int32) -> ctypes.c_int32:
     return 1
 
 
+# the turns that a number takes to reach 1
 def collatz(n):
     turns = 0
     while n != 1:
@@ -49,6 +51,7 @@ def divide(a: ctypes.c_int32, b: ctypes.c_int32):
     print((lambda a, b: struct.pack("i", int(a / b)) and int(math.fmod(a, b)))(a, b))
 
 
+# C cuts a quotient toward 0, and Python takes it down
 divide(7, 2)
 divide(-7, 2)
 divide(7, -2)
@@ -66,6 +69,7 @@ while n < 100:
     n = struct.unpack("i", struct.pack("i", n + 1))[0]
 print(primes)
 print(collatz(27))
+# a shift down keeps the sign, and a comparison with an unsigned word has none
 low: ctypes.c_int32 = -17
 print(low >> 2)
 print(int((low & 0xffffffff) < 1))

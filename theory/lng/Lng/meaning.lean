@@ -343,7 +343,8 @@ def run {V : Type} (M : Machine V) (fs : List Function) : Nat → Program → St
   | n + 1, p, s, w =>
     match p with
     | .done => .ended s w
-    | .set _ x e rest => (eval M fs n e s w).end fun v w => run M fs n rest (put s x (some v)) w
+    | .marks _ rest | .note _ _ rest => run M fs n rest s w
+    | .set _ x e rest | .bind _ x e rest => (eval M fs n e s w).end fun v w => run M fs n rest (put s x (some v)) w
     | .declare _ x rest => run M fs n rest (put s x none) w
     | .update op x e rest => (eval M fs n e s w).end fun v w =>
       match (s.values x).bind fun u => M.bin op .word u v with
@@ -1134,6 +1135,20 @@ theorem moves (fs : List Function) (hf : ∀ f ∈ fs, f.safe fs = true) : ∀ n
           rw [Option.map_some, hx] at hp
           rw [ht, hp]
           exact ih.run types answer rest _ o1 hr
+      | bind t x e rest =>
+        simp only [Program.safe, Bool.and_eq_true, beq_iff_eq] at h
+        obtain ⟨⟨⟨hx, ht⟩, he⟩, hr⟩ := h
+        simp only [Meaning.run, ih.eval types e s o he]
+        cases Meaning.eval c fs n e s o with
+        | over why => rfl
+        | value v o1 =>
+          simp only [Got.ints, Got.end]
+          have hp := ints_put types s x (some v)
+          rw [Option.map_some, hx] at hp
+          rw [ht, hp]
+          exact ih.run types answer rest _ o1 hr
+      | marks ws rest => exact ih.run types answer rest s o h
+      | note b t rest => exact ih.run types answer rest s o h
       | declare t x rest =>
         simp only [Program.safe, Bool.and_eq_true] at h
         simp only [Meaning.run]

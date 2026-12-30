@@ -40,6 +40,7 @@ python utils/test/harness.py moves fuzzpy --count 200
 python utils/test/harness.py moves fuzzint --count 200
 python utils/test/harness.py moves fuzzarray --count 200
 python utils/test/harness.py moves fuzzedge --count 150
+python utils/test/harness.py moves fuzznote --count 200
 python utils/test/harness.py moves stops
 ```
 
@@ -50,6 +51,7 @@ python utils/test/harness.py moves stops
 - functions, with calls of a function by itself
 - arrays, `memset`, `exit` and `abort`
 - outputs of a word or of a text
+- comments, and `const`, `register`, `static`, `inline` and `extern`
 
 It asks about each other statement, with its line. It also asks where the two languages part:
 

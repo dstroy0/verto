@@ -53,6 +53,7 @@ int32_t primes_to(int32_t n)
     return count;
 }
 
+// a call that waits for 5000 others, which Python runs as a chain
 uint32_t depth(uint32_t n)
 {
     return (n == 0u) ? 0u : (depth(n - 1u) + 1u);

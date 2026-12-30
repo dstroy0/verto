@@ -262,3 +262,11 @@ bitor_assign	doing	a verb		either																																															
 bitxor_assign	doing	a verb		differ																																																									1		
 shl_assign	doing	a verb		up																																																										1	
 shr_assign	doing	a verb		down																																																											1
+line_comment	thing	a comment up to the end of its line																																																													
+block_comment	thing	a comment with a sign at each end, which can take more lines																																																													
+const_qualifier	thing	a name whose value does not change																																																													
+const_pointer	thing	an argument that stays the same array																																																													
+register_storage	thing	a variable that the author wants close to the processor																																																													
+internal_linkage	thing	a function that its own file alone can call																																																													
+external_linkage	thing	a function that another file can call																																																													
+inline_function	thing	a function that the author wants in the place of its call																																																													

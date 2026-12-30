@@ -115,7 +115,8 @@ def c_output(probe, folder, name):
     source = os.path.join(folder, name + ".c")
     binary = os.path.join(folder, name + ".exe")
     with open(source, "w", encoding="utf-8", newline="\n") as handle:
-        handle.write(C_FRAME % probe)
+        # a probe with a main of its own is a whole program
+        handle.write(C_FRAME.split("int main")[0] + probe + "\n" if "int main(" in probe else C_FRAME % probe)
     built = subprocess.run(["cc", "-std=c11", "-O0", "-o", binary, source], capture_output=True, text=True)
     if built.returncode != 0:
         print("  %s: %s" % (name, built.stderr.strip().splitlines()[0] if built.stderr.strip() else "no build"))

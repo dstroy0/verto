@@ -170,6 +170,10 @@ Where C gives a signed operator a value, that value is the relation $R^{\mathrm{
 The signed relations wrap, and C gives no value to a signed sum that leaves its type. The program has no value there
 too. A sum that wraps is another program, with a sum of words with no sign and a change of type.
 
+A comment and a word such as \texttt{const} change no output, and they say what the author wants. Eight rows of each chart
+hold them. The sign of a comment lifts to the sign of the other language, and its text does not change. The program holds
+each of them, and so the theorem \texttt{one\_to\_one} holds for them too.
+
 A semantics reads each operand of a form once. The translation therefore refuses a form that holds an operand twice,
 since a call in that operand would run twice.
 

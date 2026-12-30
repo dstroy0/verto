@@ -114,6 +114,7 @@ jobs:
           python utils/test/harness.py moves fuzzpy --count 200
           python utils/test/harness.py moves fuzzint --count 200
           python utils/test/harness.py moves fuzzarray --count 200
+          python utils/test/harness.py moves fuzznote --count 200
           python utils/test/harness.py moves stops
           python utils/test/harness.py moves fuzzedge --count 150
           python utils/test/harness.py moves deep

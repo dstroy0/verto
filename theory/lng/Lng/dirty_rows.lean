@@ -80,6 +80,14 @@ def probes : List (String × String) := [
   ("c", "printf(\"1\"); return 0;"),
   ("c", "uint32_t left[2] = {5u, 6u}; left[0] = 7u; printf(\"%u\", left[0] + left[1]);"),
   ("c", "extern void exit(int); printf(\"3\"); exit(0);"),
+  ("c", "printf(\"5\"); // printf(\"6\");"),
+  ("c", "printf(\"5\" /* \"6\" */);"),
+  ("c", "const uint32_t left = 5u; printf(\"%u\", left);"),
+  ("c", "uint32_t left = 5u; uint32_t *const right = &left; printf(\"%u\", *right);"),
+  ("c", "register uint32_t left = 5u; printf(\"%u\", left);"),
+  ("c", "static uint32_t left(void) { return 5u; } int main(void) { printf(\"%u\", left()); return 0; }"),
+  ("c", "extern uint32_t left(void) { return 5u; } int main(void) { printf(\"%u\", left()); return 0; }"),
+  ("c", "static inline uint32_t left(void) { return 5u; } int main(void) { printf(\"%u\", left()); return 0; }"),
   ("python", "import ctypes; print(ctypes.sizeof(ctypes.c_int8) * 8, int(ctypes.c_int8(-1).value < 0))"),
   ("python", "import ctypes; print(ctypes.sizeof(ctypes.c_uint8) * 8, int(ctypes.c_uint8(-1).value < 0))"),
   ("python", "import ctypes; print(ctypes.sizeof(ctypes.c_int16) * 8, int(ctypes.c_int16(-1).value < 0))"),
@@ -124,7 +132,15 @@ def probes : List (String × String) := [
   ("python", "while True: print(\"0\"); break"),
   ("python", "print((lambda: 1)())"),
   ("python", "import ctypes; left = (ctypes.c_uint32 * 2)(5, 6); left[0] = 7; print(left[0] + left[1])"),
-  ("python", "import sys; print(\"3\"); sys.exit(0)")
+  ("python", "import sys; print(\"3\"); sys.exit(0)"),
+  ("python", "print(5)  # print(6)"),
+  ("python", "\"\"\" print(6) \"\"\"; print(5)"),
+  ("python", "import ctypes, typing; left: typing.Annotated[ctypes.c_uint32, \"const\"] = 5; print(left)"),
+  ("python", "import ctypes, typing; left: typing.Annotated[ctypes.c_uint32, \"*const\"] = 5; print(left)"),
+  ("python", "import ctypes, typing; left: typing.Annotated[ctypes.c_uint32, \"register\"] = 5; print(left)"),
+  ("python", "import ctypes, typing; left: typing.Annotated[ctypes.c_uint32, \"static\"] = 5; print(left)"),
+  ("python", "import ctypes, typing; left: typing.Annotated[ctypes.c_uint32, \"extern\"] = 5; print(left)"),
+  ("python", "import ctypes, typing; left: typing.Annotated[ctypes.c_uint32, \"inline\"] = 5; print(left)")
 ]
 
 end Lng.DirtyRows

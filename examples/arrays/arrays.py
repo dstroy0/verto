@@ -53,6 +53,7 @@ def primes_to(n: ctypes.c_int32) -> ctypes.c_int32:
     return count
 
 
+# a call that waits for 5000 others, which Python runs as a chain
 def depth(n):
     return 0 if (n == 0) else (((yield depth((n - 1) & 0xffffffff)) + 1) & 0xffffffff)
 

@@ -14,6 +14,8 @@
 
     harness.py moves stops          each step that C gives no value, and the last step beside it that has one
 
+    harness.py moves fuzznote [--count N] [--seed S]  random programs of C with comments and the words of declarations
+
     harness.py moves fuzzedge [--count N] [--seed S]  random programs of C close to those steps
 
     harness.py moves torture        the execution tests of GCC, as they are
@@ -36,12 +38,14 @@ source with its trap for such a step. Python must stop there too, and a target t
 
 import collections
 import concurrent.futures
+import io
 import os
 import pathlib
 import random
 import re
 import subprocess
 import sys
+import tokenize
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
@@ -617,8 +621,12 @@ VALUE = {
     'shift_top': 'int a = id(1); printf("%d\\n", a << id(30));',
     'size_one': 'int n = id(1); int a[n]; a[0] = 6; printf("%d\\n", a[id(0)]);',
 }
-# programs of Python that stop, which C does not, and beside them some that do not stop
+# programs of Python that have no form in C: a stop, or a second value of a const. Beside them are some that have one
 PYTHON_STOPS = {
+    'const': 'import ctypes\nimport typing\n\nx: typing.Annotated[ctypes.c_int32, "const"] = 5\nx = 6\nprint(x)\n',
+    'const_element': 'import ctypes\nimport typing\n\na: typing.Annotated[ctypes.Array[ctypes.c_int32], "const"] = (ctypes.c_int32 * 2)(1, 2)\na[0] = 6\nprint(a[0])\n',
+    'const_block': 'import ctypes\nimport typing\n\nif 1 < 2:\n    x: typing.Annotated[ctypes.c_int32, "const"] = 5\nprint(x)\n',
+    'word': 'import ctypes\nimport typing\n\nx: typing.Annotated[ctypes.c_int32, "volatile"] = 5\nprint(x)\n',
     'index': 'import ctypes\n\na = (ctypes.c_int32 * 3)(1, 2, 3)\ni = 5\nprint(7)\nprint(a[i])\n',
     'store': 'import ctypes\n\na = (ctypes.c_int32 * 3)(1, 2, 3)\ni = 5\na[i] = 4\nprint(a[0])\n',
     'divide': 'a = 7\nb = 0\nprint(a // b)\n',
@@ -630,11 +638,23 @@ PYTHON_STOPS = {
     'called': 'def f(x):\n    return x\n\n\na = 0\nprint(f(7 // a))\n',
 }
 PYTHON_GOES = {
+    'notes': '# the top\n\n# before a\na = 7  # beside a\nif a < 9:  # small\n    # inside\n    print(a)\n    # last inside\n# before the else\nelse:\n    print(1)\n# after\nwhile a > 5:\n    # step\n    a -= 1; a &= 0xffffffff  # down\n# the end\n',
+    'notes_function': '# before f\n# and more\ndef f(x):  # its head\n    # only a comment and an answer\n    return x\n    # after the answer\n\n\n# before the program\nprint(f(3))\n',
+    'notes_alone': '# only a comment\n',
     'index': 'import ctypes\n\na = (ctypes.c_int32 * 3)(1, 2, 3)\nprint(a[2])\n',
     'divide': 'a = 7\nprint(a // 2)\n',
     'count': 'a = 7\nb = 40\nprint(a >> (b & 31))\n',
     'wrap': 'import ctypes\n\na: ctypes.c_int32 = 2147483647\nprint(ctypes.c_int32(a + 1).value)\n',
 }
+
+
+# sources of C that take a value away, or that Python reads another way
+C_ASKED = {
+    "const": "int main(void)\n{\n    const int x = 1;\n    x = 2;\n    return 0;\n}\n",
+    "const_step": "int main(void)\n{\n    const int x = 1;\n    x++;\n    return 0;\n}\n",
+    "const_element": "int main(void)\n{\n    const int a[2] = {1, 2};\n    a[1] = 2;\n    return 0;\n}\n",
+    "const_passed": "void f(const int *a)\n{\n    a[0] = 1;\n}\n\nint main(void)\n{\n    return 0;\n}\n",
+    "encoding": "// coding: x\nint main(void)\n{\n    return 0;\n}\n"}
 
 
 def stops():
@@ -645,6 +665,8 @@ def stops():
     for group, cases in (("none", NO_VALUE), ("some", VALUE)):
         for name, body in cases.items():
             yield "stops_%s_%s" % (group, name), "c", head % body
+    for name, body in C_ASKED.items():
+        yield "stops_asked_c_" + name, "c", body
     for group, cases in (("asked", PYTHON_STOPS), ("goes", PYTHON_GOES)):
         for name, body in cases.items():
             yield "stops_%s_%s" % (group, name), "python", body
@@ -700,6 +722,93 @@ def fuzzedge(count, seed):
             lines[start:start] = ['    printf("%%d\\n", %s);' % side for side in read]
             lines.append('    printf("%%d\\n", %s);' % dice.choice(["a", "b", "c", "(int)(u >> 1)", signed()]))
         yield "fuzzedge_%d_%d" % (seed, at), "c", "#include <stdio.h>\n\nint main(void)\n{\n" + "\n".join(lines) + "\n    return 0;\n}\n"
+
+
+# what a comment can hold that a reader or a writer can take for code
+REMARKS = ["the sum so far", "/* open", "/ *", "\\\\ in it", "x = 1; y = 2;", 'a "text" in quotes', "it's here", "#include <x.h>", "end }", "{", "ctypes.c_int32(x).value", "%d \\n",
+           "yield from ()", "two  blanks", "gr\u00f6\u00dfer", "import os", "if (x) {", "else:", "return 0;", "// again", "# again", "*", "int32_t *p = 0;", "\"\"\"",
+           "TODO: why 7?", "-----", "???"]
+
+
+def fuzznote(count, seed):
+    """Random programs of C with comments in each kind of place, and with the words of a declaration that change no output. C
+    allows a comment between any two tokens, and what stands in one is any text with no end of a comment."""
+    makers = [fuzzint(count, seed), fuzzarray(count, seed)]
+    for at in range(count):
+        _, _, body = next(makers[at % 2])
+        dice = random.Random("note %d %d" % (seed, at))
+        said = lambda: dice.choice(REMARKS) + dice.choice(["", " %d" % dice.randrange(99)])
+        lines = []
+        if dice.random() < 0.5:
+            lines += dice.choice([["/*", " * " + said(), " *", " * " + said(), " */"], ["// " + said(), "//" + said()], ["/* %s */" % said()],
+                                  ["/** " + said(), "\t  " + said() + "  ", "", "**/"], ["/**/"], ["/*/ " + said() + " /*/"], ["//"]])
+            lines += [""] * dice.randrange(2)
+        for line in body.split("\n"):
+            margin = line[:len(line) - len(line.lstrip())]
+            if re.match(r"(int|unsigned|void) \w+\((?!void)", line):
+                line = dice.choice(["", "static ", "static inline "]) + line
+            line = re.sub(r"\bint a\[\], int n", dice.choice(["const int a[], const int n", "const int a[], int n", "int a[], int n"]), line)
+            if re.match(r"    (int|unsigned) [stu] = ", line) and dice.random() < 0.5:
+                line = "    register " + line.strip()
+            if line.strip() and dice.random() < 0.15:
+                lines.append(margin + dice.choice(["// %s", "/* %s */", "//%s", "/*%s*/", "///  %s  "]) % said())
+            if line.strip() and dice.random() < 0.04:
+                lines += [margin + "/* " + said(), margin + "   " + said() + " */"]
+            if " = " in line and "(" in line and "for" not in line and dice.random() < 0.1:
+                line = line.replace("(", dice.choice(["( /* %s */ ", "(/*%s*/"]) % said(), 1)
+            if line.strip() and dice.random() < 0.15:
+                line += dice.choice(["  // %s", " /* %s */", "//%s", "/*%s*/", " /* %s\n\t   more */", " /**/ /* %s */"]) % said()
+            lines.append(line)
+            if re.match(r"\s+(s|a|b|c|k) [-+*]?= .*;", line) and dice.random() < 0.15:
+                name = "fixed%d" % len(lines)
+                lines.append("%s%s int %s = %d;" % (margin, dice.choice(["const", "const register"]), name, dice.randrange(-9, 99)))
+                lines.append('%sprintf("%%d\\n", %s %% 7);' % (margin, name) if "void" not in body else "%s(void)%s;" % (margin, name))
+                if lines[-1].endswith("(void)%s;" % name):
+                    lines.pop()
+        if dice.random() < 0.3:
+            lines.append("// " + said())
+        yield "fuzznote_%d_%d" % (seed, at), "c", "\n".join(lines) + "\n"
+
+
+COMMENTS = re.compile(r'"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|//[^\n]*|/\*.*?\*/', re.S)
+
+
+# the sign at each end of a comment of Python that takes more lines
+QUOTES = '"' * 3
+
+
+def remarks(path):
+    """Each comment of a source, whole and as C has it. The tokenizer of Python reads those of Python."""
+    text = path.read_text(encoding="utf-8", errors="replace")
+    if path.suffix == ".c":
+        return collections.Counter(one_ for one_ in COMMENTS.findall(text) if one_[0] == "/")
+    found, open_, before = [], None, tokenize.NEWLINE
+    for token in tokenize.generate_tokens(io.StringIO(text).readline):
+        start, before = before in (tokenize.NEWLINE, tokenize.INDENT, tokenize.DEDENT), before if token.type in (tokenize.NL, tokenize.COMMENT) else token.type
+        # a statement that is a text between three quotes is a comment of more lines
+        if start and token.type == tokenize.STRING and token.string[:3] == QUOTES and "C11 gives some steps no value" not in token.string:
+            found.append("/*" + token.string[3:-3] + "*/")
+        if token.type != tokenize.COMMENT:
+            continue
+        # the tokenizer takes the blanks at the end of a comment off
+        said = token.line[token.start[1] + 1:].rstrip("\n")
+        if open_ is not None:
+            # a line that only seems to close the comment has one more sign at its end
+            open_ = re.sub("(%s)((?: #)*) #$" % QUOTES, r"\1\2", open_) + "\n" + said
+        elif said.startswith(" " + QUOTES):
+            open_ = said[4:]
+        else:
+            found.append("//" + (said[2:] if said.startswith(" #") else said))
+            continue
+        if open_.endswith(QUOTES):
+            found.append("/*" + open_[:-3] + "*/")
+            open_ = None
+    return collections.Counter(found + ([open_] if open_ is not None else []))
+
+
+def marks(path):
+    """How often each word of a declaration stands in a source of C, with no comment and no text."""
+    return collections.Counter(re.findall(r"\b(const|register|static|inline|extern)\b", COMMENTS.sub(" ", path.read_text(encoding="utf-8"))))
 
 
 SUFFIX = {"c": ".c", "python": ".py"}
@@ -844,6 +953,11 @@ def one(job):
     ran = move(other, language, target, back)
     if ran.returncode != 0:
         return name, "FAILED", ["the way back asked: " + ran.stderr[:300]]
+    lost = [path.name for path in (target, back) if remarks(path) != remarks(source)]
+    if lost:
+        return name, "FAILED", ["the comments differ in %s: %s" % (lost, dict((remarks(source) - remarks(folder / lost[0])) or (remarks(folder / lost[0]) - remarks(source))))]
+    if name.startswith("fuzznote") and marks(source) != marks(back):
+        return name, "FAILED", ["the words of the declarations differ: %s and %s" % (dict(marks(source)), dict(marks(back)))]
     stopped = steps(source, target, back, language, folder)
     if stopped is not None:
         return (name, "stopped", []) if stopped == "" else (name, "FAILED", [stopped])
@@ -867,12 +981,12 @@ def cmd_moves(a):
     made = {"transcoder": transcoder, "delight": delight, "fuzz": lambda: fuzz(a.count, a.seed),
             "fuzzpy": lambda: fuzzpy(a.count, a.seed),
             "fuzzint": lambda: fuzzint(a.count, a.seed), "fuzzarray": lambda: fuzzarray(a.count, a.seed),
-            "deep": lambda: deep(a.count, a.seed), "torture": torture, "stops": stops, "fuzzedge": lambda: fuzzedge(a.count, a.seed)}[a.command]()
+            "deep": lambda: deep(a.count, a.seed), "torture": torture, "stops": stops, "fuzznote": lambda: fuzznote(a.count, a.seed), "fuzzedge": lambda: fuzzedge(a.count, a.seed)}[a.command]()
     jobs = [(program, name, language, text, folder) for name, language, text in made]
     with concurrent.futures.ThreadPoolExecutor(max(2, (os.cpu_count() or 4) * 5 // 8)) as pool:
         results = list(pool.map(one, jobs))
-    # a program of Python with a stop of its own has no target in C
-    results = [(name, "FAILED", ["it has a stop of Python, and it is no question"]) if name.startswith("stops_asked_") and kind != "asked"
+    # a program of Python with no form in C has no target
+    results = [(name, "FAILED", ["it has no form in the target, and it is no question"]) if name.startswith("stops_asked_") and kind != "asked"
                else (name, "FAILED", said) if name.startswith("stops_") and kind == "asked" and not name.startswith("stops_asked_") else (name, kind, said)
                for name, kind, said in results]
     counts = collections.Counter(kind for _, kind, _ in results)
@@ -901,6 +1015,7 @@ def register(sub):
                        ("fuzzarray", "random programs of C with arrays"),
                        ("deep", "programs that pass the limits of Python"),
                        ("stops", "each step that C gives no value, and the last step beside it that has one"),
+                       ("fuzznote", "random programs of C with comments and the words of declarations"),
                        ("fuzzedge", "random programs of C close to the steps with no value"),
                        ("torture", "the execution tests of GCC"),
                        ("delight", "the Hacker's Delight functions of SyGuS"),

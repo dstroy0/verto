@@ -1,6 +1,7 @@
 #include <stdint.h>
 #include <stdio.h>
 
+// the greatest common divisor, by a call of the function itself
 int32_t gcd(int32_t a, int32_t b)
 {
     return (b == 0) ? a : gcd(b, a % b);
@@ -25,6 +26,7 @@ int32_t is_prime(int32_t n)
     return 1;
 }
 
+// the turns that a number takes to reach 1
 uint32_t collatz(uint32_t n)
 {
     uint32_t turns = 0u;
@@ -49,6 +51,7 @@ void divide(int32_t a, int32_t b)
 
 int main(void)
 {
+    // C cuts a quotient toward 0, and Python takes it down
     divide(7, 2);
     divide(-7, 2);
     divide(7, -2);
@@ -70,6 +73,7 @@ int main(void)
     }
     printf("%d\n", primes);
     printf("%u\n", collatz(27u));
+    // a shift down keeps the sign, and a comparison with an unsigned word has none
     int32_t low = -17;
     printf("%d\n", low >> 2u);
     printf("%d\n", ((uint32_t)low) < 1u);

@@ -82,13 +82,26 @@ def Expr.type : Expr → Ty
   | .cmp .. | .unless _ | .both .. | .either .. => .int
   | .arg .. | .none => .word
 
+/-- A comment: what stands between its signs, and 1 where it has a sign at each end. -/
+structure Remark where
+  block : Bool
+  text : String
+  deriving DecidableEq, Inhabited
+
+/-- The bridge word of a comment. -/
+def Remark.word_ (remark : Remark) : String := if remark.block then "block_comment" else "line_comment"
+
 /-- A program: its first statement, and then the program after it. `act` is a call whose answer nothing reads. `ret`
 ends a function with an answer, and `leave` ends one that has none. `stop` ends a loop, and `next` ends one turn.
 
 `declare` gives a variable no value. `array` makes a new array of a type, with a size for each of its rows in each other.
 With no first elements, no element has a value. With one or more, the others are 0. `store` gives an element a
 value, and `clear` gives each byte of an array one value. `quit` ends the whole run with a status, and `abort` ends it
-as a failure. -/
+as a failure.
+
+Three parts carry what the author wrote and change no output. `note` is a comment, and `beside` is 1 where it stands at
+the end of the line before it. `marks` holds the bridge words of the declaration after it, such as `const_qualifier`. `bind`
+gives a variable of its own block its one value. -/
 inductive Program
   | done
   | set (type : Ty) (name : String) (value : Expr) (rest : Program)
@@ -103,6 +116,9 @@ inductive Program
   | stop (rest : Program)
   | next (rest : Program)
   | declare (type : Ty) (name : String) (rest : Program)
+  | bind (type : Ty) (name : String) (value : Expr) (rest : Program)
+  | marks (list : List String) (rest : Program)
+  | note (beside : Bool) (remark : Remark) (rest : Program)
   | array (type : Ty) (name : String) (sizes first : Expr) (rest : Program)
   | store (type : Ty) (name : String) (indexes value : Expr) (rest : Program)
   | clear (type : Ty) (name : String) (byte : Nat) (rest : Program)
@@ -111,26 +127,31 @@ inductive Program
   deriving DecidableEq, Inhabited
 
 /-- A parameter: its name and its type. An array goes to a function as itself, and not as a copy. `rows` holds its sizes
-after the first one. -/
+after the first one. `marks` holds the bridge words of its declaration. -/
 structure Parameter where
   name : String
   type : Ty
   array : Bool
   rows : List Nat := []
+  marks : List String := []
   deriving DecidableEq, Inhabited
 
-/-- A function: its name, its parameters, the type of its answer and its body. -/
+/-- A function: its name, its parameters, the type of its answer and its body. It also has the comments before it, and
+the bridge words of its declaration. -/
 structure Function where
   name : String
   parameters : List Parameter
   answer : Option Ty
   body : Program
+  notes : List Remark := []
+  marks : List String := []
   deriving DecidableEq, Inhabited
 
-/-- A whole source: its functions and its main program. -/
+/-- A whole source: its functions and its main program, with the comments at its top. -/
 structure Source where
   functions : List Function
   main : Program
+  notes : List Remark := []
   deriving DecidableEq, Inhabited
 
 /-- `first`, and then `second`. -/
@@ -147,6 +168,9 @@ def Program.append : Program → Program → Program
   | .leave rest, second => .leave (rest.append second)
   | .stop rest, second => .stop (rest.append second)
   | .next rest, second => .next (rest.append second)
+  | .bind t x e rest, second => .bind t x e (rest.append second)
+  | .marks ws rest, second => .marks ws (rest.append second)
+  | .note b t rest, second => .note b t (rest.append second)
   | .declare t x rest, second => .declare t x (rest.append second)
   | .array t x n first rest, second => .array t x n first (rest.append second)
   | .store t x i e rest, second => .store t x i e (rest.append second)
@@ -218,7 +242,7 @@ def Expr.safe (functions : List Function) (types : Types) : Expr → Bool
 /-- `answer` is the type of the answer of the function that holds the program. -/
 def Program.safe (functions : List Function) (types : Types) (answer : Option Ty) : Program → Bool
   | .done => true
-  | .set t x e rest =>
+  | .set t x e rest | .bind t x e rest =>
     types x == t && e.type == t && e.safe functions types && rest.safe functions types answer
   | .update op x e rest =>
     types x == .word && e.safe functions types && (op.shifts || e.type == .word) &&
@@ -234,7 +258,7 @@ def Program.safe (functions : List Function) (types : Types) (answer : Option Ty
       rest.safe functions types answer
   | .loop c body rest => c.safe functions types && body.safe functions types answer && rest.safe functions types answer
   | .ret e rest => e.safe functions types && answer == some e.type && rest.safe functions types answer
-  | .leave rest | .stop rest | .next rest | .abort rest => rest.safe functions types answer
+  | .leave rest | .stop rest | .next rest | .abort rest | .marks _ rest | .note _ _ rest => rest.safe functions types answer
   | .declare t x rest => types x == t && rest.safe functions types answer
   | .array t _ n first rest =>
     n.safe functions types && n.each .int && first.safe functions types && first.each t &&
@@ -247,11 +271,11 @@ def Program.safe (functions : List Function) (types : Types) (answer : Option Ty
 /-- Each variable that a program sets, with its type. -/
 def Program.sets : Program → List (String × Ty)
   | .done => []
-  | .set t x _ rest | .declare t x rest => (x, t) :: rest.sets
+  | .set t x _ rest | .declare t x rest | .bind t x _ rest => (x, t) :: rest.sets
   | .branch _ yes no rest => yes.sets ++ no.sets ++ rest.sets
   | .loop _ body rest => body.sets ++ rest.sets
   | .update _ _ _ rest | .out _ rest | .text _ rest | .act _ _ rest | .ret _ rest | .leave rest | .stop rest
-  | .next rest | .abort rest | .array _ _ _ _ rest | .store _ _ _ _ rest | .clear _ _ _ rest | .quit _ rest => rest.sets
+  | .next rest | .abort rest | .marks _ rest | .note _ _ rest | .array _ _ _ _ rest | .store _ _ _ _ rest | .clear _ _ _ rest | .quit _ rest => rest.sets
 
 /-- The parameters that hold a value, each with its type. -/
 def Function.values (f : Function) : List (String × Ty) := (f.parameters.filter (!·.array)).map fun p => (p.name, p.type)
@@ -284,7 +308,9 @@ def Expr.words : Expr → List (Ty × String)
 
 def Program.words : Program → List (Ty × String)
   | .done => []
-  | .set t _ e rest => (.word, "set") :: (.word, t.word_) :: (e.words ++ rest.words)
+  | .marks ws rest => ws.map (.word, ·) ++ rest.words
+  | .note _ remark rest => (.word, remark.word_) :: rest.words
+  | .set t _ e rest | .bind t _ e rest => (.word, "set") :: (.word, t.word_) :: (e.words ++ rest.words)
   | .update op _ e rest => (.word, op.assign) :: (e.words ++ rest.words)
   | .out e rest => (.word, "out") :: (e.words ++ rest.words)
   | .text _ rest => (.word, "out") :: rest.words
@@ -302,9 +328,10 @@ def Program.words : Program → List (Ty × String)
   | .abort rest => (.word, "stopped") :: rest.words
 
 def Function.words (f : Function) : List (Ty × String) :=
-  (.word, "unit") :: (f.parameters.map (fun p => (.word, p.type.word_)) ++ f.body.words)
+  (.word, "unit") :: (f.parameters.flatMap (fun p => (.word, p.type.word_) :: p.marks.map (.word, ·)) ++ f.marks.map (.word, ·) ++
+    f.notes.map (fun n => (.word, n.word_)) ++ f.body.words)
 
 def Source.words (source : Source) : List (Ty × String) :=
-  (.word, "program") :: (source.functions.flatMap (·.words) ++ source.main.words)
+  (.word, "program") :: (source.notes.map (fun n => (.word, n.word_)) ++ source.functions.flatMap (·.words) ++ source.main.words)
 
 end LngProgram
