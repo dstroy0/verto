@@ -1095,6 +1095,13 @@ def unset(path, folder):
     return any("uninitialized" in one_ for one_ in said)
 
 
+def folded(path):
+    """1 where gcc works a step with no value out while it compiles, as it does with two constants. No trap is there in the
+    run, and the warning of gcc is the witness."""
+    said = subprocess.run(["gcc", "-std=gnu11", "-O0", "-c", "-o", os.devnull, str(path)], capture_output=True, text=True).stderr
+    return re.search(r"-W(?:overflow|shift-overflow|shift-count-(?:overflow|negative)|div-by-zero)", said) is not None
+
+
 # the errors of Python at the steps with no value
 STOPS = re.compile(r"^(struct\.error|IndexError|ZeroDivisionError|UnboundLocalError|NameError): |^ValueError: (range\.index|-?\d+ is not in range|PyObject is NULL|Array length|"
                    r"expected a nonzero|math domain)|^TypeError: can't multiply sequence by non-int of type 'NoneType'", re.M)
@@ -1116,10 +1123,10 @@ def steps(source, target, back, language, folder):
     for path, trap in zip(sources, traps):
         if trap == end.stdout:
             continue
-        if not reads:
+        if not reads and not folded(path):
             return "Python stops, and C has a value at each step: " + end.stderr.strip().splitlines()[-1] if trap is None else (
                 "the outputs before the stop differ: %r in Python and %r in C" % (end.stdout[-60:], trap[-60:]))
-        # gcc has no trap for a read of a place with no value, and so C goes on past it
+        # gcc has no trap for such a step, and so C goes on past it
         program = folder / (path.stem + "-whole" + EXE)
         whole = ran([str(program)]) if built(path, program, ["-O0", "-include", str(folder / "unbuffered.h")]) else None
         if whole is None or not whole.stdout.startswith(end.stdout):

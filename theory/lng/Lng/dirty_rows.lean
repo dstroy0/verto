@@ -69,6 +69,7 @@ def rows : List DirtyRow := [
   ⟨"c", "a step of an index beside the assignment to the element", "[]"⟩,
   ⟨"c", "a step in an argument beside a read in another", "return"⟩,
   ⟨"c", "an inline function with no definition for the other files", "inline"⟩,
+  ⟨"c", "a product of two constants past its type", "*"⟩,
   ⟨"c", "an inline function, which is one for the other files too", "inline"⟩,
   ⟨"c", "__builtin_abort();", "exit"⟩,
   ⟨"c", "__builtin_exit(right);", "exit"⟩,
