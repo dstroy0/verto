@@ -2,8 +2,8 @@
 # The program between two languages
 
 A source goes to this program, and the program goes to a target. It holds no text of any language. Each operator is a
-bridge word of the transpiler, and each value is a word of 32 places. A type tells how an operator reads its words:
-with no sign, or signed.
+bridge word of the transpiler, and each value is a word of 32 places or of 64. A type tells how many places an operator
+reads, and whether it reads them with no sign or signed.
 
 `Source.safe` holds the programs that have the same outputs in each language of the atlas. Each expression has the
 type that its place asks for. A constant is a word of its type. A step that has no value in C has none here, and no
@@ -12,10 +12,20 @@ program gives it one.
 
 namespace LngProgram
 
-/-- How an operator reads a word: with no sign, or signed. -/
+/-- How an operator reads a word: on 32 places with no sign or signed, or on 64 places with no sign or signed. -/
 inductive Ty
-  | word | int
+  | word | int | wide | long
   deriving DecidableEq, Inhabited
+
+def Ty.places : Ty → Nat
+  | .word | .int => 32
+  | .wide | .long => 64
+
+def Ty.signed : Ty → Bool
+  | .word | .wide => false
+  | .int | .long => true
+
+def Ty.all : List Ty := [.word, .int, .wide, .long]
 
 /-- The operators on two words. -/
 inductive Bin
@@ -34,7 +44,7 @@ inductive Cmp
 
 /-- The bridge word of a type and of each operator. -/
 def Ty.word_ : Ty → String
-  | .word => "word" | .int => "signed_word"
+  | .word => "word" | .int => "signed_word" | .wide => "wide" | .long => "signed_wide"
 
 def Bin.word : Bin → String
   | .add => "add" | .sub => "sub" | .mul => "mul" | .div => "div" | .rem => "rem" | .bitand => "bitand"
@@ -205,11 +215,11 @@ def Program.append : Program → Program → Program
 
 /-! ## The programs that move -/
 
-/-- 1 where the value of the count is below 32 for every input. The text of Python then needs no check of it. -/
-def below : Expr → Bool
-  | .num _ n => 0 ≤ n && n < 32
-  | .bin .bitand _ left (.num _ n) => (0 ≤ n && n < 32) || below left
-  | .bin .rem .word _ (.num _ n) => 0 < n && n ≤ 32
+/-- 1 where the value of the count is below `limit` for every input. The text of Python then needs no check of it. -/
+def below (limit : Int) : Expr → Bool
+  | .num _ n => 0 ≤ n && n < limit
+  | .bin .bitand t left (.num _ n) => (0 ≤ n && n < limit) || (left.type == t && below limit left)
+  | .bin .rem t _ (.num _ n) => !t.signed && 0 < n && n ≤ limit
   | _ => false
 
 /-- The types of the variables of one function. A name with no entry is a word. -/
@@ -220,6 +230,8 @@ def typesOf (known : List (String × Ty)) : Types := fun x => (known.lookup x).g
 def inRange : Ty → Int → Bool
   | .word, n => 0 ≤ n && n < 4294967296
   | .int, n => -2147483648 ≤ n && n < 2147483648
+  | .wide, n => 0 ≤ n && n < 18446744073709551616
+  | .long, n => -9223372036854775808 ≤ n && n < 9223372036854775808
 
 /-- 1 where the arguments have the types of the parameters. -/
 def fits : List Parameter → Expr → Bool
@@ -233,12 +245,15 @@ def Expr.each (t : Ty) : Expr → Bool
   | .arg first rest => first.type == t && rest.each t
   | _ => false
 
-/-- The word whose four bytes are `byte`, as a value of its type. -/
+/-- The word whose bytes are each `byte`, as a value of its type. -/
 def spread (t : Ty) (byte : Nat) : Int :=
   let n : Int := (byte * 16843009 : Nat)
+  let wide : Int := (byte * 72340172838076673 : Nat)
   match t with
   | .word => n
   | .int => if n < 2147483648 then n else n - 4294967296
+  | .wide => wide
+  | .long => if wide < 9223372036854775808 then wide else wide - 18446744073709551616
 
 def called (functions : List Function) (name : String) : Option Function := functions.find? (·.name == name)
 

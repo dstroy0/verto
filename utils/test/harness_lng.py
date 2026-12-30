@@ -41,6 +41,7 @@ Each target has a Lean file, theory/lng/Lng/<target>_lng.lean. That file has a t
 with the name of its bridge word. lng_check reports each relation with none."""
 
 import concurrent.futures
+import ctypes
 import glob
 import os
 import platform
@@ -51,6 +52,12 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from utils.tools import findroot  # noqa: E402
+
+if os.name == "nt":
+    # A probe of a step with no value stops on a trap. Windows shows a box for it, and holds the program until a person
+    # closes the box. Each program that this one starts takes this mode from it, and then ends with no box. The bits are
+    # SEM_FAILCRITICALERRORS, SEM_NOGPFAULTERRORBOX and SEM_NOOPENFILEERRORBOX
+    ctypes.windll.kernel32.SetErrorMode(0x0001 | 0x0002 | 0x8000)
 
 ROOT = findroot.root()
 TABLES = os.path.join(ROOT, "src", "lng")

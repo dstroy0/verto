@@ -14,6 +14,12 @@ unsigned	uint32_t	uint32_t
 int	int32_t	int32_t					
 signed int	int32_t	int32_t					
 signed	int32_t	int32_t					
+unsigned long long	uint64_t	uint64_t					
+unsigned long long int	uint64_t	uint64_t					
+long long	int64_t	int64_t					
+long long int	int64_t	int64_t					
+signed long long	int64_t	int64_t					
+signed long long int	int64_t	int64_t					
 printf("text");	stdout	fputs("text", stdout);	%				
 puts("text");	stdout	fputs("text\n", stdout);					
 fprintf(stdout, "text");	stdout	fputs("text", stdout);	%				

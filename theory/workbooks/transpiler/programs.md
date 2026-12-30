@@ -67,7 +67,24 @@ A form of 32 places is not always a form of 64. Python has whole numbers of any 
 
 `math.fmod(a, b)` is the form of 32 places. It gives 0 for the remainder of 9007199254740993 over 2, and the answer is 1. The witness refuses it here.
 
-The transpiler does not read these four tables yet. A program with a type of 64 places is a question.
+## Four types in one program
+
+A program holds `uint32_t`, `int32_t`, `uint64_t` and `int64_t`. An int of Python has no width of its own, and the program keeps the type of each value.
+
+- **C takes two values to one type** before an operator (C11 6.3.1.8). It is the type with more places, and the one with no sign where the places are the same. The program has each of these casts, and Python shows it: `a & 0xffffffffffffffff`, or `ctypes.c_int64(a).value`.
+- **An operator with `=` works in the common type.** In `x /= y`, with `x` of 32 places and `y` of 64, C divides on 64 places and then keeps the low 32. The program is thus `x = (uint32_t)((uint64_t)x / y)`.
+- **A number of C has a type.** With no suffix it is the first type that holds it, and `u`, `ll` and `ull` give the others. A suffix of one `l` has other places on each system, and it is a question.
+- **An output has the form of its places.** `%u` and `%d` take 32, and `%llu` and `%lld` take 64. A value of other places there has no value in C, and it is a question.
+- **An index or a size of 64 places** is a question. Its low 32 places can be another element.
+
+Two texts of Python have two readings, and there a number has its type with it:
+
+| C | Python |
+|---|---|
+| `(uint32_t)w` | `w & 0xffffffff` |
+| `w & 0xffffffffull` | `w & (4294967295 & 0xffffffffffffffff)` |
+| `(uint64_t)~5` | `(~5) & 0xffffffffffffffff` |
+| `~5ull` | `(~(5 & 0xffffffffffffffff)) & 0xffffffffffffffff` |
 
 ## What the author wrote for a reader
 
@@ -171,8 +188,9 @@ A source reads as a program with no text of any language in it. These parts carr
 | `same_outputs` | `Lng/meaning.lean` | a program has no value in C exactly where it has none in Python |
 | `flavor_bijective` | `Lng/moves.lean` | the forms of an author in the two languages are one to one, for each translation that gives a target |
 | `carry_back`, `carry_injective`, `carry_surjective` | `Lng/flavor.lean` | a form comes back as itself, two forms never become one, and each form there comes from one here |
-| `signed_c` | `Lng/meaning.lean` | where C gives a signed operator a value, that value is the relation of its anchor |
-| `exact_fit`, `count_range` | `Lng/meaning.lean` | the check of a signed result, and the check of a count, stop in both languages at the same words |
+| `relation_c` | `Lng/meaning.lean` | where C gives an operator a value, that value is the relation of its anchor, on 32 places and on 64, with a sign and with none |
+| `plain_moves`, `signed_moves`, `shift_moves` | `Lng/meaning.lean` | each operator has the same value in both languages, or it has none in both, on 32 places and on 64 |
+| `cast_moves` | `Lng/meaning.lean` | a value goes from each of the four types to each other one in the same way in both languages |
 
 The proofs trust the model of each language in Lean, and they trust the reader. The runs below test both.
 
@@ -185,12 +203,13 @@ The proofs trust the model of each language in Lean, and they trust the reader. 
 | `moves fuzzedge` | random programs close to those steps |
 | `moves fuzz`, `fuzzpy`, `fuzzint`, `fuzzarray`, `deep` | random programs whose steps have values |
 | `moves fuzzwrap` | random programs in the flavor whose signed sums wrap |
+| `moves fuzzwide` | random programs whose expressions mix the four types |
 | `moves fuzzfile` | random programs whose functions share variables |
 | `moves fuzzstep` | random programs whose expressions change variables |
 | `moves fuzznote` | random programs with comments in each kind of place, and with the words of a declaration |
 | `moves torture`, `transcoder`, `delight` | sources from outside the project, as they are |
 
-A trap of gcc says where C has no value. For a read of a place with no value, gcc has no trap. There two runs with other values in such places are the witness, or the warning of gcc is. Python must stop at that step, with the outputs before it the same. A target that gives a value there is a failure.
+A trap of gcc says where C has no value. For a sum on 64 places that goes to 32, gcc has no trap, and the trap of clang is the witness. For a read of a place with no value, gcc has no trap. There two runs with other values in such places are the witness, or the warning of gcc is. Python must stop at that step, with the outputs before it the same. A target that gives a value there is a failure.
 
 Each comment must be in the target and in the C of the way back, character for character. The tokenizer of Python reads those of Python.
 
@@ -214,4 +233,21 @@ Each comment must be in the target and in the C of the way back, character for c
 
 4. **A step of an element as a value.** `y = a[i]++` is a question, since the forms of Python take a variable alone. So is the first size of an argument that runs an expression, as in `int a[i++]`.
 
-5. **Types of another width.** `char`, `short`, `long`, structures and other pointers are questions.
+5. **The other types.** `char`, `short`, structures and other pointers are questions. So is `long`, whose places are not the same on each system.
+
+6. **The flags of the compiler belong in the dirty table of C, all of them.** A project says with its flags what its source alone does not say. From one system to another, only the places of a type and its sign can differ. The value itself does not.
+
+   The name `uint32_t` says its places, and the names `long` and `wchar_t` do not. For such a name the author must give the flags and the target. The build files of a project often have them. Where they do not, the transpiler must ask, and it must not guess.
+
+   | what a flag or a target answers | example |
+   |---|---|
+   | the places of a type | `long` has 32 on Windows and 64 on Linux, and `-m32` gives it 32 |
+   | the sign of a type | `char` under `-funsigned-char` |
+   | the places and the sign of `wchar_t` | gcc gives it 16 with no sign on Windows, and 32 with a sign on Linux for x86. `-fshort-wchar` gives it 16 with no sign there |
+   | the values of a text | `-fwide-exec-charset` and `-finput-charset` |
+   | the bytes of a structure | `-fpack-struct`, and the order of the bytes of the target |
+   | a step with no value | `-fwrapv`, which is there now |
+
+   An int of Python has no width. On the way back, the flags of the target thus give the places of each type. The Python must keep the name of the type for that. Where a value does not fit the type of the target, the transpiler must ask.
+
+   A codebase can also have an idiom of its own over such a type, as with text in UTF-16 whose pairs it reads by hand. That is the flavor of its author. The dirty table has `-fwrapv` and `-fgnu89-inline` alone now, each a flavor that a person names.

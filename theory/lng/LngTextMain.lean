@@ -18,8 +18,10 @@ def languageOf (folder name : String) : IO Language := do
   let some layout := layoutOf name | throw (IO.userError s!"lng_text has no layout for {name}")
   let rows ← IO.FS.readFile s!"{folder}/{name}_lng.tsv"
   let signed ← IO.FS.readFile s!"{folder}/{name}_signed.tsv"
+  let wide ← IO.FS.readFile s!"{folder}/{name}_wide.tsv"
+  let long ← IO.FS.readFile s!"{folder}/{name}_signed_wide.tsv"
   let dirty ← IO.FS.readFile s!"{folder}/{name}_dirty.tsv"
-  return ⟨name, rowsOf rows, rowsOf signed, dirtyOf dirty, layout⟩
+  return ⟨name, rowsOf rows, rowsOf signed, rowsOf wide, rowsOf long, dirtyOf dirty, layout⟩
 
 def main (words : List String) : IO UInt32 := do
   let folder :: fromName :: toName :: source :: target :: flavor := words

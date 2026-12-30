@@ -24,6 +24,8 @@
 
     harness.py moves fuzzedge [--count N] [--seed S]  random programs of C close to those steps
 
+    harness.py moves fuzzwide [--count N] [--seed S]  random programs of C that mix words of 32 places and of 64
+
     harness.py moves torture        the execution tests of GCC, as they are
 
     harness.py moves delight        the reference functions of the Hacker's Delight files of SyGuS
@@ -49,6 +51,7 @@ import os
 import pathlib
 import random
 import re
+import shutil
 import subprocess
 import sys
 import tokenize
@@ -844,6 +847,134 @@ REMARKS = ["the sum so far", "/* open", "/ *", "\\\\ in it", "x = 1; y = 2;", 'a
            "TODO: why 7?", "-----", "???"]
 
 
+# The words that break a translation between 32 places and 64: the ends of each type, and the first whole number that no float has
+WIDE_EDGES = [0, 1, 2, 3, 7, 31, 32, 33, 63, 64, 0x7fffffff, 0x80000000, 0xffffffff, 0x100000000, 0x100000001, (1 << 53) + 1,
+              (1 << 62) + 1, (1 << 63) - 1, 1 << 63, (1 << 63) + 1, (1 << 64) - (1 << 53) - 1, (1 << 64) - 2, (1 << 64) - 1]
+# each type of C with its places, 1 where it has a sign, and the two forms of its output
+WIDE_TYPES = {"uint32_t": (32, False, 'printf("%%u\\n", %s);'), "int32_t": (32, True, 'printf("%%d\\n", %s);'),
+              "uint64_t": (64, False, 'printf("%%llu\\n", (unsigned long long)(%s));'), "int64_t": (64, True, 'printf("%%lld\\n", (long long)(%s));')}
+
+
+def fuzzwide(count, seed):
+    """Random programs of C whose expressions mix words of 32 places and of 64, with a sign and with none. C takes the two
+    sides of an operator to one type (C11 6.3.1.8), and a program that takes them to another one gives other outputs. In one
+    program of eight, no guard is on the signed operators, and it can come to a step with no value."""
+    for at in range(count):
+        dice = random.Random("wide %d %d" % (seed, at))
+        guarded = dice.random() >= 0.125
+        names = {t: ["%s%d" % (short, n) for n in range(2)] for t, short in zip(WIDE_TYPES, "uswl")}
+        functions, lines = [], []
+
+        def number(kind):
+            places, sign, _ = WIDE_TYPES[kind]
+            word = dice.choice(WIDE_EDGES + [dice.getrandbits(places)]) & ((1 << places) - 1)
+            if not sign:
+                return "%d%s" % (word, "u" if places == 32 else "ull")
+            value = word - (1 << places) if word >> (places - 1) else word
+            if value == -(1 << (places - 1)):
+                return "(-%d%s - 1)" % (-value - 1, "" if places == 32 else "ll")
+            return ("(%d%s)" if value < 0 else "%d%s") % (value, "" if places == 32 else "ll")
+
+        def kinds():
+            return dice.choice(list(WIDE_TYPES))
+
+        def leaf(scope, kind):
+            return dice.choice(scope[kind]) if scope[kind] and dice.random() < 0.75 else number(kind)
+
+        def side(scope, depth, kind=None):
+            """An expression with its type of C, in parentheses where it needs them."""
+            kind = kind or kinds()
+            pick = dice.random()
+            if depth <= 0 or pick < 0.35:
+                return leaf(scope, kind), kind
+            if pick < 0.50:
+                return "(%s)(%s)" % (kind, made(scope, depth - 1)[0]), kind
+            if pick < 0.58 and functions:
+                f = dice.choice(functions)
+                return "%s(%s)" % (f["name"], ", ".join(made(scope, depth - 1)[0] for _ in f["types"])), f["answer"]
+            if pick < 0.64:
+                return "(%s)" % test(scope, depth - 1), "int32_t"
+            if pick < 0.70:
+                (a, one_), (b, other) = side(scope, depth - 1), side(scope, depth - 1)
+                return "(%s ? %s : %s)" % (test(scope, depth - 1), a, b), common(one_, other)
+            if pick < 0.76:
+                a, kind = side(scope, depth - 1)
+                return "(~%s)" % a, kind
+            a, kind = made(scope, depth - 1)
+            return "(%s)" % a, kind
+
+        def common(a, b):
+            order = ["int32_t", "uint32_t", "int64_t", "uint64_t"]
+            return max(a, b, key=order.index)
+
+        def made(scope, depth):
+            """An operator on two sides, with the type that C gives it."""
+            (a, one_), (b, other) = side(scope, depth), side(scope, depth)
+            kind = common(one_, other)
+            op = dice.choice(["+", "-", "*", "&", "|", "^", "/", "%", "<<", ">>"])
+            places, sign, _ = WIDE_TYPES[one_ if op in ("<<", ">>") else kind]
+            if op in ("<<", ">>"):
+                # a count of any type, below the places of the first side
+                count_ = str(dice.choice([0, 1, 31, 32, 33, 63]) % places) if dice.random() < 0.5 else "(%s & %d)" % (b, places - 1)
+                if op == "<<" and sign and guarded:
+                    return "(%s & 255) << (%s & 15)" % (a, b), one_
+                return "%s %s %s" % (a, op, count_), one_
+            if op in ("/", "%"):
+                return ("%s %s (%s & 1023 | 1)" if guarded or dice.random() < 0.6 else "%s %s %s") % (a, op, b), kind
+            if op in "+-*" and sign and guarded:
+                small = "(%s %% 30011)" if places == 32 else "(%s %% 2000000011)"
+                return "%s %s %s" % (small % a, op, small % b), "int64_t" if places == 64 else kind
+            return "%s %s %s" % (a, op, b), kind
+
+        def test(scope, depth):
+            a, b = side(scope, depth)[0], side(scope, depth)[0]
+            pick = dice.random()
+            if pick < 0.7 or depth <= 0:
+                return "%s %s %s" % (a, dice.choice(["<", "<=", ">", ">=", "==", "!="]), b)
+            return "!%s" % a if pick < 0.8 else "%s %s %s" % (a, dice.choice(["&&", "||"]), b)
+
+        def block(scope, margin, answer, turns):
+            for _ in range(turns):
+                pick = dice.random()
+                kind = kinds()
+                x = dice.choice(scope[kind])
+                if pick < 0.45:
+                    lines.append("%s%s = %s;" % (margin, x, made(scope, 2)[0]))
+                elif pick < 0.65:
+                    op = dice.choice("&|^/%" if WIDE_TYPES[kind][1] and guarded else "+-*&|^/%")
+                    lines.append("%s%s %s= %s;" % (margin, x, op, side(scope, 1)[0] if op not in "/%" else "(%s & 1023 | 1)" % side(scope, 1)[0]))
+                elif pick < 0.78 and len(margin) < 9:
+                    lines.append("%sif (%s) {" % (margin, test(scope, 2)))
+                    block(scope, margin + "    ", answer, 2)
+                    lines.append("%s}" % margin)
+                elif not answer:
+                    value, kind = made(scope, 2)
+                    lines.append(margin + WIDE_TYPES[kind][2] % value)
+
+        for n in range(dice.randrange(3)):
+            types = [kinds() for _ in range(dice.randrange(1, 4))]
+            scope = {t: [] for t in WIDE_TYPES}
+            for place, t in enumerate(types):
+                scope[t].append("p%d" % place)
+            answer = kinds()
+            lines.append("%s f%d(%s)\n{" % (answer, n, ", ".join("%s p%d" % (t, place) for place, t in enumerate(types))))
+            for t in WIDE_TYPES:
+                lines.append("    %s v%s = %s;" % (t, t[0] + t[-4:-2], number(t)))
+                scope[t] = scope[t] + ["v%s" % (t[0] + t[-4:-2])]
+            block(scope, "    ", True, 3)
+            lines.append("    return %s;\n}\n" % made(scope, 2)[0])
+            functions.append({"name": "f%d" % n, "types": types, "answer": answer})
+        lines.append("int main(void)\n{")
+        for t in WIDE_TYPES:
+            for x in names[t]:
+                lines.append("    %s %s = %s;" % (t, x, number(t)))
+        block(names, "    ", False, 12)
+        for t in WIDE_TYPES:
+            for x in names[t]:
+                lines.append("    " + WIDE_TYPES[t][2] % x)
+        yield "fuzzwide_%d_%d" % (seed, at), "c", "#include <stdint.h>\n#include <stdio.h>\n\n" + "\n".join(lines) + "\n    return 0;\n}\n"
+
+
 def fuzznote(count, seed):
     """Random programs of C with comments in each kind of place, and with the words of a declaration that change no output. C
     allows a comment between any two tokens, and what stands in one is any text with no end of a comment."""
@@ -1102,10 +1233,10 @@ def untyped(path):
     return re.search(r"(?:^|[;}])\s*main\s*\(", COMMENTS.sub(" ", re.sub(r"^\s*#.*", ";", path.read_text(encoding="utf-8", errors="replace"), flags=re.M))) is not None
 
 
-def built(path, program, flags):
-    """1 where gcc builds the source of C. An old source leaves out the type of main, and a source of TransCoder is C++."""
+def built(path, program, flags, compiler="gcc"):
+    """1 where the compiler builds the source of C. An old source leaves out the type of main, and a source of TransCoder is C++."""
     old = untyped(path)
-    return any(subprocess.run(["gcc", *words, *named(path), "-w", *flags, "-o", str(program), str(path)], capture_output=True, text=True).returncode == 0
+    return any(subprocess.run([compiler, *words, *named(path), "-w", *flags, "-o", str(program), str(path)], capture_output=True, text=True).returncode == 0
                for words in (["-std=gnu89" if old else "-std=gnu11"], ["-x", "c++"]))
 
 
@@ -1130,13 +1261,21 @@ __attribute__((constructor)) static void unbuffered(void)
 """
 
 
-def trapped(path, folder):
-    """The outputs of a source of C before the step with no value that gcc has a trap for. None where it reaches none."""
-    program = folder / (path.stem + "-trap" + EXE)
-    if not built(path, program, ["-O0", "-fsanitize=undefined", "-fsanitize-trap=all", "-include", str(folder / "unbuffered.h")]):
-        return None
-    end = ran([str(program)])
-    return end.stdout if end is not None and end.returncode in TRAPS else None
+def trapped(path, folder, compiler="gcc"):
+    """The outputs of a source of C before the step with no value that a compiler has a trap for. None where it reaches
+    none."""
+    # A busy system can fail to build or to start a program. A run that ends with a status of its own
+    # shows that the source has no trap. Each other end runs again, with a file of a new name
+    for attempt in range(4):
+        program = folder / ("%s-trap-%s%d%s" % (path.stem, compiler, attempt, EXE))
+        if not built(path, program, ["-O0", "-fsanitize=undefined", "-fsanitize-trap=all", "-include", str(folder / "unbuffered.h")], compiler):
+            continue
+        end = ran([str(program)])
+        if end is not None and end.returncode in TRAPS:
+            return end.stdout
+        if end is None or 0 <= end.returncode < 256:
+            return None
+    return None
 
 
 def unset(path, folder):
@@ -1184,6 +1323,9 @@ def steps(source, target, back, language, folder):
     reads = READS.search(end.stderr) and all(unset(path, folder) for path in sources)
     for path, trap in zip(sources, traps):
         if trap == end.stdout:
+            continue
+        # gcc takes a sum on 64 places that goes to 32 at 32 places, and has no trap for it. clang takes it as C has it
+        if trap is None and shutil.which("clang") and trapped(path, folder, "clang") == end.stdout:
             continue
         if not reads and not folded(path):
             return "Python stops, and C has a value at each step: " + end.stderr.strip().splitlines()[-1] if trap is None else (
@@ -1293,7 +1435,7 @@ def cmd_moves(a):
     made = {"transcoder": transcoder, "delight": delight, "fuzz": lambda: fuzz(a.count, a.seed),
             "fuzzpy": lambda: fuzzpy(a.count, a.seed),
             "fuzzint": lambda: fuzzint(a.count, a.seed), "fuzzarray": lambda: fuzzarray(a.count, a.seed),
-            "deep": lambda: deep(a.count, a.seed), "torture": torture, "stops": stops, "fuzznote": lambda: fuzznote(a.count, a.seed), "fuzzstep": lambda: fuzzstep(a.count, a.seed), "fuzzwrap": lambda: fuzzwrap(a.count, a.seed), "fuzzfile": lambda: fuzzfile(a.count, a.seed), "fuzzedge": lambda: fuzzedge(a.count, a.seed)}[a.command]()
+            "deep": lambda: deep(a.count, a.seed), "torture": torture, "stops": stops, "fuzznote": lambda: fuzznote(a.count, a.seed), "fuzzstep": lambda: fuzzstep(a.count, a.seed), "fuzzwrap": lambda: fuzzwrap(a.count, a.seed), "fuzzfile": lambda: fuzzfile(a.count, a.seed), "fuzzedge": lambda: fuzzedge(a.count, a.seed), "fuzzwide": lambda: fuzzwide(a.count, a.seed)}[a.command]()
     jobs = [(program, name, language, text, folder) for name, language, text in made]
     with concurrent.futures.ThreadPoolExecutor(max(2, (os.cpu_count() or 4) * 5 // 8)) as pool:
         results = list(pool.map(one, jobs))
@@ -1335,6 +1477,7 @@ def register(sub):
                        ("fuzzstep", "random programs of C whose expressions change variables"),
                        ("fuzznote", "random programs of C with comments and the words of declarations"),
                        ("fuzzedge", "random programs of C close to the steps with no value"),
+                       ("fuzzwide", "random programs of C that mix words of 32 places and of 64"),
                        ("torture", "the execution tests of GCC"),
                        ("delight", "the Hacker's Delight functions of SyGuS"),
                        ("transcoder", "the functions of the TransCoder evaluation set")):

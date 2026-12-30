@@ -147,13 +147,13 @@ program.
 Let $T_{L,M}(s) = t$. Then $T_{M,L}(t) = c$ for a source $c$, and $T_{L,M}(c) = t$.
 \end{theorem}
 
-C holds a value as a word, and its type tells how an operator reads it: with no sign, or signed. Python holds a value
-as an integer in the range of its type. A program can hold functions, and a function can call itself. The arrays of a
+C holds a value as a word. Its type tells how many places an operator reads, 32 or 64, and whether it reads them with no
+sign or signed. Python holds a value as an integer in the range of its type. A program can hold functions, and a function can call itself. The arrays of a
 run lie in one heap, and a function takes an array as itself. A run ends with its outputs and a status, or as a failure,
 or it has no value, or it has no steps left.
 
 C gives no value to some steps, and no target gives one there. They are a signed result that does not fit, a quotient by
-0, a count of a shift that is not below 32, an index past its own size, a size below 1, and a read of a place with no
+0, a count of a shift that is not below the places of its word, an index past its own size, a size below 1, and a read of a place with no
 value yet. Python has a plain form for most of them that gives a value. The writer takes a form that stops.
 
 \begin{theorem}[\texttt{same\_outputs}, \texttt{translated\_outputs}]
@@ -163,9 +163,17 @@ has no value in C exactly where it has none in Python.
 
 The theorem needs a program whose types agree, and the translation checks it.
 
-\begin{theorem}[\texttt{signed\_c}]
-Where C gives a signed operator a value, that value is the relation $R^{\mathrm{s}}_a$ of its anchor $a$.
+\begin{theorem}[\texttt{relation\_c}]
+Let an operator read words of $n$ places under the sign $s$, where $n$ is 32 or 64. Where C gives it a value, that value is
+the relation $R^{s}_a$ of its anchor $a$ on $W_n$.
 \end{theorem}
+
+\begin{theorem}[\texttt{cast\_moves}]
+A value goes from each of the four types to each other one in the same way in C and in Python.
+\end{theorem}
+
+C takes the two sides of an operator to one type. It is the type with more places, and the one with no sign where the
+places are the same. The program holds each of these casts, and the writer of Python shows it.
 
 The signed relations wrap, and C gives no value to a signed sum that leaves its type. The program has no value there
 too. A sum that wraps is another program, with a sum of words with no sign and a change of type.
