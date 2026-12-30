@@ -8,6 +8,7 @@
 // it must pass and a broken one it must catch. A check that catches nothing looks the same as a check that cannot
 // catch.
 #include "../../../../src/lng/lng_internal.h"
+#include "compute/transpiler/transpiler_ladder/transpiler_ladder_calls.h"
 #include "platform/platform.h"
 
 #include "cellularum_laboro/cellularum_laboro.h"
@@ -619,6 +620,72 @@ static void probes_checked(void)
     lng_words_ended(&theorems);
     lng_table_free(&table);
     lng_table_free(&bridge);
+}
+
+// the answer of the ladder for `anchor` on two words read signed, checked against `wanted`
+static void signed_expected(LadderAnchor anchor, unsigned int left, unsigned int right, unsigned int wanted)
+{
+    const unsigned int words[2] = {left, right};
+    expect_count("a signed answer of the ladder", ladder_signed_answer((unsigned int)anchor, words), wanted);
+}
+
+// each case of the ladder against what its functions answer, the questions with no answer, and the signed answers that
+// a read by hand gives
+static void ladder_checked(void)
+{
+    for (unsigned int at = 0u; at < (unsigned int)LADDER_CASE_COUNT; at += 1u)
+    {
+        const LadderQuestion *const question = &s_ladder_cases[at];
+        unsigned int answered = 0u;
+        const int given = ladder_answer(question->anchor, question->word, question->words, &answered);
+        // only the system answers a measure
+        const int measured = s_ladder_measured[question->anchor];
+        expect_count("a case of the ladder has an answer", (unsigned int)given, (measured != 0) ? 0u : 1u);
+        expect_count("a case of the ladder", answered, (measured != 0) ? 0u : question->expected);
+        expect_count("the words of a case", question->words, s_ladder_words[question->anchor]);
+    }
+    static const LadderAnchor s_truths[7] = {LADDER_SAME,     LADDER_LESS,  LADDER_AT_MAX, LADDER_MORE,
+                                             LADDER_AT_LEAST, LADDER_APART, LADDER_ZERO};
+    for (unsigned int anchor = 0u; anchor < (unsigned int)LADDER_ANCHOR_COUNT; anchor += 1u)
+    {
+        unsigned int truth = 0u;
+        for (unsigned int one = 0u; one < 7u; one += 1u)
+        {
+            truth += ((unsigned int)s_truths[one] == anchor) ? 1u : 0u;
+        }
+        expect_count("an anchor whose answer is a truth", (unsigned int)ladder_predicate(anchor), truth);
+    }
+    static const unsigned int s_over_zero[2] = {5u, 0u};
+    static const unsigned int s_whole_turn[2] = {9u, 32u};
+    unsigned int answered = 0u;
+    expect_count("a quotient over 0", (unsigned int)ladder_answer(LADDER_QUOTIENT, s_over_zero, 2u, &answered), 0u);
+    expect_count("a remainder over 0", (unsigned int)ladder_answer(LADDER_REMAINDER, s_over_zero, 2u, &answered), 0u);
+    expect_count("a question of no words", (unsigned int)ladder_answer(LADDER_COPY, s_over_zero, 0u, &answered), 0u);
+    expect_count("a shift up by 32", (unsigned int)ladder_answer(LADDER_UP, s_whole_turn, 2u, &answered), 1u);
+    expect_count("a shift up by 32", answered, 9u);
+    expect_count("a shift down by 32", (unsigned int)ladder_answer(LADDER_DOWN, s_whole_turn, 2u, &answered), 1u);
+    expect_count("a shift down by 32", answered, 9u);
+
+    signed_expected(LADDER_LESS, 0xffffffffu, 0u, 0xffffffffu);
+    signed_expected(LADDER_LESS, 1u, 0u, 0u);
+    signed_expected(LADDER_AT_MAX, 0u, 0u, 0xffffffffu);
+    signed_expected(LADDER_AT_MAX, 1u, 0xffffffffu, 0u);
+    signed_expected(LADDER_MORE, 1u, 0xffffffffu, 0xffffffffu);
+    signed_expected(LADDER_MORE, 0u, 0u, 0u);
+    signed_expected(LADDER_AT_LEAST, 0u, 0u, 0xffffffffu);
+    signed_expected(LADDER_AT_LEAST, 0xffffffffu, 0u, 0u);
+    // -7 over 2 is -3 with a remainder of -1, and the lowest word over -1 wraps
+    signed_expected(LADDER_QUOTIENT, 0xfffffff9u, 2u, 0xfffffffdu);
+    signed_expected(LADDER_REMAINDER, 0xfffffff9u, 2u, 0xffffffffu);
+    signed_expected(LADDER_QUOTIENT, 0x80000000u, 2u, 0xc0000000u);
+    signed_expected(LADDER_QUOTIENT, 0x80000000u, 0xffffffffu, 0x80000000u);
+    signed_expected(LADDER_REMAINDER, 0x80000000u, 0xffffffffu, 0u);
+    signed_expected(LADDER_QUOTIENT, 5u, 0u, 0u);
+    signed_expected(LADDER_DOWN, 0x80000000u, 4u, 0xf8000000u);
+    signed_expected(LADDER_DOWN, 0x40000000u, 4u, 0x04000000u);
+    signed_expected(LADDER_DOWN, 9u, 32u, 9u);
+    signed_expected(LADDER_ADD, 1u, 2u, 3u);
+    signed_expected(LADDER_PLACES, 1u, 1u, 0u);
 }
 
 // The refusal `name`, which ends the run with 2. A run that comes back from it ends with 3. The shell of the test reads
@@ -1259,6 +1326,7 @@ int program_main(int argc, char **argv)
     transitions_checked();
     targets_checked();
     probes_checked();
+    ladder_checked();
     {
         VerbaLinea *const output_line = platform_line_out();
         mmgr_line_decimal(output_line, s_failures, 1u);

@@ -12,8 +12,8 @@
 # The program lng_check builds with the same objects. It runs on the tables of the tree, and on copies of them with one
 # fault each. lng_check_faults.c gives the faults of the system.
 #
-# With LNG_COVERAGE=1, only the sources of src/lng get the counters of gcov. The counts stay beside the objects, and
-# lng_coverage.sh reads them.
+# With LNG_COVERAGE=1, the sources of src/lng get the counters of gcov. The test gets them too, since it runs the functions
+# of the ladder header. The counts stay beside the objects, and lng_coverage.sh reads them.
 set -u
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -99,7 +99,7 @@ for source in "${sources[@]}"; do
     object="$OBJECTS/${place}_$(basename "${source%.c}").o"
     built=(-O2)
     case "$COVERAGE$source" in
-    1"$TOP"/src/lng/*) built=(-O0 -g --coverage -fprofile-update=atomic -fprofile-abs-path) ;;
+    1"$TOP"/src/lng/* | 1*/lng_check_test.c) built=(-O0 -g --coverage -fprofile-update=atomic -fprofile-abs-path) ;;
     esac
     cc -std=c11 "${PLATFORM_LINUX_WORDS[@]+"${PLATFORM_LINUX_WORDS[@]}"}" -Wall -Wextra "${flags[@]}" "${built[@]}" -c -o "$object" "$source" &
     lanes+=("$!")
