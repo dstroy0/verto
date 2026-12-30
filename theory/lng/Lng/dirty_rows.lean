@@ -92,6 +92,7 @@ def probes : List (String × String) := [
   ("c", "uint32_t left = 4u; uint32_t right = (left = left + 1u); printf(\"%u\", right);"),
   ("c", "uint32_t left = 5u; uint32_t right = left++; printf(\"%u\", right);"),
   ("c", "uint32_t left[5] = {0u}; printf(\"%u\", (unsigned)(sizeof(left) / sizeof(left[0])));"),
+  ("c", "uint32_t left; void right(void) { left += 5u; } int main(void) { right(); printf(\"%u\", left); return 0; }"),
   ("python", "import ctypes; print(ctypes.sizeof(ctypes.c_int8) * 8, int(ctypes.c_int8(-1).value < 0))"),
   ("python", "import ctypes; print(ctypes.sizeof(ctypes.c_uint8) * 8, int(ctypes.c_uint8(-1).value < 0))"),
   ("python", "import ctypes; print(ctypes.sizeof(ctypes.c_int16) * 8, int(ctypes.c_int16(-1).value < 0))"),
@@ -148,7 +149,8 @@ def probes : List (String × String) := [
   ("python", "import typing; typing.Annotated[None, \"for\"]; typing.Annotated[None, \"step\"]; print(*range(5), sep=\"\")"),
   ("python", "left = 4; right = (left := left + 1); print(right)"),
   ("python", "left = 5; right = (left, left := left + 1)[0]; print(right)"),
-  ("python", "import ctypes; left = (ctypes.c_uint32 * 5)(); print(left._length_)")
+  ("python", "import ctypes; left = (ctypes.c_uint32 * 5)(); print(left._length_)"),
+  ("python", "import typing; left = 0; typing.Annotated[None, \"file\"]; exec(\"def right():\\n    global left\\n    left += 5\"); right(); print(left)")
 ]
 
 end Lng.DirtyRows

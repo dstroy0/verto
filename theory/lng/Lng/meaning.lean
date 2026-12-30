@@ -227,11 +227,17 @@ def put {V : Type} (w : World V) (x : String) (v : Option V) : World V := { w wi
 def putRef (s : State) (x : String) (r : Option Nat) : State := ⟨fun y => if y = x then r else s.refs y⟩
 
 /-- The arrays with which a function starts: each parameter that is one, with its argument. -/
-def entered {V : Type} : List Parameter → List (Arg V) → State
+def entered {V : Type} (base : State) : List Parameter → List (Arg V) → State
   | p :: more, a :: as => match a with
-    | .value _ => entered more as
-    | .ref r => if p.array then putRef (entered more as) p.name r else entered more as
-  | _, _ => ⟨fun _ => none⟩
+    | .value _ => entered base more as
+    | .ref r => if p.array then putRef (entered base more as) p.name r else entered base more as
+  | _, _ => base
+
+/-- The arrays outside the functions, which each function has. -/
+def State.kept (fs : Source) (s : State) : State := ⟨fun x => if fs.statics.makes.contains x then s.refs x else none⟩
+
+/-- The variables of `outer` with those that the functions share from `inner`. -/
+def sharing {V : Type} (fs : Source) (inner outer : String → Option V) : String → Option V := fun x => if fs.shares x then inner x else outer x
 
 /-- The variables with which a function starts: each parameter with its argument, and no value for each other name. -/
 def filled {V : Type} : List Parameter → List (Arg V) → String → Option V
@@ -307,7 +313,7 @@ def valuesOf {V : Type} : List (Arg V) → List V
 mutual
 
 /-- The value of an expression in the state `s` and the world `w`. Each step takes one unit of fuel. -/
-def eval {V : Type} (M : Machine V) (fs : List Function) : Nat → Expr → State → World V → Got V V
+def eval {V : Type} (M : Machine V) (fs : Source) : Nat → Expr → State → World V → Got V V
   | 0, _, _, _ => .over .unfinished
   | n + 1, e, s, w =>
     match e with
@@ -334,17 +340,17 @@ def eval {V : Type} (M : Machine V) (fs : List Function) : Nat → Expr → Stat
     | .pick _ t a b => (eval M fs n t s w).then fun x w => if M.holds x then eval M fs n a s w else eval M fs n b s w
     | .at_ t x is => (evalArgs M fs n is s w).then fun is w => orUndefined (w.load s t x ((valuesOf is).map M.place)) w
     | .call _ f args =>
-      match called fs f with
+      match called fs.functions f with
       | none => .over .undefined
       | some f => (evalArgs M fs n args s w).then fun vs w =>
-        match run M fs n f.body (entered f.parameters vs) { w with vars := filled f.parameters vs } with
-        | .answered (some v) after => .value v { after with vars := w.vars }
+        match run M fs n f.body (entered (s.kept fs) f.parameters vs) { w with vars := sharing fs w.vars (filled f.parameters vs) } with
+        | .answered (some v) after => .value v { after with vars := sharing fs after.vars w.vars }
         | .over why => .over why
         | _ => .over .undefined
     | .ref .. | .arg .. | .none => .over .undefined
 
 /-- The arguments of a chain, from the first to the last. -/
-def evalArgs {V : Type} (M : Machine V) (fs : List Function) : Nat → Expr → State → World V → Got V (List (Arg V))
+def evalArgs {V : Type} (M : Machine V) (fs : Source) : Nat → Expr → State → World V → Got V (List (Arg V))
   | 0, _, _, _ => .over .unfinished
   | n + 1, e, s, w =>
     match e with
@@ -354,7 +360,7 @@ def evalArgs {V : Type} (M : Machine V) (fs : List Function) : Nat → Expr → 
     | _ => .over .undefined
 
 /-- The end of a program from the state `s` and the world `w`. -/
-def run {V : Type} (M : Machine V) (fs : List Function) : Nat → Program → State → World V → End V
+def run {V : Type} (M : Machine V) (fs : Source) : Nat → Program → State → World V → End V
   | 0, _, _, _ => .over .unfinished
   | n + 1, p, s, w =>
     match p with
@@ -369,12 +375,12 @@ def run {V : Type} (M : Machine V) (fs : List Function) : Nat → Program → St
     | .out e rest => (eval M fs n e s w).end fun v w => run M fs n rest s { w with outputs := w.outputs ++ [.value (M.shown e.type v)] }
     | .text t rest => run M fs n rest s { w with outputs := w.outputs ++ [.text t] }
     | .act f args rest =>
-      match called fs f with
+      match called fs.functions f with
       | none => .over .undefined
       | some f => (evalArgs M fs n args s w).end fun vs w =>
-        match run M fs n f.body (entered f.parameters vs) { w with vars := filled f.parameters vs } with
-        | .answered _ after => run M fs n rest s { after with vars := w.vars }
-        | .ended _ after => run M fs n rest s { after with vars := w.vars }
+        match run M fs n f.body (entered (s.kept fs) f.parameters vs) { w with vars := sharing fs w.vars (filled f.parameters vs) } with
+        | .answered _ after => run M fs n rest s { after with vars := sharing fs after.vars w.vars }
+        | .ended _ after => run M fs n rest s { after with vars := sharing fs after.vars w.vars }
         | .over why => .over why
         | _ => .over .undefined
     | .branch t yes no rest => (if t = .none then Got.value (M.flag true) w else eval M fs n t s w).end fun x w =>
@@ -748,9 +754,19 @@ theorem ints_put (types : Types) (w : World Word) (x : String) (v : Option Word)
 
 theorem ints_vars (types : Types) (w : World Word) (x : String) : (w.ints types).vars x = (w.vars x).map (rep (types x)) := rfl
 
-/-- The world after a call has the variables of the caller again. -/
-theorem ints_back (types other : Types) (w after : World Word) :
-    ({ after.ints other with vars := (w.ints types).vars } : World Int) = ({ after with vars := w.vars } : World Word).ints types := rfl
+/-- 1 where the types of a function agree with those of the variables that the functions share. -/
+def Agree (fs : Source) (types : Types) : Prop := ∀ x, fs.shares x = true → types x = typesOf fs.shared x
+
+/-- The world after a call has the variables of the caller again, and those that the functions share as the call left them. -/
+theorem ints_back (fs : Source) (types other : Types) (ht : Agree fs types) (ho : Agree fs other) (w after : World Word) :
+    ({ after.ints other with vars := sharing fs (after.ints other).vars (w.ints types).vars } : World Int) =
+      ({ after with vars := sharing fs after.vars w.vars } : World Word).ints types := by
+  unfold sharing World.ints
+  simp only [World.mk.injEq, true_and]
+  funext x
+  by_cases h : fs.shares x = true
+  · simp [h, ht x h, ho x h]
+  · simp [h]
 
 theorem places_moves (vs : List Word) : (vs.map (rep .word)).map python.place = vs.map c.place := by
   rw [List.map_map]
@@ -840,11 +856,12 @@ theorem elements_moves (t : Ty) (vs : List Word) (n : Nat) :
     | cons v more => simp
   · simp [h]
 
-theorem entered_moves : ∀ (parameters : List Parameter) (vs : List (Arg Word)), entered parameters (repAll parameters vs) = entered parameters vs
+theorem entered_moves (base : State) : ∀ (parameters : List Parameter) (vs : List (Arg Word)),
+    entered base parameters (repAll parameters vs) = entered base parameters vs
   | [], _ => rfl
   | _ :: _, [] => rfl
   | p :: more, a :: as => by
-    have ih := entered_moves more as
+    have ih := entered_moves base more as
     cases a with
     | ref r => simp only [repAll, Arg.ints, entered, ih]
     | value v => simp only [repAll, Arg.ints, entered, ih]
@@ -871,15 +888,20 @@ theorem filled_moves (types : Types) :
       · simpa using ih
 
 /-- The world in which a function starts. -/
-theorem started_moves (types other : Types) (parameters : List Parameter) (vs : List (Arg Word)) (w : World Word)
-    (h : ∀ p ∈ parameters, p.array = true ∨ other p.name = p.type) :
-    ({ w.ints types with vars := filled parameters (repAll parameters vs) } : World Int) =
-      ({ w with vars := filled parameters vs } : World Word).ints other := by
+theorem started_moves (fs : Source) (types other : Types) (ht : Agree fs types) (ho : Agree fs other) (parameters : List Parameter)
+    (vs : List (Arg Word)) (w : World Word) (h : ∀ p ∈ parameters, p.array = true ∨ other p.name = p.type) :
+    ({ w.ints types with vars := sharing fs (w.ints types).vars (filled parameters (repAll parameters vs)) } : World Int) =
+      ({ w with vars := sharing fs w.vars (filled parameters vs) } : World Word).ints other := by
   rw [filled_moves other parameters vs h]
-  rfl
+  unfold sharing World.ints
+  simp only [World.mk.injEq, true_and]
+  funext x
+  by_cases hx : fs.shares x = true
+  · simp [hx, ht x hx, ho x hx]
+  · simp [hx]
 
 /-- The value of a count that `below` holds is below 32. -/
-theorem below_moves (fs : List Function) :
+theorem below_moves (fs : Source) :
     ∀ (e : Expr), below e = true → ∀ (n : Nat) (s : State) (o o' : World Word) (v : Word),
       eval c fs n e s o = .value v o' → v.toNat < 32 := by
   have constant (t : Ty) (k : Int) (h0 : 0 ≤ k) (h1 : k < 32) : (c.num t k).toNat < 32 := by
@@ -977,27 +999,50 @@ theorem type_at (t : Ty) (x : String) (i : Expr) : (Expr.at_ t x i).type = t := 
 theorem type_call (t : Ty) (f : String) (a : Expr) : (Expr.call t f a).type = t := rfl
 
 /-- What each count of steps gives: the values of the expressions, those of the arguments, and the ends. -/
-structure Moves (fs : List Function) (n : Nat) : Prop where
-  eval : ∀ (types : Types) (e : Expr) (s : State) (w : World Word), e.safe fs types = true →
+structure Moves (fs : Source) (n : Nat) : Prop where
+  eval : ∀ (types : Types) (_ : Agree fs types) (e : Expr) (s : State) (w : World Word), e.safe fs.functions types = true →
     eval python fs n e s (w.ints types) = (eval c fs n e s w).ints types (rep e.type)
-  args : ∀ (types : Types) (parameters : List Parameter) (e : Expr) (s : State) (w : World Word),
-    e.safe fs types = true → fits parameters e = true →
+  args : ∀ (types : Types) (_ : Agree fs types) (parameters : List Parameter) (e : Expr) (s : State) (w : World Word),
+    e.safe fs.functions types = true → fits parameters e = true →
     evalArgs python fs n e s (w.ints types) = (evalArgs c fs n e s w).ints types (repAll parameters)
-  each : ∀ (types : Types) (t : Ty) (e : Expr) (s : State) (w : World Word),
-    e.safe fs types = true → e.each t = true →
+  each : ∀ (types : Types) (_ : Agree fs types) (t : Ty) (e : Expr) (s : State) (w : World Word),
+    e.safe fs.functions types = true → e.each t = true →
     evalArgs python fs n e s (w.ints types) = (evalArgs c fs n e s w).ints types (List.map (Arg.ints t))
-  run : ∀ (types : Types) (answer : Option Ty) (p : Program) (s : State) (w : World Word),
-    p.safe fs types answer = true → run python fs n p s (w.ints types) = (run c fs n p s w).ints types answer
+  run : ∀ (types : Types) (_ : Agree fs types) (answer : Option Ty) (p : Program) (s : State) (w : World Word),
+    p.safe fs.functions types answer = true → run python fs n p s (w.ints types) = (run c fs n p s w).ints types answer
 
-theorem called_safe (fs : List Function) (hf : ∀ f ∈ fs, f.safe fs = true) (name : String) (f : Function)
-    (h : called fs name = some f) :
-    (∀ p ∈ f.parameters, p.array = true ∨ f.types p.name = p.type) ∧ f.body.safe fs f.types f.answer = true := by
+theorem lookup_first (x : String) : ∀ (first rest : List (String × Ty)), (first.any (·.1 == x)) = true →
+    (first ++ rest).lookup x = first.lookup x
+  | [], _, h => by simp at h
+  | (y, t) :: more, rest, h => by
+    by_cases hy : x = y
+    · simp [List.lookup, hy]
+    · have hn : (x == y) = false := by simpa using hy
+      have hm : (more.any (·.1 == x)) = true := by
+        have hy' : (y == x) = false := by simpa using fun e => hy e.symm
+        simpa [List.any_cons, hy'] using h
+      simp only [List.cons_append, List.lookup, hn]
+      exact lookup_first x more rest hm
+
+theorem agree_first (fs : Source) (rest : List (String × Ty)) : Agree fs (typesOf (fs.shared ++ rest)) := by
+  intro x hx
+  unfold typesOf
+  rw [lookup_first x fs.shared rest hx]
+
+theorem agree_function (fs : Source) (f : Function) : Agree fs (f.types fs) := by
+  unfold Function.types
+  rw [List.append_assoc]
+  exact agree_first fs _
+
+theorem called_safe (fs : Source) (hf : ∀ f ∈ fs.functions, f.safe fs = true) (name : String) (f : Function)
+    (h : called fs.functions name = some f) :
+    (∀ p ∈ f.parameters, p.array = true ∨ f.types fs p.name = p.type) ∧ f.body.safe fs.functions (f.types fs) f.answer = true := by
   have hm := hf f (List.mem_of_find?_eq_some h)
   simp only [Function.safe, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true, beq_iff_eq] at hm
   exact hm
 
 /-- A test moves, and one that is not there holds in both languages. -/
-theorem tested_moves {fs : List Function} {n : Nat} (types : Types) (t : Expr) (s : State) (w : World Word)
+theorem tested_moves {fs : Source} {n : Nat} (types : Types) (t : Expr) (s : State) (w : World Word)
     (h : eval python fs n t s (w.ints types) = (eval c fs n t s w).ints types (rep t.type)) :
     (if t = .none then Got.value (Machine.flag python true) (w.ints types) else eval python fs n t s (w.ints types)) =
       (if t = .none then Got.value (Machine.flag c true) w else eval c fs n t s w).ints types (rep t.type) := by
@@ -1007,13 +1052,13 @@ theorem tested_moves {fs : List Function} {n : Nat} (types : Types) (t : Expr) (
   · simp only [hn, ite_false]
     exact h
 
-theorem moves (fs : List Function) (hf : ∀ f ∈ fs, f.safe fs = true) : ∀ n, Moves fs n := by
+theorem moves (fs : Source) (hf : ∀ f ∈ fs.functions, f.safe fs = true) : ∀ n, Moves fs n := by
   intro n
   induction n with
   | zero => constructor <;> intros <;> simp [Meaning.eval, Meaning.evalArgs, Meaning.run, Got.ints, End.ints]
   | succ n ih =>
     constructor
-    · intro types e s o h
+    · intro types hg e s o h
       cases e with
       | var t x =>
         simp only [Expr.safe, beq_iff_eq] at h
@@ -1035,7 +1080,7 @@ theorem moves (fs : List Function) (hf : ∀ f ∈ fs, f.safe fs = true) : ∀ n
       | assign t x e =>
         simp only [Expr.safe, Bool.and_eq_true, beq_iff_eq] at h
         obtain ⟨⟨hx, ht⟩, he⟩ := h
-        simp only [Meaning.eval, ih.eval types e s o he]
+        simp only [Meaning.eval, ih.eval types hg e s o he]
         cases Meaning.eval c fs n e s o with
         | over why => rfl
         | value v o1 =>
@@ -1068,11 +1113,11 @@ theorem moves (fs : List Function) (hf : ∀ f ∈ fs, f.safe fs = true) : ∀ n
         simp only [Expr.safe, Bool.and_eq_true] at h
         obtain ⟨⟨⟨hl, hr⟩, ht⟩, hs⟩ := h
         have ht := beq_iff_eq.mp ht
-        simp only [Meaning.eval, ih.eval types l s o hl, type_bin]
+        simp only [Meaning.eval, ih.eval types hg l s o hl, type_bin]
         cases hx : Meaning.eval c fs n l s o with
         | over why => rfl
         | value x o1 =>
-          simp only [Got.ints, Got.then, ih.eval types r s o1 hr]
+          simp only [Got.ints, Got.then, ih.eval types hg r s o1 hr]
           cases Meaning.eval c fs n r s o1 with
           | over why => rfl
           | value y o2 =>
@@ -1080,7 +1125,7 @@ theorem moves (fs : List Function) (hf : ∀ f ∈ fs, f.safe fs = true) : ∀ n
             cases c.bin op t x y <;> rfl
       | un op t l =>
         simp only [Expr.safe, Bool.and_eq_true, beq_iff_eq] at h
-        simp only [Meaning.eval, ih.eval types l s o h.1, type_un]
+        simp only [Meaning.eval, ih.eval types hg l s o h.1, type_un]
         cases Meaning.eval c fs n l s o with
         | over why => rfl
         | value x o1 =>
@@ -1088,34 +1133,34 @@ theorem moves (fs : List Function) (hf : ∀ f ∈ fs, f.safe fs = true) : ∀ n
           cases c.un op t x <;> rfl
       | cast t l =>
         simp only [Expr.safe] at h
-        simp only [Meaning.eval, ih.eval types l s o h, type_cast]
+        simp only [Meaning.eval, ih.eval types hg l s o h, type_cast]
         cases Meaning.eval c fs n l s o with
         | over why => rfl
         | value x o1 => simp only [Got.ints, Got.then, cast_moves]
       | cmp op t l r =>
         simp only [Expr.safe, Bool.and_eq_true, beq_iff_eq] at h
         obtain ⟨⟨⟨hl, hr⟩, ht⟩, hu⟩ := h
-        simp only [Meaning.eval, ih.eval types l s o hl, type_cmp]
+        simp only [Meaning.eval, ih.eval types hg l s o hl, type_cmp]
         cases Meaning.eval c fs n l s o with
         | over why => rfl
         | value x o1 =>
-          simp only [Got.ints, Got.then, ih.eval types r s o1 hr]
+          simp only [Got.ints, Got.then, ih.eval types hg r s o1 hr]
           cases Meaning.eval c fs n r s o1 with
           | over why => rfl
           | value y o2 => simp only [Got.ints, ht, hu, cmp_moves, flag_moves .int]
       | «unless» l =>
         simp only [Expr.safe] at h
-        simp only [Meaning.eval, ih.eval types l s o h, type_unless]
+        simp only [Meaning.eval, ih.eval types hg l s o h, type_unless]
         cases Meaning.eval c fs n l s o with
         | over why => rfl
         | value x o1 => simp only [Got.ints, Got.then, holds_moves, flag_moves .int]
       | both l r =>
         simp only [Expr.safe, Bool.and_eq_true] at h
-        simp only [Meaning.eval, ih.eval types l s o h.1, type_both]
+        simp only [Meaning.eval, ih.eval types hg l s o h.1, type_both]
         cases Meaning.eval c fs n l s o with
         | over why => rfl
         | value x o1 =>
-          simp only [Got.ints, Got.then, holds_moves, ih.eval types r s o1 h.2]
+          simp only [Got.ints, Got.then, holds_moves, ih.eval types hg r s o1 h.2]
           cases c.holds x
           · simp only [Bool.false_eq_true, ite_false, flag_moves .int]
           · simp only [ite_true]
@@ -1124,11 +1169,11 @@ theorem moves (fs : List Function) (hf : ∀ f ∈ fs, f.safe fs = true) : ∀ n
             | value y o2 => simp only [Got.ints, holds_moves, flag_moves .int]
       | either l r =>
         simp only [Expr.safe, Bool.and_eq_true] at h
-        simp only [Meaning.eval, ih.eval types l s o h.1, type_either]
+        simp only [Meaning.eval, ih.eval types hg l s o h.1, type_either]
         cases Meaning.eval c fs n l s o with
         | over why => rfl
         | value x o1 =>
-          simp only [Got.ints, Got.then, holds_moves, ih.eval types r s o1 h.2]
+          simp only [Got.ints, Got.then, holds_moves, ih.eval types hg r s o1 h.2]
           cases c.holds x
           · simp only [Bool.false_eq_true, ite_false]
             cases Meaning.eval c fs n r s o1 with
@@ -1138,39 +1183,40 @@ theorem moves (fs : List Function) (hf : ∀ f ∈ fs, f.safe fs = true) : ∀ n
       | pick t l a b =>
         simp only [Expr.safe, Bool.and_eq_true, beq_iff_eq] at h
         obtain ⟨⟨⟨⟨hl, ha⟩, hb⟩, hta⟩, htb⟩ := h
-        simp only [Meaning.eval, ih.eval types l s o hl, type_pick]
+        simp only [Meaning.eval, ih.eval types hg l s o hl, type_pick]
         cases Meaning.eval c fs n l s o with
         | over why => rfl
         | value x o1 =>
-          simp only [Got.ints, Got.then, holds_moves, ih.eval types a s o1 ha, ih.eval types b s o1 hb, hta, htb]
+          simp only [Got.ints, Got.then, holds_moves, ih.eval types hg a s o1 ha, ih.eval types hg b s o1 hb, hta, htb]
           cases c.holds x <;> simp [Got.ints]
       | call t f a =>
         simp only [Expr.safe, Bool.and_eq_true] at h
         obtain ⟨ha, hf'⟩ := h
         simp only [Meaning.eval, type_call]
-        cases hc : called fs f with
+        cases hc : called fs.functions f with
         | none => rfl
         | some f =>
           simp only [hc, Bool.and_eq_true, beq_iff_eq] at hf'
           obtain ⟨hfit, hans⟩ := hf'
           obtain ⟨hpar, hbody⟩ := called_safe fs hf _ f hc
-          simp only [ih.args types f.parameters a s o ha hfit]
+          simp only [ih.args types hg f.parameters a s o ha hfit]
           cases evalArgs c fs n a s o with
           | over why => rfl
           | value vs o1 =>
             simp only [Got.ints, Got.then]
-            rw [entered_moves, started_moves types f.types f.parameters vs o1 hpar, ih.run f.types f.answer f.body _ _ hbody]
-            cases Meaning.run c fs n f.body (entered f.parameters vs) { o1 with vars := filled f.parameters vs } with
+            rw [entered_moves, started_moves fs types (f.types fs) hg (agree_function fs f) f.parameters vs o1 hpar,
+              ih.run (f.types fs) (agree_function fs f) f.answer f.body _ _ hbody]
+            cases Meaning.run c fs n f.body (entered (s.kept fs) f.parameters vs) { o1 with vars := sharing fs o1.vars (filled f.parameters vs) } with
             | answered v o2 =>
               cases v with
               | none => rfl
               | some v =>
                 simp only [End.ints, Got.ints, hans, Option.map_some, Option.getD_some]
-                rfl
+                rw [ints_back fs types (f.types fs) hg (agree_function fs f)]
             | _ => rfl
       | at_ t x i =>
         simp only [Expr.safe, Bool.and_eq_true] at h
-        simp only [Meaning.eval, ih.each types .word i s o h.1 h.2, type_at]
+        simp only [Meaning.eval, ih.each types hg .word i s o h.1 h.2, type_at]
         cases evalArgs c fs n i s o with
         | over why => rfl
         | value k w1 =>
@@ -1179,7 +1225,7 @@ theorem moves (fs : List Function) (hf : ∀ f ∈ fs, f.safe fs = true) : ∀ n
       | ref _ _ => rfl
       | arg _ _ => rfl
       | none => rfl
-    · intro types parameters e s o h hfit
+    · intro types hg parameters e s o h hfit
       cases e with
       | none =>
         cases parameters with
@@ -1191,8 +1237,8 @@ theorem moves (fs : List Function) (hf : ∀ f ∈ fs, f.safe fs = true) : ∀ n
         | cons p more =>
           simp only [fits, Bool.and_eq_true, beq_iff_eq] at hfit
           simp only [Expr.safe, Bool.and_eq_true] at h
-          have hr := fun s o => ih.args types more rest s o h.2 hfit.2
-          have he := ih.eval types first s o h.1
+          have hr := fun s o => ih.args types hg more rest s o h.2 hfit.2
+          have he := ih.eval types hg first s o h.1
           cases first with
           | ref t x =>
             simp only [Meaning.evalArgs, hr]
@@ -1207,14 +1253,14 @@ theorem moves (fs : List Function) (hf : ∀ f ∈ fs, f.safe fs = true) : ∀ n
               | over why => rfl
               | value xs o2 => simp only [repAll, Arg.ints, hfit.1]
       | _ => cases parameters <;> simp [fits] at hfit
-    · intro types t e s o h heach
+    · intro types hg t e s o h heach
       cases e with
       | none => rfl
       | arg first rest =>
         simp only [Expr.each, Bool.and_eq_true, beq_iff_eq] at heach
         simp only [Expr.safe, Bool.and_eq_true] at h
-        have hr := fun s o => ih.each types t rest s o h.2 heach.2
-        have he := ih.eval types first s o h.1
+        have hr := fun s o => ih.each types hg t rest s o h.2 heach.2
+        have he := ih.eval types hg first s o h.1
         cases first with
         | ref u x =>
           simp only [Meaning.evalArgs, hr]
@@ -1229,13 +1275,13 @@ theorem moves (fs : List Function) (hf : ∀ f ∈ fs, f.safe fs = true) : ∀ n
             | over why => rfl
             | value xs o2 => simp only [List.map_cons, Arg.ints, heach.1]
       | _ => simp [Expr.each] at heach
-    · intro types answer p s o h
+    · intro types hg answer p s o h
       cases p with
       | done => rfl
       | set t x e rest =>
         simp only [Program.safe, Bool.and_eq_true, beq_iff_eq] at h
         obtain ⟨⟨⟨hx, ht⟩, he⟩, hr⟩ := h
-        simp only [Meaning.run, ih.eval types e s o he]
+        simp only [Meaning.run, ih.eval types hg e s o he]
         cases Meaning.eval c fs n e s o with
         | over why => rfl
         | value v o1 =>
@@ -1243,11 +1289,11 @@ theorem moves (fs : List Function) (hf : ∀ f ∈ fs, f.safe fs = true) : ∀ n
           have hp := ints_put types o1 x (some v)
           rw [Option.map_some, hx] at hp
           rw [ht, hp]
-          exact ih.run types answer rest s _ hr
+          exact ih.run types hg answer rest s _ hr
       | bind t x e rest =>
         simp only [Program.safe, Bool.and_eq_true, beq_iff_eq] at h
         obtain ⟨⟨⟨hx, ht⟩, he⟩, hr⟩ := h
-        simp only [Meaning.run, ih.eval types e s o he]
+        simp only [Meaning.run, ih.eval types hg e s o he]
         cases Meaning.eval c fs n e s o with
         | over why => rfl
         | value v o1 =>
@@ -1255,19 +1301,19 @@ theorem moves (fs : List Function) (hf : ∀ f ∈ fs, f.safe fs = true) : ∀ n
           have hp := ints_put types o1 x (some v)
           rw [Option.map_some, hx] at hp
           rw [ht, hp]
-          exact ih.run types answer rest s _ hr
-      | marks ws rest => exact ih.run types answer rest s o h
-      | note b t rest => exact ih.run types answer rest s o h
+          exact ih.run types hg answer rest s _ hr
+      | marks ws rest => exact ih.run types hg answer rest s o h
+      | note b t rest => exact ih.run types hg answer rest s o h
       | declare t x rest =>
         simp only [Program.safe, Bool.and_eq_true] at h
         simp only [Meaning.run]
         rw [show put (o.ints types) x none = (put o x none).ints types from ints_put types o x none]
-        exact ih.run types answer rest s _ h.2
+        exact ih.run types hg answer rest s _ h.2
       | update op x e rest =>
         simp only [Program.safe, Bool.and_eq_true] at h
         obtain ⟨⟨⟨hx, he⟩, hs⟩, hr⟩ := h
         have hx := beq_iff_eq.mp hx
-        simp only [Meaning.run, ih.eval types e s o he]
+        simp only [Meaning.run, ih.eval types hg e s o he]
         cases Meaning.eval c fs n e s o with
         | over why => rfl
         | value v o1 =>
@@ -1283,111 +1329,118 @@ theorem moves (fs : List Function) (hf : ∀ f ∈ fs, f.safe fs = true) : ∀ n
               rw [Option.map_some, hx] at hp
               simp only [Option.map_some]
               rw [hp]
-              exact ih.run types answer rest s _ hr
+              exact ih.run types hg answer rest s _ hr
       | out e rest =>
         simp only [Program.safe, Bool.and_eq_true] at h
-        simp only [Meaning.run, ih.eval types e s o h.1]
+        simp only [Meaning.run, ih.eval types hg e s o h.1]
         cases Meaning.eval c fs n e s o with
         | over why => rfl
         | value v o1 =>
-          exact ih.run types answer rest s ⟨o1.heap, o1.outputs ++ [.value (rep e.type v)], o1.vars⟩ h.2
+          exact ih.run types hg answer rest s ⟨o1.heap, o1.outputs ++ [.value (rep e.type v)], o1.vars⟩ h.2
       | text t rest =>
         simp only [Program.safe] at h
-        exact ih.run types answer rest s ⟨o.heap, o.outputs ++ [.text t], o.vars⟩ h
+        exact ih.run types hg answer rest s ⟨o.heap, o.outputs ++ [.text t], o.vars⟩ h
       | act f a rest =>
         simp only [Program.safe, Bool.and_eq_true] at h
         obtain ⟨⟨ha, hf'⟩, hr⟩ := h
         simp only [Meaning.run]
-        cases hc : called fs f with
+        cases hc : called fs.functions f with
         | none => rfl
         | some f =>
           simp only [hc] at hf'
           obtain ⟨hpar, hbody⟩ := called_safe fs hf _ f hc
-          simp only [ih.args types f.parameters a s o ha hf']
+          simp only [ih.args types hg f.parameters a s o ha hf']
           cases evalArgs c fs n a s o with
           | over why => rfl
           | value vs o1 =>
             simp only [Got.ints, Got.end]
-            rw [entered_moves, started_moves types f.types f.parameters vs o1 hpar, ih.run f.types f.answer f.body _ _ hbody]
-            cases Meaning.run c fs n f.body (entered f.parameters vs) { o1 with vars := filled f.parameters vs } with
-            | answered v o2 => exact ih.run types answer rest s { o2 with vars := o1.vars } hr
-            | ended s' o2 => exact ih.run types answer rest s { o2 with vars := o1.vars } hr
+            rw [entered_moves, started_moves fs types (f.types fs) hg (agree_function fs f) f.parameters vs o1 hpar,
+              ih.run (f.types fs) (agree_function fs f) f.answer f.body _ _ hbody]
+            cases Meaning.run c fs n f.body (entered (s.kept fs) f.parameters vs) { o1 with vars := sharing fs o1.vars (filled f.parameters vs) } with
+            | answered v o2 =>
+              simp only [End.ints]
+              rw [ints_back fs types (f.types fs) hg (agree_function fs f)]
+              exact ih.run types hg answer rest s _ hr
+            | ended s' o2 =>
+              simp only [End.ints]
+              rw [ints_back fs types (f.types fs) hg (agree_function fs f)]
+              exact ih.run types hg answer rest s _ hr
             | _ => rfl
       | branch t yes no rest =>
         simp only [Program.safe, Bool.and_eq_true] at h
         obtain ⟨⟨⟨ht, hy⟩, hn⟩, hr⟩ := h
         simp only [Meaning.run]
-        rw [tested_moves types t s o (ih.eval types t s o ht)]
+        rw [tested_moves types t s o (ih.eval types hg t s o ht)]
         cases (if t = .none then Got.value (Machine.flag c true) o else Meaning.eval c fs n t s o) with
         | over why => rfl
         | value x o1 =>
           simp only [Got.ints, Got.end, holds_moves]
-          have hb : (if c.holds x = true then yes else no).safe fs types answer = true := by
+          have hb : (if c.holds x = true then yes else no).safe fs.functions types answer = true := by
             cases c.holds x <;> simp [hy, hn]
-          rw [ih.run types answer _ s o1 hb]
+          rw [ih.run types hg answer _ s o1 hb]
           cases Meaning.run c fs n (if c.holds x = true then yes else no) s o1 with
-          | ended s' o2 => exact ih.run types answer rest s' o2 hr
+          | ended s' o2 => exact ih.run types hg answer rest s' o2 hr
           | _ => rfl
       | loop t body rest =>
         have hall := h
         simp only [Program.safe, Bool.and_eq_true] at h
         obtain ⟨⟨ht, hb⟩, hr⟩ := h
-        simp only [Meaning.run, ih.eval types t s o ht]
+        simp only [Meaning.run, ih.eval types hg t s o ht]
         cases Meaning.eval c fs n t s o with
         | over why => rfl
         | value x o1 =>
           simp only [Got.ints, Got.end, holds_moves]
           cases c.holds x
           · simp only [Bool.false_eq_true, ite_false]
-            exact ih.run types answer rest s o1 hr
+            exact ih.run types hg answer rest s o1 hr
           · simp only [ite_true]
-            rw [ih.run types answer body s o1 hb]
+            rw [ih.run types hg answer body s o1 hb]
             cases Meaning.run c fs n body s o1 with
-            | ended s' o2 => exact ih.run types answer _ s' o2 hall
-            | turned s' o2 => exact ih.run types answer _ s' o2 hall
-            | stopped s' o2 => exact ih.run types answer rest s' o2 hr
+            | ended s' o2 => exact ih.run types hg answer _ s' o2 hall
+            | turned s' o2 => exact ih.run types hg answer _ s' o2 hall
+            | stopped s' o2 => exact ih.run types hg answer rest s' o2 hr
             | _ => rfl
       | for_ first t step body rest =>
         simp only [Program.safe, Bool.and_eq_true] at h
         obtain ⟨⟨⟨⟨hf1, ht⟩, hs⟩, hb⟩, hr⟩ := h
-        have hall : (Program.for_ .done t step body rest).safe fs types answer = true := by
+        have hall : (Program.for_ .done t step body rest).safe fs.functions types answer = true := by
           simp only [Program.safe, Bool.and_eq_true]
           exact ⟨⟨⟨⟨trivial, ht⟩, hs⟩, hb⟩, hr⟩
         simp only [Meaning.run]
-        rw [ih.run types answer first s o hf1]
+        rw [ih.run types hg answer first s o hf1]
         cases Meaning.run c fs n first s o with
         | ended s1 o1 =>
           simp only [End.ints]
-          rw [tested_moves types t s1 o1 (ih.eval types t s1 o1 ht)]
+          rw [tested_moves types t s1 o1 (ih.eval types hg t s1 o1 ht)]
           cases (if t = .none then Got.value (Machine.flag c true) o1 else Meaning.eval c fs n t s1 o1) with
           | over why => rfl
           | value x o2 =>
             simp only [Got.ints, Got.end, holds_moves]
             cases c.holds x
             · simp only [Bool.false_eq_true, ite_false]
-              exact ih.run types answer rest s1 o2 hr
+              exact ih.run types hg answer rest s1 o2 hr
             · simp only [ite_true]
-              rw [ih.run types answer body s1 o2 hb]
+              rw [ih.run types hg answer body s1 o2 hb]
               cases Meaning.run c fs n body s1 o2 with
               | ended s2 o3 =>
                 simp only [End.ints]
-                rw [ih.run types answer step s2 o3 hs]
+                rw [ih.run types hg answer step s2 o3 hs]
                 cases Meaning.run c fs n step s2 o3 with
-                | ended s3 o4 => exact ih.run types answer _ s3 o4 hall
+                | ended s3 o4 => exact ih.run types hg answer _ s3 o4 hall
                 | _ => rfl
               | turned s2 o3 =>
                 simp only [End.ints]
-                rw [ih.run types answer step s2 o3 hs]
+                rw [ih.run types hg answer step s2 o3 hs]
                 cases Meaning.run c fs n step s2 o3 with
-                | ended s3 o4 => exact ih.run types answer _ s3 o4 hall
+                | ended s3 o4 => exact ih.run types hg answer _ s3 o4 hall
                 | _ => rfl
-              | stopped s2 o3 => exact ih.run types answer rest s2 o3 hr
+              | stopped s2 o3 => exact ih.run types hg answer rest s2 o3 hr
               | _ => rfl
         | _ => rfl
       | ret e rest =>
         simp only [Program.safe, Bool.and_eq_true, beq_iff_eq] at h
         obtain ⟨⟨he, ha⟩, _⟩ := h
-        simp only [Meaning.run, ih.eval types e s o he]
+        simp only [Meaning.run, ih.eval types hg e s o he]
         cases Meaning.eval c fs n e s o with
         | over why => rfl
         | value v o1 => simp [Got.ints, Got.end, End.ints, ha]
@@ -1397,11 +1450,11 @@ theorem moves (fs : List Function) (hf : ∀ f ∈ fs, f.safe fs = true) : ∀ n
       | array t x sizes first rest =>
         simp only [Program.safe, Bool.and_eq_true] at h
         obtain ⟨⟨⟨⟨hn, ht⟩, hf1⟩, hf2⟩, hr⟩ := h
-        simp only [Meaning.run, ih.each types .int sizes s o hn ht]
+        simp only [Meaning.run, ih.each types hg .int sizes s o hn ht]
         cases evalArgs c fs n sizes s o with
         | over why => rfl
         | value ns o1 =>
-          simp only [Got.ints, Got.end, ih.each types t first s o1 hf1 hf2]
+          simp only [Got.ints, Got.end, ih.each types hg t first s o1 hf1 hf2]
           cases evalArgs c fs n first s o1 with
           | over why => rfl
           | value vs o2 =>
@@ -1418,32 +1471,32 @@ theorem moves (fs : List Function) (hf : ∀ f ∈ fs, f.safe fs = true) : ∀ n
                     World.ints types ⟨o2.heap ++ [⟨t, sizes, made⟩], o2.outputs, o2.vars⟩ := by simp [World.ints, Row.ints]
                 have hl : (o2.ints types).heap.length = o2.heap.length := by simp [World.ints]
                 rw [hh, hl]
-                exact ih.run types answer rest _ _ hr
+                exact ih.run types hg answer rest _ _ hr
       | store t x i e rest =>
         simp only [Program.safe, Bool.and_eq_true] at h
         obtain ⟨⟨⟨⟨hi, hw⟩, he⟩, ht⟩, hr⟩ := h
         have ht := beq_iff_eq.mp ht
-        simp only [Meaning.run, ih.eval types e s o he]
+        simp only [Meaning.run, ih.eval types hg e s o he]
         cases Meaning.eval c fs n e s o with
         | over why => rfl
         | value v o1 =>
-          simp only [Got.ints, Got.end, ih.each types .word i s o1 hi hw]
+          simp only [Got.ints, Got.end, ih.each types hg .word i s o1 hi hw]
           cases evalArgs c fs n i s o1 with
           | over why => rfl
           | value k o2 =>
             simp only [ht, values_moves, places_moves, save_moves]
             cases o2.save s t x ((valuesOf k).map c.place) v with
             | none => rfl
-            | some o3 => exact ih.run types answer rest s o3 hr
+            | some o3 => exact ih.run types hg answer rest s o3 hr
       | clear t x b rest =>
         simp only [Program.safe, Bool.and_eq_true] at h
         simp only [Meaning.run, num_moves t _ h.1, fill_moves]
         cases o.fill s t x (c.num t (spread t b)) with
         | none => rfl
-        | some o1 => exact ih.run types answer rest s o1 h.2
+        | some o1 => exact ih.run types hg answer rest s o1 h.2
       | quit e rest =>
         simp only [Program.safe, Bool.and_eq_true] at h
-        simp only [Meaning.run, ih.eval types e s o h.1]
+        simp only [Meaning.run, ih.eval types hg e s o h.1]
         cases Meaning.eval c fs n e s o <;> rfl
       | abort rest => rfl
 
@@ -1457,14 +1510,14 @@ def result {V : Type} : End V → Over
 
 /-- The result of a source after at most `fuel` steps. No variable has a value at the start. -/
 def results {V : Type} (M : Machine V) (fuel : Nat) (source : Source) : Over :=
-  result (run M source.functions fuel source.main ⟨fun _ => none⟩ ⟨[], [], fun _ => none⟩)
+  result (run M source fuel source.whole ⟨fun _ => none⟩ ⟨[], [], fun _ => none⟩)
 
 theorem same_outputs (source : Source) (h : source.safe = true) (fuel : Nat) :
     results python fuel source = results c fuel source := by
   simp only [Source.safe, Bool.and_eq_true, List.all_eq_true] at h
-  have hw : (⟨[], [], fun _ => none⟩ : World Int) = World.ints (typesOf source.main.sets) ⟨[], [], fun _ => none⟩ := rfl
+  have hw : (⟨[], [], fun _ => none⟩ : World Int) = World.ints source.types ⟨[], [], fun _ => none⟩ := rfl
   unfold results
-  rw [hw, (moves source.functions h.1 fuel).run _ none source.main _ _ h.2]
-  cases run c source.functions fuel source.main ⟨fun _ => none⟩ ⟨[], [], fun _ => none⟩ <;> rfl
+  rw [hw, (moves source h.1 fuel).run source.types (agree_first source _) none source.whole _ _ h.2]
+  cases run c source fuel source.whole ⟨fun _ => none⟩ ⟨[], [], fun _ => none⟩ <;> rfl
 
 end Lng.Meaning

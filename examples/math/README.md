@@ -42,6 +42,7 @@ python utils/test/harness.py moves fuzzarray --count 200
 python utils/test/harness.py moves fuzzedge --count 150
 python utils/test/harness.py moves fuzznote --count 200
 python utils/test/harness.py moves fuzzstep --count 200
+python utils/test/harness.py moves fuzzfile --count 200
 python utils/test/harness.py moves stops
 ```
 
@@ -50,6 +51,7 @@ python utils/test/harness.py moves stops
 - variables of `uint32_t` and `int`, with the operators, the comparisons, `&&`, `||` and `? :`
 - `if`, `else`, `while`, `break` and `continue`, the `for` of C, and the `for` of Python over a range
 - functions, with calls of a function by itself
+- variables outside the functions, which each function can read and change
 - arrays, `memset`, `exit` and `abort`
 - assignments and steps as values, such as `y = x++`
 - outputs of a word or of a text

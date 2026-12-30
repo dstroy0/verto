@@ -169,11 +169,13 @@ structure Function where
   marks : List String := []
   deriving DecidableEq, Inhabited
 
-/-- A whole source: its functions and its main program, with the comments at its top. -/
+/-- A whole source: its functions and its main program, with the comments at its top. `statics` makes the variables outside
+the functions, each with its first value. Each function has them, and a change of one lasts. -/
 structure Source where
   functions : List Function
   main : Program
   notes : List Remark := []
+  statics : Program := .done
   deriving DecidableEq, Inhabited
 
 /-- `first`, and then `second`. -/
@@ -309,14 +311,34 @@ def Program.sets : Program → List (String × Ty)
 /-- The parameters that hold a value, each with its type. -/
 def Function.values (f : Function) : List (String × Ty) := (f.parameters.filter (!·.array)).map fun p => (p.name, p.type)
 
-def Function.types (f : Function) : Types := typesOf (f.values ++ f.body.sets)
+/-- Each array that a program makes. -/
+def Program.makes : Program → List String
+  | .array _ x _ _ rest => x :: rest.makes
+  | .done => []
+  | .branch _ yes no rest => yes.makes ++ no.makes ++ rest.makes
+  | .loop _ body rest => body.makes ++ rest.makes
+  | .for_ first _ step body rest => first.makes ++ step.makes ++ body.makes ++ rest.makes
+  | .set _ _ _ rest | .bind _ _ _ rest | .declare _ _ rest | .update _ _ _ rest | .out _ rest | .text _ rest | .act _ _ rest
+  | .ret _ rest | .leave rest | .stop rest | .next rest | .store _ _ _ _ rest | .clear _ _ _ rest | .quit _ rest | .abort rest
+  | .marks _ rest | .note _ _ rest => rest.makes
 
-def Function.safe (functions : List Function) (f : Function) : Bool :=
-  f.parameters.all (fun p => p.array || f.types p.name == p.type) && f.body.safe functions f.types f.answer
+/-- The variables outside the functions, each with its type. -/
+def Source.shared (source : Source) : List (String × Ty) := source.statics.sets
+
+def Source.shares (source : Source) (x : String) : Bool := source.shared.any (·.1 == x)
+
+def Function.types (source : Source) (f : Function) : Types := typesOf (source.shared ++ f.values ++ f.body.sets)
+
+def Function.safe (source : Source) (f : Function) : Bool :=
+  f.parameters.all (fun p => p.array || f.types source p.name == p.type) && f.body.safe source.functions (f.types source) f.answer
+
+/-- The program that a run starts with: the variables outside the functions, and then the main program. -/
+def Source.whole (source : Source) : Program := source.statics.append source.main
+
+def Source.types (source : Source) : Types := typesOf (source.shared ++ source.main.sets)
 
 def Source.safe (source : Source) : Bool :=
-  source.functions.all (·.safe source.functions) &&
-    source.main.safe source.functions (typesOf source.main.sets) none
+  source.functions.all (·.safe source) && source.whole.safe source.functions source.types none
 
 /-! ## The bridge words that a source uses, each with how it reads its words -/
 
@@ -365,6 +387,6 @@ def Function.words (f : Function) : List (Ty × String) :=
     f.notes.map (fun n => (.word, n.word_)) ++ f.body.words)
 
 def Source.words (source : Source) : List (Ty × String) :=
-  (.word, "program") :: (source.notes.map (fun n => (.word, n.word_)) ++ source.functions.flatMap (·.words) ++ source.main.words)
+  (.word, "program") :: (if source.statics = .done then [] else [(.word, "file_variable")]) ++ source.statics.words ++ (source.notes.map (fun n => (.word, n.word_)) ++ source.functions.flatMap (·.words) ++ source.main.words)
 
 end LngProgram

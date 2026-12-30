@@ -14,6 +14,8 @@
 
     harness.py moves stops          each step that C gives no value, and the last step beside it that has one
 
+    harness.py moves fuzzfile [--count N] [--seed S]  random programs of C whose functions share variables
+
     harness.py moves fuzzstep [--count N] [--seed S]  random programs of C whose expressions change variables
 
     harness.py moves fuzznote [--count N] [--seed S]  random programs of C with comments and the words of declarations
@@ -670,6 +672,8 @@ VALUE = {
 }
 # programs of Python that have no form in C: a stop, or a second value of a const. Beside them are some that have one
 PYTHON_STOPS = {
+    'file_no_global': 'x = 5\n\n\ndef f():\n    x = 6\n    print(x)\n\n\nf()\nprint(x)\n',
+    'file_later': 'def f():\n    return x\n\n\nx = 5\nprint(f())\n',
     'walrus_new': 'y = (x := 5)\nprint(y)\n',
     'walrus_order': 'x = 5\ny = ((x := 7) + x) & 0xffffffff\nprint(y)\n',
     'range_read_after': 'for i in range(3):\n    print(i)\nprint(i)\n',
@@ -692,6 +696,8 @@ PYTHON_STOPS = {
     'called': 'def f(x):\n    return x\n\n\na = 0\nprint(f(7 // a))\n',
 }
 PYTHON_GOES = {
+    'file': 'x = 5\n\n\ndef f():\n    global x\n    x = (x + 2) & 0xffffffff\n\n\ndef g():\n    return x\n\n\nf()\nprint(g())\n',
+    'file_array': 'import ctypes\n\n# the row\na = (ctypes.c_uint32 * 3)()\n\n\ndef f(v):\n    a[1] = v\n\n\nf(7)\nprint(a[1])\n',
     "shapes": "\"\"\"C11 gives some steps no value, and this program stops at each of them.\"\"\"\n\nimport ctypes\n\n\ndef f(a: ctypes.c_uint32 * 2, b: ctypes.Array[ctypes.c_uint32 * 3], c: ctypes.POINTER(ctypes.c_uint32)):\n    c[0] = a[1]\n    b[1][2] = 7\n\n\n"
               "x = (ctypes.c_uint32 * 2)(4, 5)\ny = (ctypes.c_uint32 * 3 * 2)((1, 2, 3), (4,))\nz = (ctypes.c_uint32 * 1)(9)\nf(x, y, z)\nprint(y[1][2])\nprint(z[0])\n",
     'length': 'import ctypes\n\na = (ctypes.c_uint32 * 5)(1, 2)\nprint(a._length_)\n',
@@ -715,6 +721,14 @@ PYTHON_GOES = {
 
 # sources of C that take a value away, or that Python reads another way
 C_ASKED = {
+    'file_order': 'int x = 1;\n\nint f(void)\n{\n    x = 9;\n    return 1;\n}\n\nint g(void)\n{\n    return x;\n}\n\nint main(void)\n{\n    int y = 0;\n    y = x + f();\n    return y;\n}\n',
+    'file_order_op': 'int x = 1;\n\nint f(void)\n{\n    x = 9;\n    return 1;\n}\n\nint g(void)\n{\n    return x;\n}\n\nint main(void)\n{\n    int y = 0;\n    x += f();\n    return y;\n}\n',
+    'file_order_step': 'int x = 1;\n\nint f(void)\n{\n    x = 9;\n    return 1;\n}\n\nint g(void)\n{\n    return x;\n}\n\nint main(void)\n{\n    int y = 0;\n    y = x++ + g();\n    return y;\n}\n',
+    'file_order_calls': 'int x = 1;\n\nint f(void)\n{\n    x = 9;\n    return 1;\n}\n\nint g(void)\n{\n    return x;\n}\n\nint main(void)\n{\n    int y = 0;\n    y = g() + f();\n    return y;\n}\n',
+    'file_hidden': 'int x = 1;\n\nint main(void)\n{\n    int x = 2;\n    return x;\n}\n',
+    'file_hidden_argument': 'int x = 1;\n\nint f(int x)\n{\n    return x;\n}\n\nint main(void)\n{\n    return f(2);\n}\n',
+    'file_hidden_later': 'int f(void)\n{\n    int x = 3;\n    return x;\n}\n\nint x = 1;\n\nint main(void)\n{\n    return f() + 0;\n}\n',
+    'file_not_fixed': 'int x = 1;\nint y = x;\n\nint main(void)\n{\n    return y;\n}\n',
     'size_runs': 'int f(int i, int a[i++])\n{\n    return i;\n}\n\nint main(void)\n{\n    int a[3];\n    return f(3, a);\n}\n',
     'length_argument': 'int f(int a[3])\n{\n    return sizeof(a) / sizeof(a[0]);\n}\n\nint main(void)\n{\n    int a[3];\n    return f(a);\n}\n',
     'clash_add': 'int f(int a, int b)\n{\n    return a + b;\n}\n\nint main(void)\n{\n    int x = 1, y = 0;\n    int a[3] = {1, 2, 3};\n    y = x++ + x;\n    return y + a[0] + f(x, y);\n}\n',
@@ -731,6 +745,20 @@ C_ASKED = {
     "const_passed": "void f(const int *a)\n{\n    a[0] = 1;\n}\n\nint main(void)\n{\n    return 0;\n}\n",
     "encoding": "// coding: x\nint main(void)\n{\n    return 0;\n}\n"}
 
+# whole sources of C with variables outside the functions
+C_FILES = {
+    'file_change': '#include <stdio.h>\n\nint x = 5;\n\nvoid f(void)\n{\n    x = x + 1;\n}\n\nint main(void)\n{\n    f(); f(); printf("%d\\n", x); x = 1; f(); printf("%d\\n", x);\n    return 0;\n}\n',
+    'file_zero': '#include <stdio.h>\n\nint x;\nunsigned u, v = 3;\nint a[4];\n\nint main(void)\n{\n    printf("%d\\n", x + a[3]); printf("%u\\n", u + v);\n    return 0;\n}\n',
+    'file_words': '#include <stdio.h>\n\nstatic int x = -5; // beside\n/* before */\nstatic const unsigned u = 7u;\nconst int t[3] = {1, 2, 3};\n\n// the function\nint f(int i)\n{\n    return t[i] + x;\n}\n\nint main(void)\n{\n    printf("%d\\n", f(2)); printf("%u\\n", u);\n    return 0;\n}\n',
+    'file_no_function': '#include <stdio.h>\n\nint x = 2;\nint a[2] = {7, 8};\n\nint main(void)\n{\n    int y = x; x = 4; a[1] = x; printf("%d\\n", x + y + a[0] + a[1]);\n    return 0;\n}\n',
+    'file_array': '#include <stdio.h>\n\nint a[3][2];\nint n;\n\nvoid put(int i, int v)\n{\n    a[i][1] = v;\n    n++;\n}\n\nint sum(void)\n{\n    int s = 0;\n    for (int i = 0; i < 3; i++)\n        s += a[i][1];\n    return s;\n}\n\nint main(void)\n{\n    put(0, 5); put(2, 6); printf("%d\\n", sum()); printf("%d\\n", n);\n    return 0;\n}\n',
+    'file_recursion': '#include <stdio.h>\n\nint deepest;\n\nint down(int n)\n{\n    if (n > deepest)\n        deepest = n;\n    return n >= 3000 ? 0 : down(n + 1);\n}\n\nint main(void)\n{\n    printf("%d\\n", down(0)); printf("%d\\n", deepest);\n    return 0;\n}\n',
+    'file_bound': '#include <stdio.h>\n\nint n = 6;\n\nvoid less(void)\n{\n    n--;\n}\n\nint main(void)\n{\n    for (int i = 0; i < n; i++) { less(); printf("%d\\n", i); }\n    return 0;\n}\n',
+    'file_between': '#include <stdio.h>\n\nint x = 1;\n\nint f(void)\n{\n    return x;\n}\n\nint y = 2;\n\nint g(void)\n{\n    return f() + y;\n}\n\nint main(void)\n{\n    printf("%d\\n", g());\n    return 0;\n}\n',
+    'file_value': '#include <stdio.h>\n\nint x = 1;\n\nint next(void)\n{\n    return x++;\n}\n\nint main(void)\n{\n    int a = next(); int b = next(); printf("%d\\n", a); printf("%d\\n", b); printf("%d\\n", x);\n    return 0;\n}\n',
+    'file_again': '#include <stdio.h>\n\nint x;\nint x;\n\nint main(void)\n{\n    printf("%d\\n", x);\n    return 0;\n}\n',
+}
+
 
 def stops():
     """Each step that C gives no value, and beside it the last steps that have one. A program of Python with a stop of its
@@ -740,6 +768,8 @@ def stops():
     for group, cases in (("none", NO_VALUE), ("some", VALUE)):
         for name, body in cases.items():
             yield "stops_%s_%s" % (group, name), "c", head % body
+    for name, body in C_FILES.items():
+        yield "stops_some_" + name, "c", body
     for name, body in C_ASKED.items():
         yield "stops_asked_c_" + name, "c", body
     for group, cases in (("asked", PYTHON_STOPS), ("goes", PYTHON_GOES)):
@@ -898,6 +928,59 @@ def shapes(path):
 def marks(path):
     """How often each word of a declaration stands in a source of C, with no comment and no text."""
     return collections.Counter(re.findall(r"\b(const|register|static|inline|extern)\b", COMMENTS.sub(" ", path.read_text(encoding="utf-8"))))
+
+
+def fuzzfile(count, seed):
+    """Random programs of C whose functions share variables: words, signed words and arrays, some with the words of a
+    declaration. A statement holds one call at most, since C fixes no order of two."""
+    for at in range(count):
+        dice = random.Random("file %d %d" % (seed, at))
+        shared = {"g%d" % n: dice.choice(["int", "unsigned"]) for n in range(dice.randrange(2, 5))}
+        size = dice.randrange(2, 6)
+        lines = ["#include <stdio.h>", ""]
+        for x, kind in shared.items():
+            first = dice.choice(["", " = %d" % dice.randrange(-9, 99) if kind == "int" else " = %du" % dice.choice(EDGES)])
+            lines.append(dice.choice(["", "static ", "// before\n"]) + "%s %s%s;%s" % (kind, x, first, dice.choice(["", "  // beside"])))
+        lines += [dice.choice(["int row[%d];" % size, "static int row[%d] = {4, 5};" % size]), "const int fixed = %d;" % dice.randrange(1, 9), ""]
+        side = lambda names: dice.choice(names + ["fixed", str(dice.randrange(1, 20)), "row[%d]" % dice.randrange(size)])
+
+        def change(margin, names):
+            x = dice.choice(list(shared))
+            value = "(%s %s %s) %% 1009" % (side(names), dice.choice("+-*"), side(names))
+            return margin + dice.choice(["%s = %s;" % (x, value), "%s = %s %% 1009;" % (x, side(names)), "%s ^= %s;" % (x, side(names)) if shared[x] == "unsigned" else "%s = %s;" % (x, value),
+                                         "row[%d] = %s;" % (dice.randrange(size), value)])
+
+        functions = []
+        for n in range(dice.randrange(2, 5)):
+            names = list(shared) + ["p"]
+            answer = dice.choice(["int", "void"])
+            lines += ["%s f%d(int p)" % (answer, n), "{"]
+            if dice.random() < 0.5:
+                lines.append("    int own = %s;" % side(names))
+                names.append("own")
+            for _ in range(dice.randrange(1, 4)):
+                lines.append(change("    ", names))
+            if functions and dice.random() < 0.6:
+                lines.append("    if (p > %d)" % dice.randrange(3))
+                lines.append("        %s(p - 1);" % dice.choice(functions)[0])
+            if answer == "int":
+                lines.append("    return %s %% 1009;" % side(names))
+            lines += ["}", ""]
+            functions.append(("f%d" % n, answer))
+        lines += ["int main(void)", "{", "    int y = 1;"]
+        for _ in range(dice.randrange(4, 9)):
+            name, answer = dice.choice(functions)
+            pick = dice.random()
+            if pick < 0.5:
+                lines.append("    %s%s(%s %% 9);" % ("y = " if answer == "int" else "", name, dice.choice(["y", "3", "row[0]"])))
+            elif pick < 0.7:
+                lines.append("    for (int i = 0; i < 3; i++)\n        %s(i);" % name)
+            else:
+                lines.append(change("    ", list(shared) + ["y"]))
+            for x, kind in shared.items():
+                lines.append('    printf("%%%s\\n", %s);' % ("d" if kind == "int" else "u", x))
+            lines.append('    printf("%d\\n", row[1] + y);')
+        yield "fuzzfile_%d_%d" % (seed, at), "c", "\n".join(lines) + "\n    return 0;\n}\n"
 
 
 def fuzzstep(count, seed):
@@ -1128,7 +1211,7 @@ def cmd_moves(a):
     made = {"transcoder": transcoder, "delight": delight, "fuzz": lambda: fuzz(a.count, a.seed),
             "fuzzpy": lambda: fuzzpy(a.count, a.seed),
             "fuzzint": lambda: fuzzint(a.count, a.seed), "fuzzarray": lambda: fuzzarray(a.count, a.seed),
-            "deep": lambda: deep(a.count, a.seed), "torture": torture, "stops": stops, "fuzznote": lambda: fuzznote(a.count, a.seed), "fuzzstep": lambda: fuzzstep(a.count, a.seed), "fuzzedge": lambda: fuzzedge(a.count, a.seed)}[a.command]()
+            "deep": lambda: deep(a.count, a.seed), "torture": torture, "stops": stops, "fuzznote": lambda: fuzznote(a.count, a.seed), "fuzzstep": lambda: fuzzstep(a.count, a.seed), "fuzzfile": lambda: fuzzfile(a.count, a.seed), "fuzzedge": lambda: fuzzedge(a.count, a.seed)}[a.command]()
     jobs = [(program, name, language, text, folder) for name, language, text in made]
     with concurrent.futures.ThreadPoolExecutor(max(2, (os.cpu_count() or 4) * 5 // 8)) as pool:
         results = list(pool.map(one, jobs))
@@ -1162,6 +1245,7 @@ def register(sub):
                        ("fuzzarray", "random programs of C with arrays"),
                        ("deep", "programs that pass the limits of Python"),
                        ("stops", "each step that C gives no value, and the last step beside it that has one"),
+                       ("fuzzfile", "random programs of C whose functions share variables"),
                        ("fuzzstep", "random programs of C whose expressions change variables"),
                        ("fuzznote", "random programs of C with comments and the words of declarations"),
                        ("fuzzedge", "random programs of C close to the steps with no value"),

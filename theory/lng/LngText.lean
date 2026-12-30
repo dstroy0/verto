@@ -816,6 +816,7 @@ structure Names where
   arrays : List Array_
   chains : List String
   consts : List String
+  foreign : List String
   deriving Inhabited
 
 /-- An expression, and 1 where its place gives its type: a number of Python, or a comparison there. The error is a
@@ -909,6 +910,7 @@ def arrayOf (names : Names) (x : String) : Except String Array_ :=
 /-- The type of a variable that an expression changes. -/
 def changing (names : Names) (x : String) : Except String Ty :=
   if names.consts.contains x then .error s!"a second value of {x}, which is const"
+  else if names.foreign.contains x then .error s!"{x}, which is another variable in a function of Python with no global"
   else if names.arrays.any (·.name == x) then .error s!"{x}, an array where a value belongs"
   else match names.types.lookup x with
     | some t => .ok t
@@ -1292,7 +1294,8 @@ declares again with no value, where Python keeps the last value.
 
 `marked` is 0 for a source of Python that does not say that it holds the steps of C. `notes` holds each line of a comment
 that has no place yet. `bound` holds each variable of one block alone, and `consts` each name that takes no second value.
-`marks` holds the words of each declaration. -/
+`marks` holds the words of each declaration. `statics` makes the variables outside the functions, and `shared` holds their
+names. `foreign` holds those that a function of Python does not name in a `global`. -/
 structure State where
   rest : List Placed := []
   known : List (String × Ty) := []
@@ -1310,13 +1313,16 @@ structure State where
   notes : List Note := []
   bound : List String := []
   consts : List String := []
+  statics : Program := .done
+  shared : List String := []
+  foreign : List String := []
   marks : List (String × List String) := []
   chains : List String := []
   deriving Inhabited
 
 /-- The names in scope, for an expression. -/
 def State.names (s : State) : Names :=
-  ⟨s.known, s.functions, s.arrays.filter (fun a => s.seen.contains a.name), s.chains, s.consts⟩
+  ⟨s.known, s.functions, s.arrays.filter (fun a => s.seen.contains a.name), s.chains, s.consts, s.foreign⟩
 
 abbrev Read := StateM State
 
@@ -1538,9 +1544,36 @@ partial def Program.changes (p : Program) : List String :=
 def oneMore (t : Ty) (x : String) : Program :=
   if t == .word then .update .add x (.num .word 1) .done else .set .int x (.bin .add .int (.var .int x) (.num .int 1)) .done
 
+def Expr.calls : Expr → List String
+  | .call _ f args => f :: Expr.calls args
+  | .assign _ _ e => Expr.calls e
+  | .post .. => []
+  | .var .. | .num .. | .none | .ref .. | .length _ => []
+  | .bin _ _ l r | .cmp _ _ l r | .both l r | .either l r | .arg l r => Expr.calls l ++ Expr.calls r
+  | .un _ _ l | .cast _ l | .unless l | .at_ _ _ l => Expr.calls l
+  | .pick _ t a b => Expr.calls t ++ Expr.calls a ++ Expr.calls b
+
+/-- The parts of a program that run in an order: each expression, and each function that a statement calls. The parts of
+one statement whose order C does not give are the two sides of an `arg`. -/
+def Program.parts : Program → List (Option String × Expr)
+  | .done => []
+  | .set _ _ e rest | .bind _ _ e rest | .out e rest | .ret e rest | .quit e rest => (none, e) :: Program.parts rest
+  | .update _ x e rest => (none, .arg (.var .word x) (.arg e .none)) :: Program.parts rest
+  | .act f args rest => (some f, args) :: Program.parts rest
+  | .store _ _ i e rest => (none, .arg i (.arg e .none)) :: Program.parts rest
+  | .array _ _ n first rest => (none, .arg n first) :: Program.parts rest
+  | .branch t yes no rest => (none, t) :: (Program.parts yes ++ Program.parts no ++ Program.parts rest)
+  | .loop t body rest => (none, t) :: (Program.parts body ++ Program.parts rest)
+  | .for_ first t step body rest => Program.parts first ++ (none, t) :: (Program.parts step ++ Program.parts body ++ Program.parts rest)
+  | .text _ rest | .leave rest | .stop rest | .next rest | .clear _ _ _ rest | .abort rest | .declare _ _ rest
+  | .marks _ rest | .note _ _ rest => Program.parts rest
+
+/-- The functions that a program calls. -/
+def Program.calls (p : Program) : List String := (Program.parts p).flatMap fun (f, e) => f.toList ++ Expr.calls e
+
 /-- 1 where the end of a range is the same in each turn. No call and no element is then in it, and the body changes none of
-its variables. -/
-def steady (x : String) (last : Expr) (body : Program) : Bool :=
+its variables. A call in the body can change those of `shared`, which the functions share. -/
+def steady (shared : List String) (x : String) (last : Expr) (body : Program) : Bool :=
   let rec plain_ : Expr → Bool
     | .call .. | .at_ .. | .ref .. | .assign .. | .post .. => false
     | .var .. | .num .. | .none | .length _ => true
@@ -1548,16 +1581,16 @@ def steady (x : String) (last : Expr) (body : Program) : Bool :=
     | .un _ _ l | .cast _ l | .unless l => plain_ l
     | .pick _ t a b => plain_ t && plain_ a && plain_ b
   let changed := Program.changes body
-  plain_ last && !changed.contains x && !(Expr.names last).any fun y => y == x || changed.contains y
+  plain_ last && !((Expr.names last).any shared.contains && !(Program.calls body).isEmpty) && !changed.contains x && !(Expr.names last).any fun y => y == x || changed.contains y
 
 /-- The type, the variable, the start and the end of a loop that the `for` of Python runs in the same way. Python reads the
 end of a range once, it gives the variable its next value itself, and it leaves the last one in it. The body then changes
 neither, and the variable belongs to the loop, so that nothing reads it after. The step adds 1 below the end, and so it
 always fits. -/
-def rangeOf (first : Program) (t : Expr) (step body : Program) : Option (Ty × String × Expr × Expr) :=
+def rangeOf (shared : List String) (first : Program) (t : Expr) (step body : Program) : Option (Ty × String × Expr × Expr) :=
   match first, t with
   | .bind t x start .done, .cmp .lt u (.var _ y) last =>
-    if t == u && x == y && step == oneMore t x && steady x last body then some (t, x, start, last) else none
+    if t == u && x == y && step == oneMore t x && steady shared x last body then some (t, x, start, last) else none
   | _, _ => none
 
 /-- The program with a comment at the end of a line only where its statement has a line. A simple statement has one, and so
@@ -1590,6 +1623,9 @@ def settled (line : Bool) : Program → Program
 def taking (place : Nat) (x : String) : Read Bool := do
   if (← get).consts.contains x then
     askAt place s!"a second value of {x}, which is const"
+    return false
+  if (← get).foreign.contains x then
+    askAt place s!"{x}, which is another variable in a function of Python with no global"
     return false
   return true
 
@@ -2370,22 +2406,88 @@ def bodied (place : Nat) (f : Function) (body : Read Program) : Read Function :=
   for x in names do
     if !fair x then askAt place s!"{x}, which is no name of a variable in each language"
   if names.eraseDups.length != names.length then askAt place s!"two parameters of {f.name} with one name"
+  for x in names.filter before.seen.contains do askAt place s!"a second {x} where the first is in scope"
   let arrays := (f.parameters.filter (·.array)).map fun p => (⟨p.name, p.type, none :: p.rows.map some, true, false⟩ : Array_)
   modify fun s => { s with
-    known := f.values, sure := f.values.map (·.1), seen := names, lifted := [], answer := f.answer, inside := true, step := none, arrays := arrays, stale := []
-    bound := [], marks := [], consts := (f.parameters.filter (·.marks.contains "const_qualifier")).map (·.name) }
+    known := f.values ++ before.known, sure := f.values.map (·.1) ++ before.sure, seen := names ++ before.seen, lifted := [], answer := f.answer, inside := true, step := none, arrays := arrays ++ before.arrays, stale := []
+    bound := [], marks := [], consts := (f.parameters.filter (·.marks.contains "const_qualifier")).map (·.name) ++ before.consts }
   let mark := (← get).holes.length
   let body ← body
   if f.answer.isSome && !Program.ends body && (← get).holes.length == mark then
     askAt place s!"a path of {f.name} that gives no answer"
   modify fun s => { s with
-    known := before.known, sure := before.sure, seen := before.seen, lifted := [], answer := none, inside := false, step := none, arrays := [], stale := []
-    bound := [], marks := [], consts := [] }
+    known := before.known, sure := before.sure, seen := before.seen, lifted := [], answer := none, inside := false, step := none, arrays := before.arrays, stale := []
+    bound := [], marks := [], consts := before.consts }
   return { f with body := settled true body }
 
 /-- `f` among the functions that a call can reach. -/
 def entered (f : Function) : Read Unit := modify fun s =>
   { s with functions := s.functions.filter (·.name != f.name) ++ [f] }
+
+/-- 1 where the value needs no run, as C asks of a first value outside a function (C11 6.7.9 paragraph 4). -/
+def fixedValue (e : Expr) : Bool := (Expr.names e).isEmpty && !Expr.calling e && !holds e
+where
+  holds : Expr → Bool
+    | .at_ .. | .ref .. | .length _ => true
+    | .var .. | .num .. | .none | .post .. => false
+    | .bin _ _ l r | .cmp _ _ l r | .both l r | .either l r | .arg l r => holds l || holds r
+    | .un _ _ l | .cast _ l | .unless l | .call _ _ l | .assign _ _ l => holds l
+    | .pick _ t a b => holds t || holds a || holds b
+
+/-- One variable outside the functions as a statement of `statics`. An array there has zeros where C gives it no values, and
+no size and no value needs a run. None where the statement makes none. -/
+def fileVariable : Program → Option Program
+  | .marks ws rest => (fileVariable rest).map (.marks ws)
+  | .set t x e .done | .bind t x e .done => if fixedValue e then some (.bind t x e .done) else none
+  | .array t x sizes first rest =>
+    let first := if first == .none then .arg (.num t 0) .none else first
+    if fixedValue sizes && fixedValue first && (rest == .done || rest == .clear t x 0 .done) then some (.array t x sizes first .done) else none
+  | _ => none
+
+/-- `made` among the variables outside the functions, which each function after it has. -/
+def filed (x : String) (made : Program) : Read Unit := modify fun s =>
+  { s with statics := s.statics.append made, shared := if made.sets.isEmpty then s.shared else x :: s.shared }
+
+/-- The declarators of variables outside the functions of C, with the bridge words `marks` before their type. -/
+def fileVariables (forms : Forms) (functions : List Function) (main : Option Program) (marks : List String) (t : Ty) (placed : List Placed) :
+    Read Bool := do
+  for one in pieces "," placed do
+    let ⟨.name x, place⟩ :: rest := one | return false
+    -- a function before it that has a variable with its name would take this one in its place
+    let taken := functions.any fun f => f.parameters.any (·.name == x) || f.body.sets.any (·.1 == x) || f.body.makes.contains x
+    if taken || (main.map fun p => p.sets.any (·.1 == x) || p.makes.contains x).getD false then
+      askAt place s!"a second {x} where another one has its name"
+      return false
+    if !fair x then
+      askAt place s!"{x}, which is no name of a variable in each language"
+      return false
+    let state ← get
+    if state.seen.contains x then
+      -- a declaration again of the same variable changes nothing
+      if rest.isEmpty && state.known.lookup x == some t then continue
+      askAt place s!"a second {x} where the first is in scope"
+      return false
+    match rest with
+    | ⟨.mark "[", _⟩ :: _ =>
+      if marks.contains "external_linkage" then return false
+      let some (made, []) ← arrayC forms marks t x rest | return false
+      let some made := fileVariable made | return false
+      filed x made
+    | [] =>
+      if marks.contains "external_linkage" then return false
+      give false x t
+      filed x (underMarks marks (.bind t x (.num t 0) .done))
+    | ⟨.mark "=", _⟩ :: value =>
+      let some (raw, []) := expression forms.syntax_ value | return false
+      let some e ← valueAs forms place t raw | return false
+      if !fixedValue e then
+        askAt place s!"a first value of {x} that a run would have to find"
+        return false
+      give false x t
+      filed x (underMarks marks (.bind t x e .done))
+    | _ => return false
+    if marks.contains "const_qualifier" then modify fun s => { s with consts := x :: s.consts }
+  return true
 
 /-- The lines that a source of C can start with. -/
 def includes (language : Language) : List Token :=
@@ -2408,10 +2510,13 @@ partial def partsC (language : Language) (forms : Forms) (functions : List Funct
     partsC language forms functions main
   | _ =>
     if let some head := heads.find? (fun head => bare (placed.take head.length) == head) then
-      modify ({ · with rest := placed.drop head.length, known := [], sure := [], seen := [], lifted := [], arrays := [], stale := [], bound := [], marks := [], consts := [] })
+      modify ({ · with rest := placed.drop head.length, lifted := [], stale := [], bound := [], marks := [] })
+      let file ← get
       let before ← notesBefore place
       let program := before.append (← blockC language forms false)
       let program := program.append (← notesBeside)
+      -- what follows the main program does not have its variables
+      modify ({ · with known := file.known, sure := file.sure, seen := file.seen, arrays := file.arrays, consts := file.consts, lifted := [], stale := [], bound := [], marks := [] })
       if main.isSome then askAt place "a second main"
       return ← partsC language forms functions (some program)
     let (marks, start) := marksAt forms.said unitWords placed
@@ -2444,7 +2549,21 @@ partial def partsC (language : Language) (forms : Forms) (functions : List Funct
             entered whole
             return ← partsC language forms (functions ++ [whole]) main
         | _ => pure ()
-    let _ ← asked forms placed (← get).holes.length
+    -- a variable outside the functions
+    let mark := (← get).holes.length
+    if let some (some t, rest) := answer then
+      let (words, after) := rest.span (·.token != .mark ";")
+      if !after.isEmpty then
+        let before ← get
+        let first ← notesBefore place
+        modify fun s => { s with statics := s.statics.append first }
+        if ← fileVariables forms functions main marks t words then
+          modify ({ · with rest := after.drop 1 })
+          let beside ← notesBeside
+          modify fun s => { s with statics := s.statics.append beside }
+          return ← partsC language forms functions main
+        if (← get).holes.length == mark then set before
+    let _ ← asked forms placed mark
     partsC language forms functions main
 
 def sourceC (language : Language) (forms : Forms) : Read Source := do
@@ -2456,7 +2575,7 @@ def sourceC (language : Language) (forms : Forms) : Read Source := do
   modify ({ · with rest := placed.filter (fun p => !isLine p), notes := notes })
   let (functions, main) ← partsC language forms [] none
   if main.isNone && (← get).holes.isEmpty then askAt 1 "a source with no main"
-  return ⟨functions, main.getD .done, top⟩
+  return ⟨functions, main.getD .done, top, settled false (← get).statics⟩
 
 /-! ### The statements of Python -/
 
@@ -2698,7 +2817,7 @@ partial def rangePython (language : Language) (forms : Forms) (place : Nat) (not
       -- the body cannot give the variable a value that the next turn reads
       modify fun s => { s with consts := x :: s.consts }
       let inner ← looped .done (blockPython language forms true body)
-      if !steady x last inner then
+      if !steady (← get).shared x last inner then
         askAt place s!"a range whose end the loop of {x} can change, where Python reads it once"
         return none
       return some (.for_ first (.cmp .lt t (.var t x) last) (oneMore t x) inner .done)
@@ -2946,6 +3065,38 @@ def nested (words : List Placed) : Nat :=
     | .mark ")" | .mark "]" => (depth - 1, most)
     | _ => (depth, most)) (0, 0)).2
 
+/-- The note after the variables of a file with no function, since nothing else ends them. -/
+def noteOfFile (language : Language) : String := "typing.Annotated[None, " ++ (rowOf language "file_variable").side.word ++ "]"
+
+/-- A line that makes a variable outside the functions of Python. -/
+def fileLine (language : Language) (forms : Forms) (line : Line) : Read (Option (String × Program)) := do
+  let place := placeOf line.words
+  let ⟨.name x, _⟩ :: rest := line.words | return none
+  let made : Option Program ← match rest with
+    | ⟨.mark ":", _⟩ :: note =>
+      let (note, marks) := unwrapped forms.said note
+      match typeAt forms.syntax_.types note with
+      | some (t, ⟨.mark "=", _⟩ :: words) =>
+        if (← get).seen.contains x then pure none
+        else match expression forms.syntax_ words with
+          | some (raw, []) => match ← valueAs forms place t raw with
+            | some e =>
+              give false x t
+              if marks.contains "const_qualifier" then modify fun s => { s with consts := x :: s.consts }
+              pure (some (underMarks marks (.bind t x e .done)))
+            | none => pure none
+          | _ => pure none
+      | _ => match ← simplePython language forms false line.words with
+        | some (program, []) => pure (some program)
+        | _ => pure none
+    | ⟨.mark "=", _⟩ :: _ =>
+      if (← get).seen.contains x then pure none
+      else match ← simplePython language forms false line.words with
+        | some (program, []) => pure (some program)
+        | _ => pure none
+    | _ => pure none
+  return (made.bind fileVariable).map (x, ·)
+
 def sourcePython (language : Language) (forms : Forms) (text : String) : Read Source := do
   let (code, notes) := parted forms.remarks 1 true 0 false (text.replace "\r" "").toList
   let lines := linesOf (String.ofList code)
@@ -2973,6 +3124,25 @@ def sourcePython (language : Language) (forms : Forms) (text : String) : Read So
   for line in lines do
     if nested line.words > 199 || line.margin > 396 then
       askAt (placeOf line.words) "a line with more parts in each other than Python reads"
+  -- the variables outside the functions end at the note after them, or at the first function
+  let isMark := fun (l : Line) => l.margin == 0 && bare l.words == bare (tokensOf true (noteOfFile language))
+  let isHead := fun (l : Line) => l.margin == 0 && (l.words.head?.map (·.token)) == some (.name "def")
+  let (region, lines) :=
+    if lines.any isMark then (lines.takeWhile (!isMark ·), (lines.dropWhile (!isMark ·)).drop 1)
+    else if lines.any isHead then
+      let (region, others) := lines.span (!isHead ·)
+      -- the comment right before a function belongs to it
+      let own := (region.reverse.takeWhile fun l => match l.words with | [⟨.note beside _, _⟩] => !beside | _ => false).reverse
+      (region.take (region.length - own.length), own ++ others)
+    else ([], lines)
+  for line in region do
+    if let [⟨.note beside t, _⟩] := line.words then
+      modify fun s => { s with statics := s.statics.append (.note beside t .done) }
+    else
+      let mark := (← get).holes.length
+      match ← fileLine language forms line with
+      | some (x, made) => filed x made
+      | none => if (← get).holes.length == mark then askAt (placeOf line.words) (wordsOf (line.words.take 24))
   -- the heads come first, since a function can call one after it
   let rec parts : Nat → List Line → List (List Line × Line × List Line) × List Line
     | 0, lines => ([], lines)
@@ -3003,6 +3173,16 @@ def sourcePython (language : Language) (forms : Forms) (text : String) : Read So
   for (f, line, body) in heads do
     -- the line that makes a chain of a function with no other call in it
     let (before, code) := body.span (·.note)
+    -- the variables of the file that the function changes
+    let (globals, code) : Option (List String) × List Line := match code with
+      | ⟨_, ⟨.name "global", _⟩ :: words⟩ :: rest =>
+        (some ((pieces "," words).map fun one => match one with | [⟨.name x, _⟩] => x | _ => ""), rest)
+      | code => (none, code)
+    let named := globals.getD []
+    let shared := (← get).shared
+    if named.any (!shared.contains ·) then askAt (placeOf line.words) s!"a global of {f.name} that the file does not make before it"
+    modify ({ · with foreign := shared.filter (!named.contains ·) })
+    let body := if globals.isSome then before ++ code else body
     let body := match code with
       | ⟨_, [⟨.name "yield", _⟩, ⟨.name "from", _⟩, ⟨.mark "(", _⟩, ⟨.mark ")", _⟩]⟩ :: rest => before ++ rest
       | _ => body
@@ -3010,37 +3190,11 @@ def sourcePython (language : Language) (forms : Forms) (text : String) : Read So
     let whole ← bodied (placeOf line.words) f (blockPython language forms false body)
     entered whole
     made := made ++ [whole]
-  modify ({ · with known := [], sure := [], seen := [], lifted := [], arrays := [], stale := [], bound := [], marks := [], consts := [] })
+  modify ({ · with lifted := [], stale := [], bound := [], marks := [], foreign := [] })
   let main ← blockPython language forms false main
-  return ⟨made, settled false main, top⟩
+  return ⟨made, settled false main, top, settled false (← get).statics⟩
 
 /-! ### What both languages ask of a whole source -/
-
-def Expr.calls : Expr → List String
-  | .call _ f args => f :: Expr.calls args
-  | .assign _ _ e => Expr.calls e
-  | .post .. => []
-  | .var .. | .num .. | .none | .ref .. | .length _ => []
-  | .bin _ _ l r | .cmp _ _ l r | .both l r | .either l r | .arg l r => Expr.calls l ++ Expr.calls r
-  | .un _ _ l | .cast _ l | .unless l | .at_ _ _ l => Expr.calls l
-  | .pick _ t a b => Expr.calls t ++ Expr.calls a ++ Expr.calls b
-
-/-- The parts of a program that run in an order: each expression, and each function that a statement calls. The parts of
-one statement whose order C does not give are the two sides of an `arg`. -/
-def Program.parts : Program → List (Option String × Expr)
-  | .done => []
-  | .set _ _ e rest | .bind _ _ e rest | .update _ _ e rest | .out e rest | .ret e rest | .quit e rest => (none, e) :: Program.parts rest
-  | .act f args rest => (some f, args) :: Program.parts rest
-  | .store _ _ i e rest => (none, .arg i (.arg e .none)) :: Program.parts rest
-  | .array _ _ n first rest => (none, .arg n first) :: Program.parts rest
-  | .branch t yes no rest => (none, t) :: (Program.parts yes ++ Program.parts no ++ Program.parts rest)
-  | .loop t body rest => (none, t) :: (Program.parts body ++ Program.parts rest)
-  | .for_ first t step body rest => Program.parts first ++ (none, t) :: (Program.parts step ++ Program.parts body ++ Program.parts rest)
-  | .text _ rest | .leave rest | .stop rest | .next rest | .clear _ _ _ rest | .abort rest | .declare _ _ rest
-  | .marks _ rest | .note _ _ rest => Program.parts rest
-
-/-- The functions that a program calls. -/
-def Program.calls (p : Program) : List String := (Program.parts p).flatMap fun (f, e) => f.toList ++ Expr.calls e
 
 /-- Each variable that a statement gives a value while its own expression changes it too, and each clash in an expression. -/
 partial def Program.clashes (p : Program) : List String :=
@@ -3076,39 +3230,43 @@ partial def callers (calls : List (String × List String)) (found : Std.HashSet 
 
 /-- The functions that a caller sees past their answers, and those that call one. -/
 def writers (source : Source) : Std.HashSet String :=
-  let direct := (source.functions.filter fun f => Program.shows ((f.parameters.filter (·.array)).map (·.name)) f.body).map (·.name)
+  let direct := (source.functions.filter fun f => Program.shows ((f.parameters.filter (·.array)).map (·.name) ++ source.statics.makes) f.body ||
+    (Program.changes f.body).any source.shares).map (·.name)
   callers (source.functions.map fun f => (f.name, Program.calls f.body)) (Std.HashSet.ofList direct)
 
 /-- 1 where the value of the expression can depend on what a call does. -/
-def Expr.touched : Expr → Bool
-  | .assign _ _ e => Expr.touched e
-  | .post .. => false
+def Expr.touched (shared : List String) : Expr → Bool
+  | .assign _ x e => shared.contains x || Expr.touched shared e
+  | .post _ _ x | .var _ x => shared.contains x
   | .call .. | .at_ .. => true
-  | .var .. | .num .. | .none | .ref .. | .length _ => false
-  | .bin _ _ l r | .cmp _ _ l r | .both l r | .either l r | .arg l r => Expr.touched l || Expr.touched r
-  | .un _ _ l | .cast _ l | .unless l => Expr.touched l
-  | .pick _ t a b => Expr.touched t || Expr.touched a || Expr.touched b
+  | .num .. | .none | .ref .. | .length _ => false
+  | .bin _ _ l r | .cmp _ _ l r | .both l r | .either l r | .arg l r => Expr.touched shared l || Expr.touched shared r
+  | .un _ _ l | .cast _ l | .unless l => Expr.touched shared l
+  | .pick _ t a b => Expr.touched shared t || Expr.touched shared a || Expr.touched shared b
 
-/-- 1 where one side of an operator holds a call of `writers`, and the other side can depend on it. -/
-def Expr.mixed (writers : Std.HashSet String) : Expr → Bool
-  | .assign _ _ e => Expr.mixed writers e
+/-- 1 where one side of an operator holds a call of `writers`, and the other side can depend on it. So it is where
+one side changes a variable of `shared`, and the other side holds a call. -/
+def Expr.mixed (shared : List String) (writers : Std.HashSet String) : Expr → Bool
+  | .assign _ _ e => Expr.mixed shared writers e
   | .post .. => false
   | .bin _ _ l r | .cmp _ _ l r | .arg l r =>
     let writes := fun (e : Expr) => (Expr.calls e).any writers.contains
-    (writes l && Expr.touched r) || (Expr.touched l && writes r) || Expr.mixed writers l || Expr.mixed writers r
-  | .both l r | .either l r => Expr.mixed writers l || Expr.mixed writers r
-  | .un _ _ l | .cast _ l | .unless l | .at_ _ _ l | .call _ _ l => Expr.mixed writers l
-  | .pick _ t a b => Expr.mixed writers t || Expr.mixed writers a || Expr.mixed writers b
+    let changes := fun (e : Expr) => (Expr.changed e).any shared.contains
+    (changes l && !(Expr.calls r).isEmpty) || (changes r && !(Expr.calls l).isEmpty) ||
+      (writes l && Expr.touched shared r) || (Expr.touched shared l && writes r) || Expr.mixed shared writers l || Expr.mixed shared writers r
+  | .both l r | .either l r => Expr.mixed shared writers l || Expr.mixed shared writers r
+  | .un _ _ l | .cast _ l | .unless l | .at_ _ _ l | .call _ _ l => Expr.mixed shared writers l
+  | .pick _ t a b => Expr.mixed shared writers t || Expr.mixed shared writers a || Expr.mixed shared writers b
   | .var .. | .num .. | .none | .ref .. | .length _ => false
 
 /-- The questions of a whole source. C does not give the order of two calls in one expression, and Python does. The
 two runs thus differ where one of the calls does more than give its answer. A name also belongs to one thing alone. -/
 def whole (source : Source) : List String :=
   let writers := writers source
-  let programs := source.main :: source.functions.map (·.body)
+  let programs := source.statics :: source.main :: source.functions.map (·.body)
   let names := source.functions.map (·.name)
-  let mixed := (programs.flatMap Program.parts).filter fun part => Expr.mixed writers part.2
-  let variables := source.main.sets.map (·.1) ++ source.functions.flatMap (fun f => f.parameters.map (·.name) ++ f.body.sets.map (·.1))
+  let mixed := (programs.flatMap Program.parts).filter fun part => Expr.mixed (source.shared.map (·.1)) writers part.2
+  let variables := source.shared.map (·.1) ++ source.statics.makes ++ source.main.sets.map (·.1) ++ source.functions.flatMap (fun f => f.parameters.map (·.name) ++ f.body.sets.map (·.1))
   let absent := (programs.flatMap Program.calls).eraseDups.filter fun f => !names.contains f
   (absent.map fun f => s!"the function {f}, which the source declares and does not hold") ++
     (mixed.map fun part => s!"two calls in one expression where one does more than answer: {", ".intercalate (Expr.calls part.2)}") ++
@@ -3302,12 +3460,13 @@ def unbroken (forms : Forms) (e : Expr) (plain : Raw) : Raw :=
   else if nested (tokensOf true plain.shown) ≤ 150 then plain else linked forms e
 
 /-- What the writer needs of a language, and each array of the function with the number of its sizes. `marks` holds the words
-of the declaration that comes next. -/
+of the declaration that comes next, and `shared` the variables outside the functions. -/
 structure Writer where
   language : Language
   forms : Forms
   arrays : List (String × Nat) := []
   marks : List String := []
+  shared : List String := []
 
 def Writer.block (w : Writer) : Bool := w.language.layout.block
 def Writer.value (w : Writer) (e : Expr) : Raw := if w.block then unbroken w.forms e (rawPython w.forms e) else rawC w.forms e
@@ -3473,7 +3632,7 @@ partial def linesFrom (w : Writer) (margin : String) : Program → List String �
       | _ => []
     let known := bound_ first ++ known
     let whole := if w.block then
-        match rangeOf first t step body with
+        match rangeOf w.shared first t step body with
         | some (type, x, start, last) =>
           let (inner, _) := linesFrom w deeper body known
           let last := (w.value last).shown
@@ -3578,56 +3737,66 @@ def chainsOf (functions : List Function) : List String :=
   else if depth.fold (fun most _ n => max most n) 0 ≤ 400 then [] else own
 
 /-- 1 where a program can come to a step that C gives no value. -/
-def Program.stopping : Program → Bool
+def Program.stopping (shared : List String) : Program → Bool
   | .done => false
   | .declare .. => true
-  | .set _ _ e rest | .bind _ _ e rest | .out e rest | .act _ e rest | .ret e rest | .quit e rest => !(Expr.stopping [] e).isEmpty || Program.stopping rest
-  | .update op x e rest => !(Expr.stopping [] (.bin op .word (.var .word x) e)).isEmpty || Program.stopping rest
+  | .set _ _ e rest | .bind _ _ e rest | .out e rest | .act _ e rest | .ret e rest | .quit e rest => !(Expr.stopping [] e).isEmpty || Program.stopping shared rest
+  | .update op x e rest => !(Expr.stopping [] (.bin op .word (.var .word x) e)).isEmpty || Program.stopping shared rest
   | .store .. => true
   | .array _ _ sizes first rest =>
-    first == .none || (argumentsOf sizes).any (fun size => (constant size).isNone) || !(Expr.stopping [] first).isEmpty || Program.stopping rest
-  | .branch t yes no rest => !(Expr.stopping [] t).isEmpty || Program.stopping yes || Program.stopping no || Program.stopping rest
-  | .loop t body rest => !(Expr.stopping [] t).isEmpty || Program.stopping body || Program.stopping rest
+    first == .none || (argumentsOf sizes).any (fun size => (constant size).isNone) || !(Expr.stopping [] first).isEmpty || Program.stopping shared rest
+  | .branch t yes no rest => !(Expr.stopping [] t).isEmpty || Program.stopping shared yes || Program.stopping shared no || Program.stopping shared rest
+  | .loop t body rest => !(Expr.stopping [] t).isEmpty || Program.stopping shared body || Program.stopping shared rest
   | .for_ first t step body rest =>
     -- the step of a range always fits
-    Program.stopping first || !(Expr.stopping [] t).isEmpty || ((rangeOf first t step body).isNone && Program.stopping step) ||
-      Program.stopping body || Program.stopping rest
-  | .text _ rest | .leave rest | .stop rest | .next rest | .clear _ _ _ rest | .abort rest | .marks _ rest | .note _ _ rest => Program.stopping rest
+    Program.stopping shared first || !(Expr.stopping [] t).isEmpty || ((rangeOf shared first t step body).isNone && Program.stopping shared step) ||
+      Program.stopping shared body || Program.stopping shared rest
+  | .text _ rest | .leave rest | .stop rest | .next rest | .clear _ _ _ rest | .abort rest | .marks _ rest | .note _ _ rest => Program.stopping shared rest
 
 /-- The canonical source of a program. -/
 def write (language : Language) (source : Source) : String :=
   let forms := { formsOf language with chains := if language.layout.block then chainsOf source.functions else [] }
-  let w : Writer := ⟨language, forms, Program.arrays source.main, []⟩
+  let shared := source.shared.map (·.1)
+  let made := Program.arrays source.statics
+  let w : Writer := ⟨language, forms, made ++ Program.arrays source.main, [], shared⟩
   let whole := fun (lines : List String) => String.join (lines.map (· ++ "\n"))
   let body := fun (margin : String) (f : Function) =>
     let chained := forms.chains.contains f.name
-    let lines := (linesFrom ⟨language, { forms with inChain := chained }, Program.arrays f.body, []⟩ margin f.body (f.parameters.map (·.name))).1
+    let lines := (linesFrom ⟨language, { forms with inChain := chained }, made ++ Program.arrays f.body, [], shared⟩ margin f.body (f.parameters.map (·.name) ++ shared)).1
+    -- a function of Python names each variable of the file that it changes
+    let changed := if w.block then ((Program.changes f.body).filter shared.contains).eraseDups else []
+    let lines := if changed.isEmpty then lines else
+      let (head, rest) := lines.span fun line => line.toList.head? == some besideSign
+      head ++ (margin ++ "global " ++ ", ".intercalate changed) :: rest
     if chained && !(Program.calls f.body).any forms.chains.contains then
       -- a comment at the end of the head stays there
-      let (head, rest) := lines.span fun line => line.toList.head? == some besideSign
+      let (head, rest) := lines.span fun line => line.toList.head? == some besideSign || line.startsWith (margin ++ "global ")
       head ++ (margin ++ "yield from ()") :: rest
     else lines
   let notes := fun (f : Function) => f.notes.map (noteLine w.forms.remarks false "")
   let top := if source.notes.isEmpty then "" else whole (source.notes.map (noteLine w.forms.remarks false "")) ++ "\n"
-  let main := (linesFrom w (if w.block then "" else "    ") source.main []).1
+  let main := (linesFrom w (if w.block then "" else "    ") source.main shared).1
+  let file := joinedLines w.block (linesFrom w "" source.statics []).1
+  let file := if file.isEmpty then "" else whole (file ++ if w.block && source.functions.isEmpty then [noteOfFile language] else []) ++
+    (if w.block && !source.functions.isEmpty then "\n\n" else "\n")
   if w.block then
     let functions := source.functions.map fun f =>
       let lines := body "    " f
       whole (notes f ++ joinedLines true (w.heads f :: if codeIn forms.remarks lines then lines else lines ++ ["    pass"])) ++ "\n\n"
     let main := if main.isEmpty && top != "" then ["pass"] else main
-    let program := String.join functions ++ whole (joinedLines true main)
+    let program := file ++ String.join functions ++ whole (joinedLines true main)
     let uses := fun (word : String) => (program.splitOn word).length != 1
     let classes := uses "U32(" || uses "I32("
     let front := (if forms.chains.isEmpty then [] else [chainText]) ++ (if classes then [classText language .word, classText language .int] else [])
     let modules := ["ctypes", "math", "os", "struct", "sys", "typing"].filter fun module => uses (module ++ ".") || (classes && ["ctypes", "math", "struct"].contains module)
     let program := String.join (front.map (· ++ "\n\n")) ++ program
-    let mark := if (source.main :: source.functions.map (·.body)).any Program.stopping then markText else ""
+    let mark := if (source.statics :: source.main :: source.functions.map (·.body)).any (Program.stopping shared) then markText else ""
     top ++ mark ++ if modules.isEmpty then (if mark == "" then "" else "\n") ++ program
     else (if mark == "" then "" else "\n") ++ whole (modules.map ("import " ++ ·)) ++ (if source.functions.isEmpty && front.isEmpty then "\n" else "\n\n") ++ program
   else
     let functions := source.functions.map fun f => whole (notes f ++ joinedLines false (w.heads f :: "{" :: body "    " f)) ++ "}\n\n"
     let heads := if ahead source.functions then whole (source.functions.map fun f => w.heads f ++ ";") ++ "\n" else ""
-    let program := heads ++ String.join functions ++ language.layout.head ++ "\n{\n" ++ whole (joinedLines false main) ++ "    return 0;\n}\n"
+    let program := file ++ heads ++ String.join functions ++ language.layout.head ++ "\n{\n" ++ whole (joinedLines false main) ++ "    return 0;\n}\n"
     let words := (source.main :: source.functions.map (·.body)).flatMap endings
     top ++ (if (program.splitOn "int32_t").length == 1 then "" else "#include <stdint.h>\n") ++ "#include <stdio.h>\n" ++
       (if words.contains "stopped" then "#include <stdlib.h>\n" else "") ++ (if words.contains "cleared" then "#include <string.h>\n" else "") ++

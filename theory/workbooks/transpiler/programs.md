@@ -94,6 +94,22 @@ The sums in Python have the checks of the table of steps with no value.
 - **An array argument keeps its form.** `int *a` is `ctypes.POINTER(ctypes.c_int32)`, `int a[]` is `ctypes.Array[ctypes.c_int32]`, and `int a[3]` is `ctypes.c_int32 * 3`. C reads the three in the same way (C11 6.7.6.3 p7).
 - **The length of an array**, `sizeof(a) / sizeof(a[0])`, is `a._length_` in Python, and not a number. The bridge word is `array_length`.
 
+## Variables outside the functions
+
+Each function has a variable of the file, and a change of it lasts after the call. The bridge word is `file_variable`.
+
+| C | Python |
+|---|---|
+| `int x = 5;` before the functions | `x: ctypes.c_int32 = 5` before the functions |
+| `int x;`, which starts at 0 | `x: ctypes.c_int32 = 0` |
+| a function that changes `x` | `global x` at its start |
+| a file with variables and no function | the note `typing.Annotated[None, "file"]` after them |
+
+- **The first value needs no run** of the program, as C asks (C11 6.7.9 p4).
+- **C fixes no order** of a read of `x` and a call that changes `x`. `x + f()` and `x += f()` are then questions, and so is `x++ + g()` where a call stands beside a change.
+- **A name inside itself:** a variable of a function with the name of one of the file is a question.
+- **A function of Python with no `global`** that gives `x` a value has another `x`, and it is a question.
+
 ## The program between the languages
 
 A source reads as a program with no text of any language in it. These parts carry the steps above:
@@ -106,6 +122,7 @@ A source reads as a program with no text of any language in it. These parts carr
 | `bin`, `un` | an operator with its type. A signed one has no value where its result does not fit |
 | `clear` | one value in each byte of an array |
 | `for_` | a loop with its start, its test, its step and its body |
+| `statics` | the variables outside the functions, each with its first value |
 | `assign`, `post` | an expression that changes a variable, with the value after or the one before |
 | `note` | a comment, whether it has a sign at each end, and whether it ends the line before it |
 | `marks` | the bridge words of the declaration after it |
@@ -131,6 +148,7 @@ The proofs trust the model of each language in Lean, and they trust the reader. 
 | `moves stops` | each step of the table above, and beside it the last step that has a value |
 | `moves fuzzedge` | random programs close to those steps |
 | `moves fuzz`, `fuzzpy`, `fuzzint`, `fuzzarray`, `deep` | random programs whose steps have values |
+| `moves fuzzfile` | random programs whose functions share variables |
 | `moves fuzzstep` | random programs whose expressions change variables |
 | `moves fuzznote` | random programs with comments in each kind of place, and with the words of a declaration |
 | `moves torture`, `transcoder`, `delight` | sources from outside the project, as they are |
@@ -157,4 +175,4 @@ Each comment must be in the target and in the C of the way back, character for c
 
 3. **A step of an element as a value.** `y = a[i]++` is a question, since the forms of Python take a variable alone. So is the first size of an argument that runs an expression, as in `int a[i++]`.
 
-4. **Types of another width.** `char`, `short`, `long`, structures, other pointers and variables outside a function are questions.
+4. **Types of another width.** `char`, `short`, `long`, structures and other pointers are questions.
