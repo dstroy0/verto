@@ -126,7 +126,7 @@ def torture():
 
 
 def fuzzarray(count, seed):
-    """Random programs of C with arrays: fixed and variable sizes, two sizes, arrays as arguments, and memset."""
+    """Random programs of C with arrays: fixed and variable sizes, one size to four sizes, arrays as arguments, and memset."""
     for at in range(count):
         dice = random.Random("array %d %d" % (seed, at))
         size = dice.randrange(3, 9)
@@ -169,6 +169,12 @@ def fuzzarray(count, seed):
             else:
                 lines.append('    printf("%%d\\n", sum(%s, n) %% 1009);' % dice.choice(["a", "v"]))
             lines.append('    printf("%%d\\n", %s);' % element())
+        sizes = [dice.randrange(1, 4) for _ in range(dice.choice([3, 3, 4]))]
+        place = lambda: "".join("[%s]" % dice.choice([str(dice.randrange(s)), "k %% %d" % s]) for s in sizes)
+        lines.append("    unsigned q%s;" % "".join("[%d]" % s for s in sizes))
+        for _ in range(2):
+            lines += ["    memset(q, %d, sizeof(q));" % dice.choice([0, 1, 127, 255]), "    q%s += %du;" % (place(), dice.choice(EDGES))]
+            lines += ['    printf("%%u\\n", q%s);' % place() for _ in range(3)]
         lines += ["    for (int i = 0; i < (int)(sizeof(a) / sizeof(a[0])); i++)", '        printf("%d\\n", a[i]);',
                   "    for (int i = 0; i < %d; i++)" % rows, "        for (int j = 0; j < %d; j++)" % columns, '            printf("%u\\n", m[i][j]);',
                   "    return %d;" % dice.choice([0, 0, 7]), "}"]
@@ -637,6 +643,8 @@ VALUE = {
     'set_late': 'int x; if (id(1)) x = 4; printf("%d\\n", x);',
     'unset_filled': 'int a[2][3]; memset(a, 255, sizeof(a)); printf("%d\\n", a[id(1)][2]);',
     'unset_zeros': 'int n = id(3); int a[n][n + 1]; memset(a, 0, sizeof(a)); a[2][3] = 7; printf("%d\\n", a[id(2)][3] + a[0][0]);',
+    'unset_filled_three': 'unsigned a[2][3][4]; memset(a, 1, sizeof(a)); a[id(1)][2][3] = 7; printf("%u\\n", a[1][2][3] + a[0][2][3]);',
+    'filled_again_four': 'int a[2][1][2][3]; memset(a, 0, sizeof(a)); a[1][0][1][2] = 5; printf("%d\\n", a[1][0][id(1)][2]); memset(a, 255, sizeof(a)); printf("%d\\n", a[1][0][id(1)][2]);',
     'row_of_one': 'int a[3][1] = {{4}, {5}}; printf("%d\\n", a[id(1)][0] + a[2][0]);',
     'add_top': 'int a = id(2147483646); printf("%d\\n", a + 1);',
     'wrap_words': 'int a = id(2147483647); printf("%d\\n", (int)((unsigned)a + 1u));',

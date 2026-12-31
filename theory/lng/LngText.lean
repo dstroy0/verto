@@ -1951,7 +1951,8 @@ program's, since a program can have a variable `len`. -/
 def fillText (x value : String) : Nat → String
   | 0 => value
   | 1 => s!"({value},) * {x}._length_"
-  | depth + 1 => s!"*[({fillText "row" value depth}{if depth == 1 then "" else ","}) for row in {x}],"
+  -- the text of a row with rows in it ends with the comma that makes it a group
+  | depth + 1 => s!"*[({fillText "row" value depth}) for row in {x}],"
 
 /-- The statement that gives each element of `x` one value. -/
 def fillLine (x : String) (value : Int) (depth : Nat) : String :=

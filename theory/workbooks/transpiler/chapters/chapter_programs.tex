@@ -342,13 +342,15 @@ Each choice copies code that is there:
 
 {\small
 \setlength{\tabcolsep}{6pt}
-\begin{longtable}{>{\RaggedRight\arraybackslash}p{\dimexpr0.4602\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.5398\linewidth-2\tabcolsep\relax}}
+\begin{longtable}{>{\RaggedRight\arraybackslash}p{\dimexpr0.4679\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.5321\linewidth-2\tabcolsep\relax}}
 \toprule
 choice & the file that it copies \\
 \midrule
 \endhead
 the pool opens with the program, and a table goes into one cell at its count & \texttt{src/\allowbreak{}lng/\allowbreak{}lng.\allowbreak{}c}, \texttt{lng\_\allowbreak{}table\_\allowbreak{}read} \\
 a count, a cell at that count, a fill, and a refusal past it & arto, \texttt{includes/\allowbreak{}compute/\allowbreak{}entry/\allowbreak{}entry\_\allowbreak{}listing.\allowbreak{}c}, \texttt{entry\_\allowbreak{}listing} \\
+a source goes into one cell at the size of its file & base, \texttt{qry\_\allowbreak{}member\_\allowbreak{}files.\allowbreak{}c}, \texttt{qry\_\allowbreak{}member\_\allowbreak{}file\_\allowbreak{}blob\_\allowbreak{}at} \\
+the tokens and the comments: a count, one cell of fixed records, a fill, and a refusal past it & arto, \texttt{entry\_\allowbreak{}listing.\allowbreak{}c}, \texttt{entry\_\allowbreak{}listing} \\
 the search of a sorted table by halves & arto, \texttt{ui/\allowbreak{}arto/\allowbreak{}arto.\allowbreak{}c}, \texttt{platform\_\allowbreak{}sorted\_\allowbreak{}found} \\
 a temporary cell that goes back before the call returns & tabvla, \texttt{src/\allowbreak{}cli/\allowbreak{}code/\allowbreak{}symbols.\allowbreak{}c} \\
 a text of one call, and a text that grows & LStar, \texttt{identity\_\allowbreak{}internal.\allowbreak{}h}, \texttt{identity\_\allowbreak{}text\_\allowbreak{}begun} and \texttt{identity\_\allowbreak{}movable\_\allowbreak{}begun} \\
@@ -375,6 +377,8 @@ step & what it gives & what the oracle compares \\
 }
 
 The Lean program stays in use until step 6 has no difference. The comparison is a suite of its own, and it runs in CI on each system.
+
+\texttt{src/\allowbreak{}lng/\allowbreak{}lng\_\allowbreak{}move.\allowbreak{}c} is the C program, and \texttt{lng\_\allowbreak{}source.\allowbreak{}c} is its reader of tokens and comments. \texttt{theory/\allowbreak{}lng/\allowbreak{}Lng\allowbreak{}Oracle\allowbreak{}Main.\allowbreak{}lean} prints the same list from the Lean code. \texttt{harness.\allowbreak{}py same tokens} runs both over each source and compares the bytes.
 
 \section{\texorpdfstring{Open}{Open}}
 
