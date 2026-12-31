@@ -36,6 +36,8 @@ UNITS = {"scan_avx512.c": ("x86_64", ["-mavx512f", "-mavx512bw"]), "scan_neon.c"
 # the names that each program gives: its entry, what its build bundles, its owners and its settings
 GIVEN = re.compile(r"program_main|bundled_\w+|platform_place_\w+")
 
+COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/", re.S)
+
 # The calls of macOS that its sources make through libSystem. A header of these parts uses each word for a call of its own
 SYSTEM = {"darwin": {"open", "close", "read", "write"}}
 
@@ -57,13 +59,14 @@ def sources(target):
 
 
 def declared():
+    """Each word before a parenthesis in the headers of the parts. The words of a comment declare nothing."""
     names = set()
     for part in PARTS:
         for at, _, files in os.walk(os.path.join(part, "includes")):
             for name in files:
                 if name.endswith(".h"):
                     with open(os.path.join(at, name), encoding="utf-8", errors="replace") as handle:
-                        names |= set(re.findall(r"\b([a-z]\w+)\s*\(", handle.read()))
+                        names |= set(re.findall(r"\b([a-z]\w+)\s*\(", COMMENT.sub(" ", handle.read())))
     return names
 
 
