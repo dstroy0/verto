@@ -59,3 +59,6 @@ jobs:
 
       - name: The tokens and the comments of each source
         run: python utils/test/harness.py same tokens --count 200
+
+      - name: The expression that starts at each token
+        run: python utils/test/harness.py same expressions --count 60

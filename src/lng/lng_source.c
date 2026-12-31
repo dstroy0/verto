@@ -33,7 +33,7 @@ void lng_source_table(const char *path, LngTable *table)
 }
 
 // the path of the table `<language><name>` in `folder` read into `table`
-static void source_table_named(const char *folder, const char *language, const char *name, LngTable *table)
+void lng_source_table_named(const char *folder, const char *language, const char *name, LngTable *table)
 {
     LngPath path;
     VerbaLinea line = mmgr_line_over(path.text, EMBED_SIZEOF(path.text));
@@ -45,16 +45,21 @@ static void source_table_named(const char *folder, const char *language, const c
     lng_source_table(path.text, table);
 }
 
-// The cell under `column` of the first row of `table` whose cell under `key` is `value`. The run ends where no row is
-static const char *source_cell(const LngTable *table, const char *key, const char *value, const char *column)
+const char *lng_source_cell_or_none(const LngTable *table, const char *key, const char *value, const char *column)
 {
     unsigned int count = 0u;
     const unsigned int *const rows = lng_rows_of(table, key, value, &count);
-    if (count == 0u)
+    return (count != 0u) ? lng_cell_or_none(table, rows[0], column) : "";
+}
+
+const char *lng_source_cell(const LngTable *table, const char *key, const char *value, const char *column)
+{
+    const char *const cell = lng_source_cell_or_none(table, key, value, column);
+    if (cell[0] == '\0')
     {
-        lng_refused("a table lacks a row that the transpiler reads");
+        lng_refused("a table lacks a cell that the transpiler reads");
     }
-    return lng_cell_or_none(table, rows[0], column);
+    return cell;
 }
 
 // `length` bytes at `from` as the sign `to`, terminated
@@ -72,15 +77,15 @@ void lng_signs_read(const char *folder, const char *language, LngSigns *signs)
 {
     *signs = (LngSigns){0};
     LngTable table = {0};
-    source_table_named(folder, language, "_text.tsv", &table);
-    signs->block = lng_same(source_cell(&table, "part", "block", "text"), "1");
+    lng_source_table_named(folder, language, "_text.tsv", &table);
+    signs->block = lng_same(lng_source_cell(&table, "part", "block", "text"), "1");
     lng_table_free(&table);
 
-    source_table_named(folder, language, "_lng.tsv", &table);
-    const char *const line = source_cell(&table, "transpiler", "step_note", "word");
+    lng_source_table_named(folder, language, "_lng.tsv", &table);
+    const char *const line = lng_source_cell(&table, "transpiler", "step_note", "word");
     sign_set(signs->line, line, lng_length(line));
     // the two signs of the other comment stand in one cell with a space between them
-    const char *const both = source_cell(&table, "transpiler", "program_note", "word");
+    const char *const both = lng_source_cell(&table, "transpiler", "program_note", "word");
     const embed_word first =
         EMBED_CALL(cellul.span_not, CatenaFinitaCfg, .src = both, .cap = PLATFORM_TEXT_TO_TERMINATOR, .other = " ");
     sign_set(signs->open, both, first);
@@ -88,7 +93,7 @@ void lng_signs_read(const char *folder, const char *language, LngSigns *signs)
     sign_set(signs->close, last, lng_length(last));
     lng_table_free(&table);
 
-    source_table_named(folder, "", "mark.tsv", &table);
+    lng_source_table_named(folder, "", "mark.tsv", &table);
     for (unsigned int row = 0u; row < table.rows; row += 1u)
     {
         const char *const mark = lng_cell_or_none(&table, row, "mark");
@@ -465,6 +470,14 @@ static void *source_kept(unsigned long long bytes)
     return lng_taken(platform_cell_taken(bytes, platform_place_g_program_owner, PLATFORM_TIER_PERSISTENT));
 }
 
+// the tokens of the code of `source`, counted, then in one cell at that count
+static void source_tokens_kept(LngSource *source, const LngSigns *signs)
+{
+    source->tokens = source_tokens(source, signs, EMBED_NULL, 0u);
+    source->token = (LngToken *)source_kept(((unsigned long long)source->tokens + 1ULL) * EMBED_SIZEOF(LngToken));
+    (void)source_tokens(source, signs, source->token, source->tokens);
+}
+
 void lng_source_read(const char *path, const LngSigns *signs, LngSource *source)
 {
     *source = (LngSource){0};
@@ -498,10 +511,16 @@ void lng_source_read(const char *path, const LngSigns *signs, LngSource *source)
     const unsigned int comments = source->comments;
     (void)source_parted(source, signs, source->code, source->comment, comments, &source->comments);
     source->code[source->code_bytes] = '\0';
+    source_tokens_kept(source, signs);
+}
 
-    source->tokens = source_tokens(source, signs, EMBED_NULL, 0u);
-    source->token = (LngToken *)source_kept(((unsigned long long)source->tokens + 1ULL) * EMBED_SIZEOF(LngToken));
-    (void)source_tokens(source, signs, source->token, source->tokens);
+void lng_text_read(const char *text, const LngSigns *signs, LngSource *source)
+{
+    const embed_word bytes = lng_length(text);
+    *source = (LngSource){.code_bytes = bytes};
+    source->code = (char *)source_kept((unsigned long long)bytes + 1ULL);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = source->code, .src = text, .bytes = bytes + 1u);
+    source_tokens_kept(source, signs);
 }
 
 void lng_source_free(LngSource *source)

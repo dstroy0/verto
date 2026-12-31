@@ -7,6 +7,7 @@
 // Each expectation below comes from a read of its input, and not from a run of the tool. Each check has a clean input
 // it must pass and a broken one it must catch. A check that catches nothing looks the same as a check that cannot
 // catch.
+#include "../../../../src/lng/lng_expression.h"
 #include "../../../../src/lng/lng_internal.h"
 #include "compute/transpiler/transpiler_ladder/transpiler_ladder_calls.h"
 #include "platform/platform.h"
@@ -720,6 +721,17 @@ static int refusal_run(const char *name)
         {
             lng_few_add(&few, "a", 1u);
         }
+    }
+    if (lng_same(name, "room"))
+    {
+        // a reader with no room for a record, over a source with one token
+        static LngGrammar s_grammar;
+        LngSource source;
+        unsigned int node = 0u;
+        lng_grammar_read("src/lng", "c", &s_grammar);
+        lng_text_read("x", &s_grammar.signs, &source);
+        LngReader reader = {.grammar = &s_grammar, .source = &source};
+        (void)lng_expression_read(&reader, &node);
     }
     if (lng_same(name, "suffixes"))
     {

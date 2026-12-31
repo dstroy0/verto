@@ -240,6 +240,7 @@ Each choice copies code that is there:
 | a count, a cell at that count, a fill, and a refusal past it | arto, `includes/compute/entry/entry_listing.c`, `entry_listing` |
 | a source goes into one cell at the size of its file | base, `qry_member_files.c`, `qry_member_file_blob_at` |
 | the tokens and the comments: a count, one cell of fixed records, a fill, and a refusal past it | arto, `entry_listing.c`, `entry_listing` |
+| the words of the reader: one sorted table of fixed records with a count, then a search by halves | `src/lng/lng.c`, `lng_words_settled` and `lng_words_has` |
 | the search of a sorted table by halves | arto, `ui/arto/arto.c`, `platform_sorted_found` |
 | a temporary cell that goes back before the call returns | tabvla, `src/cli/code/symbols.c` |
 | a text of one call, and a text that grows | LStar, `identity_internal.h`, `identity_text_begun` and `identity_movable_begun` |
@@ -259,6 +260,8 @@ Each choice copies code that is there:
 The Lean program stays in use until step 6 has no difference. The comparison is a suite of its own, and it runs in CI on each system.
 
 `src/lng/lng_move.c` is the C program, and `lng_source.c` is its reader of tokens and comments. `theory/lng/LngOracleMain.lean` prints the same list from the Lean code. `harness.py same tokens` runs both over each source and compares the bytes.
+
+`lng_expression.c` is the reader of expressions. Each record of an expression takes one token at least. The count of the tokens is thus the bound of its cell, and the records of the parts stand before the record of the whole. A value of Python with more than one token, as `ctypes.c_int32(left).value`, is a form of the table. The reader walks the tokens of the form beside those of the source. `harness.py same expressions` starts an expression at each token of each source.
 
 ## Open
 

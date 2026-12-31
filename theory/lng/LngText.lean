@@ -787,8 +787,8 @@ partial def tail (syntax_ : Syntax_) (floor : Nat) (left : Raw) (source : List P
 partial def expression (syntax_ : Syntax_) (source : List Placed) : Option (Raw × List Placed) :=
   (binary syntax_ 1 source).bind fun (first, rest) =>
     match rest with
-    | ⟨.mark "?", _⟩ :: rest =>
-      if syntax_.block then none
+    | ⟨.mark "?", at_⟩ :: rest =>
+      if syntax_.block then some (first, ⟨.mark "?", at_⟩ :: rest)
       else match expression syntax_ rest with
         | some (yes, ⟨.mark ":", _⟩ :: rest) => (expression syntax_ rest).map fun (no, after) => (.pick false first yes no, after)
         | _ => none

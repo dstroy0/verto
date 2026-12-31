@@ -76,11 +76,20 @@ extern "C"
     // The table of the file at `path` into `table`. The run ends where the file has no line, or where a row has another
     // count of cells than the head
     void lng_source_table(const char *path, LngTable *table);
+    // the table `<language><name>` in the folder `folder`, into `table` (lng_source_table)
+    void lng_source_table_named(const char *folder, const char *language, const char *name, LngTable *table);
+    // The cell under `column` of the first row of `table` whose cell under `key` is `value`. The run ends where the
+    // table has no such cell, or an empty one
+    const char *lng_source_cell(const LngTable *table, const char *key, const char *value, const char *column);
+    // the same cell, or "" where the table does not have it
+    const char *lng_source_cell_or_none(const LngTable *table, const char *key, const char *value, const char *column);
     // the signs of the language `language` from the tables in the folder `folder`, into `signs`
     void lng_signs_read(const char *folder, const char *language, LngSigns *signs);
     // The source at `path` read through `signs` into `source`. The run ends where the file does not read, or where it
     // holds a byte of 0
     void lng_source_read(const char *path, const LngSigns *signs, LngSource *source);
+    // The tokens of the terminated text `text` into `source`, as those of a form of a table. The text has no comment
+    void lng_text_read(const char *text, const LngSigns *signs, LngSource *source);
     // the cells of `source` given back, and the source zeros again
     void lng_source_free(LngSource *source);
     // The value of the token `token` of `source` put on `line`. A text has each of its escapes read, and a line has no

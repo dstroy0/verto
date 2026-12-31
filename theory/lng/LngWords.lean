@@ -165,7 +165,13 @@ def texts : List (String × List (String × String)) := [
     ("header_types", "#include <stdint.h>"),
     ("header_out", "#include <stdio.h>"),
     ("header_stop", "#include <stdlib.h>"),
-    ("header_clear", "#include <string.h>")
+    ("header_clear", "#include <string.h>"),
+    ("prefix", "- ~ ! ++ --"),
+    ("assign", "= += -= *= /= %= &= |= ^= <<= >>="),
+    ("no_value", "struct not"),
+    ("suffixes_word", "u U"),
+    ("suffixes_wide", "ull ULL uLL Ull llu LLU llU LLu"),
+    ("suffixes_signed_wide", "ll LL")
   ]),
   ("python", [
     ("block", "1"),
@@ -247,7 +253,11 @@ def texts : List (String × List (String × String)) := [
     ("class_two", "    def name(left, right):"),
     ("class_two_back", "    def name(right, left):"),
     ("class_one", "    def name(left):"),
-    ("class_answer", "        return type(form)")
+    ("class_answer", "        return type(form)"),
+    ("prefix", "- ~"),
+    ("prefix_name", "not"),
+    ("compares", "4"),
+    ("ratio", "fractions.Fraction")
   ])]
 
 /-- The loop that runs a chain of calls. -/

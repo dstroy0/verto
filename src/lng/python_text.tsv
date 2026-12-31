@@ -79,3 +79,7 @@ class_two	    def name(left, right):
 class_two_back	    def name(right, left):
 class_one	    def name(left):
 class_answer	        return type(form)
+prefix	- ~
+prefix_name	not
+compares	4
+ratio	fractions.Fraction

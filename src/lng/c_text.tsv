@@ -57,3 +57,9 @@ header_types	#include <stdint.h>
 header_out	#include <stdio.h>
 header_stop	#include <stdlib.h>
 header_clear	#include <string.h>
+prefix	- ~ ! ++ --
+assign	= += -= *= /= %= &= |= ^= <<= >>=
+no_value	struct not
+suffixes_word	u U
+suffixes_wide	ull ULL uLL Ull llu LLU llU LLu
+suffixes_signed_wide	ll LL

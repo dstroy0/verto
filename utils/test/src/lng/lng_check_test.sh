@@ -49,7 +49,7 @@ ARCHIVE="$LNG/.lake/build/lib/Lng_LngLift.a"
 # EXACT_TYPES_PLATFORM_PROGRAM holds flags, sources and libraries in one list. Each flag goes to every compile, each
 # source becomes an object, and each library goes to the link
 flags=(-I "$LEAN_PREFIX/include")
-sources=("$HERE/lng_check_test.c" "$HERE/lng_check_faults.c" "$TOP/src/lng/lng.c" "$TOP/src/lng/lng_lift.c" "$TOP/src/lng/lng_check.c" "$TOP/src/lng/lng_source.c" "$TOP/src/lng/lng_move.c" "${FILE_DEFS_FORMATS[@]}")
+sources=("$HERE/lng_check_test.c" "$HERE/lng_check_faults.c" "$TOP/src/lng/lng.c" "$TOP/src/lng/lng_lift.c" "$TOP/src/lng/lng_check.c" "$TOP/src/lng/lng_source.c" "$TOP/src/lng/lng_expression.c" "$TOP/src/lng/lng_move.c" "${FILE_DEFS_FORMATS[@]}")
 libraries=()
 program=("${EXACT_TYPES_PLATFORM_PROGRAM[@]}")
 at=0
@@ -194,12 +194,14 @@ MOVED="$OUT/lng_move_inputs"
 rm -rf "$MOVED"
 mkdir -p "$MOVED"
 cd "$TOP" || exit 2
-moved() {
-    local language="$1" input="$2" said
-    said="$(printf '%b' "$3")"
+told() {
+    local command="$1" language="$2" input="$3" said
+    said="$(printf '%b' "$4")"
     printf '%b' "$input" > "$MOVED/input"
-    expected - 0 "$said" "$MOVER" tokens src/lng "$language" "$MOVED/input"
+    expected - 0 "$said" "$MOVER" "$command" src/lng "$language" "$MOVED/input"
 }
+moved() { told tokens "$@"; }
+valued() { told expressions "$@"; }
 moved c '' 'end'
 moved c 'a_1 = 0x1F;' 'name\t1\ta_1\nmark\t1\t=\nnumber\t1\t0x1F\nmark\t1\t;\nend'
 moved c 'x <<= 3 < y' 'mark\t1\t<<=\nnumber\t1\t3\nmark\t1\t<\nname\t1\ty'
@@ -222,6 +224,109 @@ moved python '"""a\\' 'text\t1\t\nmark\t1\t"\nname\t1\ta\nmark\t1\t\\\\'
 moved python '"""a \\b' 'text\t1\t\nmark\t1\t"\nname\t1\ta\nmark\t1\t\\\\\nname\t1\tb'
 moved python '"""a"""\n"\\"' 'comment\t1\t1\t0\t1\t1\t0\ta\nmark\t2\t"'
 
+# The reader of expressions: each input with what it prints. Each line has the place of a token, that of the token after its
+# expression, and the records of the expression
+valued c 'a + b * 2u - (c)' 'expression\t0\t9\t n:a n:b d:2:1:2u b:* b:+ n:c b:-\nexpression\t2\t9\t n:b d:2:1:2u b:* n:c b:-\nexpression\t4\t9\t d:2:1:2u n:c b:-\nexpression\t5\t9\t n:c u:-\nexpression\t6\t9\t n:c\nexpression\t7\t8\t n:c\nend'
+valued c 'x = y += 3' 'expression\t0\t5\t n:x n:y d:3:0:3 =:+= =:=\nexpression\t2\t5\t n:y d:3:0:3 =:+=\nexpression\t4\t5\t d:3:0:3\nend'
+valued c 'a ? b : c ? 1 : 2' 'expression\t0\t9\t n:a n:b n:c d:1:0:1 d:2:0:2 p p\nexpression\t2\t3\t n:b\nexpression\t4\t9\t n:c d:1:0:1 d:2:0:2 p\nexpression\t6\t7\t d:1:0:1\nexpression\t8\t9\t d:2:0:2\nend'
+valued c 'a ? b , c' 'expression\t2\t3\t n:b\nexpression\t4\t5\t n:c\nend'
+valued c 'a ? b' 'expression\t2\t3\t n:b\nend'
+valued c 'a ? b : ;' 'expression\t2\t3\t n:b\nend'
+valued c 'a = ;' 'end'
+valued c 'f(a, b,) + g()' 'expression\t0\t11\t n:a n:b c:f:2 c:g:0 b:+\nexpression\t2\t3\t n:a\nexpression\t4\t5\t n:b\nexpression\t8\t11\t c:g:0\nend'
+valued c 'f(a b)' 'expression\t2\t3\t n:a\nexpression\t3\t4\t n:b\nend'
+valued c 'f(a' 'expression\t2\t3\t n:a\nend'
+valued c 'm[i][2] m[1' 'expression\t0\t7\t n:i d:2:0:2 i:m:2\nexpression\t2\t3\t n:i\nexpression\t5\t6\t d:2:0:2\nexpression\t9\t10\t d:1:0:1\nend'
+valued c 'm[)' 'end'
+valued c '(uint32_t)-x++' 'expression\t0\t6\t n:x s:0 u:- t:word\nexpression\t1\t2\t n:uint32_t\nexpression\t3\t6\t n:x s:0 u:-\nexpression\t4\t6\t n:x s:0\nend'
+valued c '(int)y--' 'expression\t0\t5\t n:y s:1 t:signed_word\nexpression\t1\t2\t n:int\nexpression\t3\t5\t n:y s:1\nend'
+valued c '(unsigned long long int)7' 'expression\t0\t7\t d:7:0:7 t:wide\nexpression\t1\t2\t n:unsigned\nexpression\t2\t3\t n:long\nexpression\t3\t4\t n:long\nexpression\t4\t5\t n:int\nexpression\t6\t7\t d:7:0:7\nend'
+valued c '(uint32_t x)' 'expression\t1\t2\t n:uint32_t\nexpression\t2\t3\t n:x\nend'
+valued c '(uint32_t);' 'expression\t1\t2\t n:uint32_t\nend'
+valued c '(a;' 'expression\t1\t2\t n:a\nend'
+valued c '()' 'end'
+valued c '!a ~b ++c' 'expression\t0\t2\t n:a u:!\nexpression\t1\t2\t n:a\nexpression\t2\t5\t n:b s:0 u:~\nexpression\t3\t5\t n:b s:0\nexpression\t4\t6\t n:c u:++\nexpression\t5\t6\t n:c\nend'
+valued c '- ;' 'end'
+valued c '0x7fffffff 0x80000000 0xffffffff 0x100000000 0x8000000000000000' 'expression\t0\t1\t d:2147483647:0:0x7fffffff\nexpression\t1\t2\t d:2147483648:1:0x80000000\nexpression\t2\t3\t d:4294967295:1:0xffffffff\nexpression\t3\t4\t d:4294967296:0:0x100000000\nexpression\t4\t5\t d:9223372036854775808:1:0x8000000000000000\nend'
+valued c '9223372036854775807 9223372036854775808 18446744073709551615ull 18446744073709551616ull' 'expression\t0\t1\t d:9223372036854775807:0:9223372036854775807\nexpression\t2\t3\t d:18446744073709551615:1:18446744073709551615ull\nend'
+valued c '12ll 0xFFll 5U 5l 010 0 0x 0b1 12u3 0xG' 'expression\t0\t1\t d:12:0:12ll\nexpression\t1\t2\t d:255:0:0xFFll\nexpression\t2\t3\t d:5:1:5U\nexpression\t5\t6\t d:0:0:0\nend'
+valued c 'a && b || c' 'expression\t0\t5\t n:a n:b b:&& n:c b:||\nexpression\t2\t5\t n:b n:c b:||\nexpression\t4\t5\t n:c\nend'
+valued c 'a + ;' 'end'
+valued c 'a + * b' 'expression\t3\t4\t n:b\nend'
+valued c 'struct x not' 'expression\t1\t2\t n:x\nend'
+valued c '"text" + 1' 'expression\t2\t3\t d:1:0:1\nend'
+valued c 'yield if else' 'expression\t0\t1\t n:yield\nexpression\t1\t2\t n:if\nexpression\t2\t3\t n:else\nend'
+valued python 'a + b & 3 or c and not d < e' 'expression\t0\t12\t n:a n:b b:+ d:3:1:3 b:& n:c n:d n:e b:< u:not b:and b:or\nexpression\t2\t12\t n:b d:3:1:3 b:& n:c n:d n:e b:< u:not b:and b:or\nexpression\t4\t12\t d:3:1:3 n:c n:d n:e b:< u:not b:and b:or\nexpression\t5\t6\t n:or\nexpression\t6\t12\t n:c n:d n:e b:< u:not b:and\nexpression\t7\t8\t n:and\nexpression\t8\t12\t n:d n:e b:< u:not\nexpression\t9\t12\t n:d n:e b:<\nexpression\t11\t12\t n:e\nend'
+valued python 'a < b < c' 'expression\t2\t5\t n:b n:c b:<\nexpression\t4\t5\t n:c\nend'
+valued python 'a < b == c' 'expression\t2\t5\t n:b n:c b:==\nexpression\t4\t5\t n:c\nend'
+valued python 'a if b else c if d else e' 'expression\t0\t9\t n:a n:b n:c n:d n:e p p\nexpression\t1\t2\t n:if\nexpression\t2\t3\t n:b\nexpression\t3\t4\t n:else\nexpression\t4\t9\t n:c n:d n:e p\nexpression\t5\t6\t n:if\nexpression\t6\t7\t n:d\nexpression\t7\t8\t n:else\nexpression\t8\t9\t n:e\nend'
+valued python 'a if b' 'expression\t1\t2\t n:if\nexpression\t2\t3\t n:b\nend'
+valued python 'a if b else' 'expression\t1\t2\t n:if\nexpression\t2\t3\t n:b\nexpression\t3\t4\t n:else\nend'
+valued python 'not' 'end'
+valued python 'not ;' 'end'
+valued python 'x._length_ + abs(y) - int(a < b) + abs(x, y)' 'expression\t0\t22\t n:x f:length:word:1:x n:y z b:+ n:a n:b b:< a b:- n:x n:y c:abs:2 b:+\nexpression\t2\t22\t n:_length_ n:y z b:+ n:a n:b b:< a b:- n:x n:y c:abs:2 b:+\nexpression\t4\t22\t n:y z n:a n:b b:< a b:- n:x n:y c:abs:2 b:+\nexpression\t5\t22\t n:y n:a n:b b:< a b:- n:x n:y c:abs:2 b:+\nexpression\t6\t7\t n:y\nexpression\t8\t22\t n:a n:b b:< a u:- n:x n:y c:abs:2 b:+\nexpression\t9\t22\t n:a n:b b:< a n:x n:y c:abs:2 b:+\nexpression\t10\t22\t n:a n:b b:< n:x n:y c:abs:2 b:+\nexpression\t11\t14\t n:a n:b b:<\nexpression\t13\t14\t n:b\nexpression\t16\t22\t n:x n:y c:abs:2\nexpression\t18\t19\t n:x\nexpression\t20\t21\t n:y\nend'
+valued python 'U32(5).add(x).neg().mul(1, 2)' 'expression\t2\t3\t d:5:1:5\nexpression\t7\t8\t n:x\nexpression\t14\t20\t d:1:1:1 d:2:1:2 c:mul:2\nexpression\t16\t17\t d:1:1:1\nexpression\t18\t19\t d:2:1:2\nend'
+valued python 'I64(5) U64()' 'expression\t0\t4\t d:5:1:5 k:signed_wide\nexpression\t1\t4\t d:5:1:5\nexpression\t2\t3\t d:5:1:5\nexpression\t4\t7\t c:U64:0\nend'
+valued python '(x := 5)' 'expression\t0\t5\t n:x d:5:1:5 f:set_value:signed_word:2:(\nexpression\t1\t2\t n:x\nexpression\t3\t4\t d:5:1:5\nend'
+valued python '(x := 5' 'expression\t1\t2\t n:x\nexpression\t3\t4\t d:5:1:5\nend'
+valued python '(x := )' 'expression\t1\t2\t n:x\nend'
+valued python '(x, x := x + 1)[0]' 'expression\t0\t12\t n:x n:x d:1:1:1 b:+ f:before:signed_word:2:(\nexpression\t1\t2\t n:x\nexpression\t3\t4\t n:x\nexpression\t5\t8\t n:x d:1:1:1 b:+\nexpression\t7\t8\t d:1:1:1\nexpression\t10\t11\t d:0:1:0\nend'
+valued python '(x, y := x + 1)[0]' 'expression\t1\t2\t n:x\nexpression\t3\t4\t n:y\nexpression\t5\t8\t n:x d:1:1:1 b:+\nexpression\t7\t8\t d:1:1:1\nexpression\t10\t11\t d:0:1:0\nend'
+valued python '(x, y)' 'expression\t1\t2\t n:x\nexpression\t3\t4\t n:y\nend'
+valued python '(x, x := x + 1)[1]' 'expression\t1\t2\t n:x\nexpression\t3\t4\t n:x\nexpression\t5\t8\t n:x d:1:1:1 b:+\nexpression\t7\t8\t d:1:1:1\nexpression\t10\t11\t d:1:1:1\nend'
+valued python 'struct.unpack("i", struct.pack("i", x))[0]' 'expression\t0\t18\t n:x f:fit:signed_word:1:struct\nexpression\t12\t13\t n:x\nexpression\t16\t17\t d:0:1:0\nend'
+valued python 'struct.unpack("q", struct.pack("q", x))[0]' 'expression\t0\t18\t n:x f:fit:signed_wide:1:struct\nexpression\t12\t13\t n:x\nexpression\t16\t17\t d:0:1:0\nend'
+valued python 'struct.unpack("h", x)' 'expression\t6\t7\t n:x\nend'
+valued python 'struct' 'end'
+valued python 'ctypes.c_int32(x).value ctypes.c_int64(x + 1).value' 'expression\t0\t8\t n:x f:to_signed_word:signed_word:1:ctypes\nexpression\t2\t6\t n:x c:c_int32:1\nexpression\t3\t6\t n:x\nexpression\t4\t5\t n:x\nexpression\t7\t8\t n:value\nexpression\t8\t18\t n:x d:1:1:1 b:+ f:to_signed_wide:signed_word:1:ctypes\nexpression\t10\t16\t n:x d:1:1:1 b:+ c:c_int64:1\nexpression\t11\t16\t n:x d:1:1:1 b:+\nexpression\t12\t15\t n:x d:1:1:1 b:+\nexpression\t14\t15\t d:1:1:1\nexpression\t17\t18\t n:value\nend'
+valued python 'ctypes.c_uint8(x).value' 'expression\t2\t6\t n:x c:c_uint8:1\nexpression\t3\t6\t n:x\nexpression\t4\t5\t n:x\nexpression\t7\t8\t n:value\nend'
+valued python 'ctypes.c_int32(x).other' 'expression\t2\t6\t n:x c:c_int32:1\nexpression\t3\t6\t n:x\nexpression\t4\t5\t n:x\nexpression\t7\t8\t n:other\nend'
+valued python 'ctypes.memset(a)' 'expression\t2\t6\t n:a c:memset:1\nexpression\t3\t6\t n:a\nexpression\t4\t5\t n:a\nend'
+valued python 'ctypes.x' 'expression\t0\t1\t n:ctypes\nexpression\t2\t3\t n:x\nend'
+valued python 'range(32).index(x)' 'expression\t0\t9\t n:x f:count:signed_word:1:32\nexpression\t1\t9\t d:32:1:32 n:x l:index:2\nexpression\t2\t3\t d:32:1:32\nexpression\t5\t9\t n:x c:index:1\nexpression\t6\t9\t n:x\nexpression\t7\t8\t n:x\nend'
+valued python 'range(32).index(x,)' 'expression\t1\t10\t d:32:1:32 n:x l:index:2\nexpression\t2\t3\t d:32:1:32\nexpression\t5\t10\t n:x c:index:1\nexpression\t7\t8\t n:x\nend'
+valued python 'range(32).index(x, y)' 'expression\t2\t3\t d:32:1:32\nexpression\t5\t11\t n:x n:y c:index:2\nexpression\t7\t8\t n:x\nexpression\t9\t10\t n:y\nend'
+valued python 'range(32).index' 'expression\t0\t4\t d:32:1:32 c:range:1\nexpression\t1\t4\t d:32:1:32\nexpression\t2\t3\t d:32:1:32\nexpression\t5\t6\t n:index\nend'
+valued python 'range(n)' 'expression\t0\t4\t n:n c:range:1\nexpression\t1\t4\t n:n\nexpression\t2\t3\t n:n\nend'
+valued python 'range(32).other(x)' 'expression\t0\t9\t d:32:1:32 c:range:1 n:x l:other:2\nexpression\t1\t9\t d:32:1:32 n:x l:other:2\nexpression\t2\t3\t d:32:1:32\nexpression\t5\t9\t n:x c:other:1\nexpression\t6\t9\t n:x\nexpression\t7\t8\t n:x\nend'
+valued python 'range(32)' 'expression\t0\t4\t d:32:1:32 c:range:1\nexpression\t1\t4\t d:32:1:32\nexpression\t2\t3\t d:32:1:32\nend'
+valued python 'yield f(x)' 'expression\t0\t5\t n:x c:f:1 f:wait:signed_word:1:yield\nexpression\t1\t5\t n:x c:f:1\nexpression\t2\t5\t n:x\nexpression\t3\t4\t n:x\nend'
+valued python 'yield f(x' 'expression\t3\t4\t n:x\nend'
+valued python 'yield x' 'expression\t0\t1\t n:yield\nexpression\t1\t2\t n:x\nend'
+valued python 'yield' 'expression\t0\t1\t n:yield\nend'
+valued python 'fractions.Fraction(a, b)' 'expression\t0\t8\t n:a n:b f:ratio:signed_word:2:fractions\nexpression\t2\t8\t n:a n:b c:Fraction:2\nexpression\t4\t5\t n:a\nexpression\t6\t7\t n:b\nend'
+valued python 'fractions.Fraction(a' 'expression\t4\t5\t n:a\nend'
+valued python 'fractions.Fraction' 'expression\t0\t1\t n:fractions\nexpression\t2\t3\t n:Fraction\nend'
+valued python 'fractions.other(a)' 'expression\t0\t6\t n:fractions n:a l:other:2\nexpression\t2\t6\t n:a c:other:1\nexpression\t3\t6\t n:a\nexpression\t4\t5\t n:a\nend'
+valued python '(lambda a, b: struct.pack("i", int(fractions.Fraction(a, b))) and a - b * int(fractions.Fraction(a, b)))(x, y)' 'expression\t0\t46\t n:x n:y f:remainder:signed_word:2:(\nexpression\t1\t2\t n:lambda\nexpression\t2\t3\t n:a\nexpression\t4\t5\t n:b\nexpression\t12\t23\t n:a n:b f:ratio:signed_word:2:fractions a\nexpression\t13\t23\t n:a n:b f:ratio:signed_word:2:fractions\nexpression\t14\t22\t n:a n:b f:ratio:signed_word:2:fractions\nexpression\t16\t22\t n:a n:b c:Fraction:2\nexpression\t18\t19\t n:a\nexpression\t20\t21\t n:b\nexpression\t24\t25\t n:and\nexpression\t25\t40\t n:a n:b n:a n:b f:ratio:signed_word:2:fractions a b:* b:-\nexpression\t26\t40\t n:b u:- n:a n:b f:ratio:signed_word:2:fractions a b:*\nexpression\t27\t40\t n:b n:a n:b f:ratio:signed_word:2:fractions a b:*\nexpression\t29\t40\t n:a n:b f:ratio:signed_word:2:fractions a\nexpression\t30\t40\t n:a n:b f:ratio:signed_word:2:fractions\nexpression\t31\t39\t n:a n:b f:ratio:signed_word:2:fractions\nexpression\t33\t39\t n:a n:b c:Fraction:2\nexpression\t35\t36\t n:a\nexpression\t37\t38\t n:b\nexpression\t42\t43\t n:x\nexpression\t44\t45\t n:y\nend'
+valued python '(lambda a, b: struct.pack("q", int(fractions.Fraction(a, b))) and a - b * int(fractions.Fraction(a, b)))(x)' 'expression\t1\t2\t n:lambda\nexpression\t2\t3\t n:a\nexpression\t4\t5\t n:b\nexpression\t12\t23\t n:a n:b f:ratio:signed_word:2:fractions a\nexpression\t13\t23\t n:a n:b f:ratio:signed_word:2:fractions\nexpression\t14\t22\t n:a n:b f:ratio:signed_word:2:fractions\nexpression\t16\t22\t n:a n:b c:Fraction:2\nexpression\t18\t19\t n:a\nexpression\t20\t21\t n:b\nexpression\t24\t25\t n:and\nexpression\t25\t40\t n:a n:b n:a n:b f:ratio:signed_word:2:fractions a b:* b:-\nexpression\t26\t40\t n:b u:- n:a n:b f:ratio:signed_word:2:fractions a b:*\nexpression\t27\t40\t n:b n:a n:b f:ratio:signed_word:2:fractions a b:*\nexpression\t29\t40\t n:a n:b f:ratio:signed_word:2:fractions a\nexpression\t30\t40\t n:a n:b f:ratio:signed_word:2:fractions\nexpression\t31\t39\t n:a n:b f:ratio:signed_word:2:fractions\nexpression\t33\t39\t n:a n:b c:Fraction:2\nexpression\t35\t36\t n:a\nexpression\t37\t38\t n:b\nexpression\t41\t44\t n:x\nexpression\t42\t43\t n:x\nend'
+valued python '(lambda a, b: struct.pack("i", int(fractions.Fraction(a, b))) and a - b * int(fractions.Fraction(a, b)))' 'expression\t1\t2\t n:lambda\nexpression\t2\t3\t n:a\nexpression\t4\t5\t n:b\nexpression\t12\t23\t n:a n:b f:ratio:signed_word:2:fractions a\nexpression\t13\t23\t n:a n:b f:ratio:signed_word:2:fractions\nexpression\t14\t22\t n:a n:b f:ratio:signed_word:2:fractions\nexpression\t16\t22\t n:a n:b c:Fraction:2\nexpression\t18\t19\t n:a\nexpression\t20\t21\t n:b\nexpression\t24\t25\t n:and\nexpression\t25\t40\t n:a n:b n:a n:b f:ratio:signed_word:2:fractions a b:* b:-\nexpression\t26\t40\t n:b u:- n:a n:b f:ratio:signed_word:2:fractions a b:*\nexpression\t27\t40\t n:b n:a n:b f:ratio:signed_word:2:fractions a b:*\nexpression\t29\t40\t n:a n:b f:ratio:signed_word:2:fractions a\nexpression\t30\t40\t n:a n:b f:ratio:signed_word:2:fractions\nexpression\t31\t39\t n:a n:b f:ratio:signed_word:2:fractions\nexpression\t33\t39\t n:a n:b c:Fraction:2\nexpression\t35\t36\t n:a\nexpression\t37\t38\t n:b\nend'
+valued python '(lambda x)' 'expression\t1\t2\t n:lambda\nexpression\t2\t3\t n:x\nend'
+valued python 'a[1](2)' 'expression\t0\t4\t d:1:1:1 i:a:1\nexpression\t2\t3\t d:1:1:1\nexpression\t4\t7\t d:2:1:2\nexpression\t5\t6\t d:2:1:2\nend'
+valued python 'x.y' 'expression\t0\t1\t n:x\nexpression\t2\t3\t n:y\nend'
+valued python 'x.y(' 'end'
+valued python 'x.5' 'expression\t0\t1\t n:x\nexpression\t2\t3\t d:5:1:5\nend'
+valued python '4294967295 0x10 18446744073709551615 18446744073709551616 5u' 'expression\t0\t1\t d:4294967295:1:4294967295\nexpression\t1\t2\t d:16:1:0x10\nexpression\t2\t3\t d:18446744073709551615:1:18446744073709551615\nend'
+valued python '_length_ x._length_1 x.a' 'expression\t0\t1\t n:_length_\nexpression\t1\t2\t n:x\nexpression\t3\t4\t n:_length_1\nexpression\t4\t5\t n:x\nexpression\t6\t7\t n:a\nend'
+valued c 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + 1' 'expression\t0\t3\t n:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa d:1:0:1 b:+\nexpression\t2\t3\t d:1:0:1\nend'
+valued c '0not' 'end'
+valued c '0X1F' 'expression\t0\t1\t d:31:0:0X1F\nend'
+valued c '(unsigned long' 'expression\t1\t2\t n:unsigned\nexpression\t2\t3\t n:long\nend'
+valued c '("int")x' 'expression\t3\t4\t n:x\nend'
+valued c 'a ? ; : b' 'expression\t4\t5\t n:b\nend'
+valued python '(x, yy := x)' 'expression\t1\t2\t n:x\nexpression\t3\t4\t n:yy\nexpression\t5\t6\t n:x\nend'
+valued python 'ctypes.(x)' 'expression\t0\t1\t n:ctypes\nexpression\t2\t5\t n:x\nexpression\t3\t4\t n:x\nend'
+valued python 'range(32).index((x))' 'expression\t0\t11\t n:x f:count:signed_word:1:32\nexpression\t1\t11\t d:32:1:32 n:x l:index:2\nexpression\t2\t3\t d:32:1:32\nexpression\t5\t11\t n:x c:index:1\nexpression\t6\t11\t n:x\nexpression\t7\t10\t n:x\nexpression\t8\t9\t n:x\nend'
+valued python 'a < b and c' 'expression\t0\t5\t n:a n:b b:< n:c b:and\nexpression\t2\t5\t n:b n:c b:and\nexpression\t3\t4\t n:and\nexpression\t4\t5\t n:c\nend'
+valued python 'a if ; else b' 'expression\t1\t2\t n:if\nexpression\t3\t4\t n:else\nexpression\t4\t5\t n:b\nend'
+# parentheses in each other up to the bound of the reader, and one more
+deep() { printf '(%.0s' $(seq "$1"); printf 'x'; printf ')%.0s' $(seq "$1"); }
+deep 999 > "$MOVED/deep"
+expected - 0 "expression	0	1999	 n:x" "$MOVER" expressions src/lng c "$MOVED/deep"
+deep 1000 > "$MOVED/deep"
+expected - 2 "an expression goes deeper than LNG_DEPTH_MAX" "$MOVER" expressions src/lng c "$MOVED/deep"
+expected - 2 "an expression has more records than tokens" "$PROGRAM" room
+
 printf 'abcd' > "$MOVED/input"
 expected - 2 "the words are: tokens" "$MOVER"
 expected - 2 "the words are: tokens" "$MOVER" moves src/lng c "$MOVED/input"
@@ -241,12 +346,18 @@ expected - 2 "a table does not read" "$MOVER" tokens src/lng c "$MOVED/input"
 tables cells && printf 'one\n' >> src/lng/c_text.tsv
 expected - 2 "has another count of cells than its head" "$MOVER" tokens src/lng c "$MOVED/input"
 tables no_block && sed '/^block\t/d' "$TOP/src/lng/c_text.tsv" > src/lng/c_text.tsv
-expected - 2 "a table lacks a row that the transpiler reads" "$MOVER" tokens src/lng c "$MOVED/input"
+expected - 2 "a table lacks a cell that the transpiler reads" "$MOVER" tokens src/lng c "$MOVED/input"
 tables no_close && cell c_lng.tsv '/* */' word '/*'
 expected - 2 "a sign of a table is empty or passes LNG_SIGN_BYTES" "$MOVER" tokens src/lng c "$MOVED/input"
 tables long_sign && cell c_lng.tsv '//' word '////////////////'
 expected - 2 "a sign of a table is empty or passes LNG_SIGN_BYTES" "$MOVER" tokens src/lng c "$MOVED/input"
 tables many_marks && for at in $(seq 64); do printf '=%s=\t\t\n' "$at" >> src/lng/mark.tsv; done
 expected - 2 "more than LNG_MARKS_MAX marks" "$MOVER" tokens src/lng c "$MOVED/input"
+tables many_words && for at in $(seq 128); do printf 'word%s\t1\t1\n' "$at" >> src/lng/mark.tsv; done
+expected - 2 "more than LNG_ROLES_MAX words" "$MOVER" expressions src/lng c "$MOVED/input"
+tables long_type && cell c_dirty.tsv 'signed long long int' defect 'a b c d e f g'
+expected - 2 "the names of the types pass" "$MOVER" expressions src/lng c "$MOVED/input"
+tables many_types && for at in $(seq 48); do awk -F '\t' -v OFS='\t' '$1 == "unsigned"' "$TOP/src/lng/c_dirty.tsv" >> src/lng/c_dirty.tsv; done
+expected - 2 "the names of the types pass" "$MOVER" expressions src/lng c "$MOVED/input"
 echo "$failures failures of the programs"
 [ "$failures" -eq 0 ]
