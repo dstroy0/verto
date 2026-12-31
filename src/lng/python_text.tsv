@@ -1,0 +1,12 @@
+part	text
+block	1
+head	
+show_word	print(right)
+show_signed_word	print(right)
+show_wide	print(right)
+show_signed_wide	print(right)
+to_word	left & 0xffffffff
+to_signed_word	ctypes.c_int32(left).value
+to_wide	left & 0xffffffffffffffff
+to_signed_wide	ctypes.c_int64(left).value
+stops	C11 gives some steps no value, and this program stops at each of them.

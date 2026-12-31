@@ -1,0 +1,11 @@
+part	text
+block	0
+head	int main(void)
+show_word	printf("%u\n", right);
+show_signed_word	printf("%d\n", right);
+show_wide	printf("%llu\n", right);
+show_signed_wide	printf("%lld\n", right);
+to_word	(uint32_t)left
+to_signed_word	(int32_t)left
+to_wide	(uint64_t)left
+to_signed_wide	(int64_t)left

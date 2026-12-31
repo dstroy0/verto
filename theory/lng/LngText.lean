@@ -1,5 +1,6 @@
 import LngLift
 import LngProgram
+import LngWords
 import Std.Data.HashMap
 import Std.Data.HashSet
 
@@ -139,21 +140,14 @@ def Layout.shows (layout : Layout) : Ty → String
 def Layout.gives (layout : Layout) : Ty → String
   | .word => layout.toWord | .int => layout.toInt | .wide => layout.toWide | .long => layout.toLong
 
-/-- The layout of each language that this module reads and writes. -/
-def layoutOf : String → Option Layout
-  | "c" => some ⟨false, "int main(void)", "printf(\"%u\\n\", right);", "printf(\"%d\\n\", right);",
-      "printf(\"%llu\\n\", right);", "printf(\"%lld\\n\", right);", "(uint32_t)left",
-      "(int32_t)left", "(uint64_t)left", "(int64_t)left"⟩
-  | "python" => some ⟨true, "", "print(right)", "print(right)", "print(right)", "print(right)", "left & 0xffffffff", "ctypes.c_int32(left).value",
-      "left & 0xffffffffffffffff", "ctypes.c_int64(left).value"⟩
-  | _ => none
+/-- The layout of each language that this module reads and writes, from its table of texts. -/
+def layoutOf (name : String) : Option Layout :=
+  (texts.lookup name).map fun cells =>
+    let part := fun (word : String) => (cells.lookup word).getD ""
+    ⟨part "block" == "1", part "head", part "show_word", part "show_signed_word", part "show_wide", part "show_signed_wide", part "to_word",
+      part "to_signed_word", part "to_wide", part "to_signed_wide"⟩
 
 def inName (c : Char) : Bool := c.isAlphanum || c == '_'
-
-/-- The marks of more than one character, the longest first. -/
-def marks : List (List Char) :=
-  ["<<=", ">>=", "...", "//=", "**=", "&&", "||", "<<", ">>", "<=", ">=", "==", "!=", "+=", "-=", "*=", "/=", "%=",
-   "&=", "|=", "^=", "->", "++", "--", "//", "**", ":="].map String.toList
 
 /-- The tokens of `source` from the line `place`. What no rule reads is a mark, which no form holds. -/
 partial def tokensFrom (block : Bool) (place : Nat) (source : List Char) : List Placed :=
@@ -549,14 +543,7 @@ def linkCast : Ty → String
   | .word => "u32" | .int => "i32" | .wide => "u64" | .long => "i64"
 
 /-- How tight each mark holds its two sides, the tightest highest. The two languages differ. -/
-def tight (block : Bool) (mark : String) : Option Nat :=
-  let level := fun (groups : List (List String)) =>
-    (groups.zipIdx 1).findSome? fun (group, at_) => if group.contains mark then some at_ else none
-  if block then
-    level [["or"], ["and"], [], ["<", "<=", ">", ">=", "==", "!="], ["|"], ["^"], ["&"], ["<<", ">>"], ["+", "-"],
-      ["*", "//", "%", "/"]]
-  else level [["||"], ["&&"], ["|"], ["^"], ["&"], ["==", "!="], ["<", "<=", ">", ">="], ["<<", ">>"], ["+", "-"],
-      ["*", "/", "%"]]
+def tight (block : Bool) (mark : String) : Option Nat := ((levels.lookup (if block then "python" else "c")).getD []).lookup mark
 
 /-- The type that `placed` starts with, and the tokens after it. -/
 def typeAt (types : List (List Token × Ty)) (placed : List Placed) : Option (Ty × List Placed) :=
@@ -1450,85 +1437,13 @@ def Token.shown : Token → String
   | .line words => words
   | .note _ remark => remark.text
 
-/-- The words that no variable has, since one of the languages uses each of them. -/
-def reserved : List String :=
-  ["auto", "break", "case", "char", "const", "continue", "default", "do", "double", "else", "enum", "extern", "float",
-   "for", "goto", "if", "inline", "int", "long", "register", "restrict", "return", "short", "signed", "sizeof",
-   "static", "struct", "switch", "typedef", "union", "unsigned", "void", "volatile", "while", "and", "as", "assert",
-   "async", "await", "class", "def", "del", "elif", "except", "finally", "from", "global", "import", "in", "is",
-   "lambda", "nonlocal", "not", "or", "pass", "raise", "try", "with", "yield", "match", "type", "print", "printf",
-   "fputs", "puts", "fprintf", "putchar", "main", "stdin", "stdout", "stderr", "uint32_t", "int32_t", "uint64_t", "asm", "typeof",
-   "unix", "linux", "range", "None", "True", "False", "EOF", "NULL", "BUFSIZ",
-   "ctypes", "math", "abs", "exit", "abort", "int64_t", "sys", "os", "typing", "memset", "chain", "U32", "I32", "U64", "I64", "fractions", "calloc"]
-
-/-- The names that Python gives a value before a program starts. In the main program, a read of one that has no value from
-the program does not stop. -/
-def given_ : List String :=
-  ["aiter", "all", "anext", "any", "ascii", "bin", "bool", "breakpoint", "bytearray", "bytes", "callable", "chr",
-   "classmethod", "compile", "complex", "copyright", "credits", "delattr", "dict", "dir", "divmod", "enumerate", "eval",
-   "exec", "filter", "format", "frozenset", "getattr", "globals", "hasattr", "hash", "help", "hex", "id", "input",
-   "isinstance", "issubclass", "iter", "len", "license", "list", "locals", "map", "max", "memoryview", "min", "next",
-   "object", "oct", "open", "ord", "property", "quit", "repr", "reversed", "round", "set", "setattr", "slice", "sorted",
-   "staticmethod", "str", "sum", "super", "tuple", "vars", "zip", "Ellipsis", "NotImplemented", "StopIteration",
-   "StopAsyncIteration", "KeyboardInterrupt", "SystemExit", "GeneratorExit", "BaseExceptionGroup", "ExceptionGroup"]
-
 def isGiven (word : String) : Bool :=
   given_.contains word || word.endsWith "Error" || word.endsWith "Exception" || word.endsWith "Warning"
-
-/-- The functions of the library of C, and those that gcc knows with no header. C11 7.1.3 reserves each name of the library, and
-a program that defines one has no value there. A compiler can take its own function in the place of that one. -/
-def library : List String :=
-  ["remove", "rename", "tmpfile", "tmpnam", "fclose", "fflush", "fopen", "freopen", "setbuf", "setvbuf", "fscanf",
-   "scanf", "snprintf", "sprintf", "sscanf", "vprintf", "fgetc", "fgets", "fputc", "getc", "getchar", "gets", "putc",
-   "ungetc", "fread", "fwrite", "fgetpos", "fseek", "fsetpos", "ftell", "rewind", "clearerr", "feof", "ferror",
-   "perror", "getline", "malloc", "calloc", "realloc", "free", "rand", "srand", "atoi", "labs", "div", "pow", "sqrt",
-   "exp", "log", "sin", "cos", "tan", "floor", "ceil", "round", "fabs", "index", "signal", "raise", "strlen", "memcpy",
-   "memset", "memcmp", "strcmp", "gamma", "y0", "y1", "yn", "j0", "j1", "jn", "ffs", "cabs", "cacos", "cacosh", "carg",
-   "casin", "casinh", "catan", "catanh", "ccos", "ccosh", "cexp", "cimag", "clog", "conj", "cpow", "cproj", "creal",
-   "csin", "csinh", "csqrt", "ctan", "ctanh", "isalnum", "isalpha", "isblank", "iscntrl", "isdigit", "isgraph",
-   "islower", "isprint", "ispunct", "isspace", "isupper", "isxdigit", "tolower", "toupper", "feclearexcept", "fegetenv",
-   "fegetexceptflag", "fegetround", "feholdexcept", "feraiseexcept", "fesetenv", "fesetexceptflag", "fesetround",
-   "fetestexcept", "feupdateenv", "imaxabs", "imaxdiv", "strtoimax", "strtoumax", "wcstoimax", "wcstoumax",
-   "localeconv", "setlocale", "longjmp", "fprintf", "fputs", "printf", "putchar", "puts", "vfprintf", "vfscanf",
-   "vscanf", "vsnprintf", "vsprintf", "vsscanf", "abort", "abs", "aligned_alloc", "at_quick_exit", "atexit", "atof",
-   "atol", "atoll", "bsearch", "exit", "getenv", "ldiv", "llabs", "lldiv", "mblen", "mbstowcs", "mbtowc", "qsort",
-   "quick_exit", "strtod", "strtof", "strtol", "strtold", "strtoll", "strtoul", "strtoull", "system", "wcstombs",
-   "wctomb", "memchr", "memmove", "strcat", "strchr", "strcoll", "strcpy", "strcspn", "strerror", "strncat", "strncmp",
-   "strncpy", "strpbrk", "strrchr", "strspn", "strstr", "strtok", "strxfrm", "call_once", "cnd_broadcast",
-   "cnd_destroy", "cnd_init", "cnd_signal", "cnd_timedwait", "cnd_wait", "mtx_destroy", "mtx_init", "mtx_lock",
-   "mtx_timedlock", "mtx_trylock", "mtx_unlock", "thrd_create", "thrd_current", "thrd_detach", "thrd_equal",
-   "thrd_exit", "thrd_join", "thrd_sleep", "thrd_yield", "tss_create", "tss_delete", "tss_get", "tss_set", "asctime",
-   "clock", "ctime", "difftime", "gmtime", "localtime", "mktime", "strftime", "time", "timespec_get", "c16rtomb",
-   "c32rtomb", "mbrtoc16", "mbrtoc32", "btowc", "fgetwc", "fgetws", "fputwc", "fputws", "fwide", "fwprintf", "fwscanf",
-   "getwc", "getwchar", "mbrlen", "mbrtowc", "mbsinit", "mbsrtowcs", "putwc", "putwchar", "swprintf", "swscanf",
-   "ungetwc", "vfwprintf", "vfwscanf", "vswprintf", "vswscanf", "vwprintf", "vwscanf", "wcrtomb", "wcscat", "wcschr",
-   "wcscmp", "wcscoll", "wcscpy", "wcscspn", "wcsftime", "wcslen", "wcsncat", "wcsncmp", "wcsncpy", "wcspbrk",
-   "wcsrchr", "wcsrtombs", "wcsspn", "wcsstr", "wcstod", "wcstof", "wcstok", "wcstol", "wcstold", "wcstoll", "wcstoul",
-   "wcstoull", "wcsxfrm", "wctob", "wmemchr", "wmemcmp", "wmemcpy", "wmemmove", "wmemset", "wprintf", "wscanf",
-   "iswalnum", "iswalpha", "iswblank", "iswcntrl", "iswctype", "iswdigit", "iswgraph", "iswlower", "iswprint",
-   "iswpunct", "iswspace", "iswupper", "iswxdigit", "towctrans", "towlower", "towupper", "wctrans", "wctype", "acos",
-   "asin", "atan", "atan2", "acosh", "asinh", "atanh", "cosh", "sinh", "tanh", "exp2", "expm1", "frexp", "ilogb",
-   "ldexp", "log10", "log1p", "log2", "logb", "modf", "scalbn", "scalbln", "cbrt", "hypot", "erf", "erfc", "lgamma",
-   "tgamma", "nearbyint", "rint", "lrint", "llrint", "lround", "llround", "trunc", "fmod", "remainder", "remquo",
-   "copysign", "nan", "nextafter", "nexttoward", "fdim", "fmax", "fmin", "fma"]
 
 /-- 1 where the library of C has the name. A function of its mathematics has a form for each of two other types, with `f` or
 `l` after its name. -/
 def inLibrary (word : String) : Bool :=
   library.contains word || ((word.endsWith "f" || word.endsWith "l") && mathematics.contains (String.ofList word.toList.dropLast))
-where
-  mathematics : List String :=
-    ["acos", "asin", "atan", "atan2", "cos", "sin", "tan", "acosh", "asinh", "atanh", "cosh", "sinh", "tanh", "exp",
-     "exp2", "expm1", "frexp", "ilogb", "ldexp", "log", "log10", "log1p", "log2", "logb", "modf", "scalbn", "scalbln",
-     "cbrt", "fabs", "hypot", "pow", "sqrt", "erf", "erfc", "lgamma", "tgamma", "ceil", "floor", "nearbyint", "rint",
-     "lrint", "llrint", "round", "lround", "llround", "trunc", "fmod", "remainder", "remquo", "copysign", "nan",
-     "nextafter", "nexttoward", "fdim", "fmax", "fmin", "fma"]
-
-/-- The starts of the names that the headers of C define. -/
-def headed : List String :=
-  ["INT", "UINT", "SEEK_", "L_", "TMP_", "FILE", "FOPEN_", "PTRDIFF_", "SIZE_", "WCHAR_", "WINT_", "SIG_", "PRI", "SCN",
-   "EXIT_", "RAND_", "MB_"]
-
 /-- A name that is a variable in each language. -/
 def fair (word : String) : Bool :=
   (match word.toList with | c :: rest => c.isAlpha && rest.all inName | [] => false) && !reserved.contains word &&
@@ -1661,7 +1576,7 @@ def mended (language : Language) (syntax_ : Syntax_) (placed : List Placed) : Op
         some ((tokensOf syntax_.block form).map (fun p => { p with place := place }) ++ after, ((keyOf language d.defect).map flavorMark).toList)
 
 /-- What a Python source says whose stops are the steps that C gives no value. -/
-def markSaid : String := "C11 gives some steps no value, and this program stops at each of them."
+def markSaid : String := (((texts.lookup "python").getD []).lookup "stops").getD ""
 
 def markText : String := "\"\"\"" ++ markSaid ++ "\"\"\"\n"
 
@@ -3295,21 +3210,6 @@ def headPython (forms : Forms) (line : Line) (body : List Line) : Option Functio
       | _, _ => none
     | _ => none
   | _ => none
-
-/-- The loop that runs a chain of calls. Python counts each call that waits for another, and it stops at about 1000. In a
-chain, a function hands back the call that it waits for, and so no call waits in another. -/
-def chainText : String :=
-"def chain(call):
-    waiting, answer = [call], None
-    while waiting:
-        try:
-            waiting.append(waiting[-1].send(answer))
-            answer = None
-        except StopIteration as end:
-            waiting.pop()
-            answer = end.value
-    return answer
-"
 
 /-- The class whose functions chain the operators on the values of a type, each with its form of the tables. Python reads
 at most 200 parentheses in each other, and a chain holds none in another. `wide` is 1 where the program has the classes of the

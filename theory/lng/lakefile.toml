@@ -17,3 +17,6 @@ root = "LngTextMain"
 
 [[lean_lib]]
 name = "LngProgram"
+
+[[lean_lib]]
+name = "LngWords"

@@ -483,6 +483,37 @@ def write_charts():
     return len(entries)
 
 
+def write_words():
+    """LngWords.lean: the names, the marks and the texts of the languages, which the Lean code of the transpiler reads."""
+    lines = ["/-! The names, the marks and the texts of the languages, written by harness.py lng prove from name.tsv, mark.tsv,",
+             "<language>_text.tsv and python_chain.tsv of src/lng. -/", "", "namespace LngText", ""]
+    _, names = tsv_rows(os.path.join(TABLES, "name.tsv"))
+    for word, kind, said in (("reserved", "reserved", "The words that no variable has, since one of the languages uses each of them."),
+                             ("given_", "given", "The names that Python gives a value before a program starts."),
+                             ("library", "library", "The functions of the library of C (7.1.3), and those that gcc knows with no header."),
+                             ("mathematics", "mathematics", "The functions of its mathematics, which have two more forms each."),
+                             ("headed", "start", "The starts of the names that the headers of C define.")):
+        held = [lean_text(row["name"]) for row in names if row["kind"] == kind]
+        lines += ["/-- %s -/" % said, "def %s : List String := [" % word]
+        lines += ["  " + ", ".join(held[at:at + 8]) + ("," if at + 8 < len(held) else "]") for at in range(0, len(held), 8)] + [""]
+    _, marks = tsv_rows(os.path.join(TABLES, "mark.tsv"))
+    lines += ["/-- The marks of more than one character, the longest first. -/", "def marks : List (List Char) :=",
+              "  [%s].map String.toList" % ", ".join(lean_text(row["mark"]) for row in marks if len(row["mark"]) > 1 and not row["mark"].isalpha()), "",
+              "/-- How tight each mark holds its two sides in each language, the tightest highest. -/", "def levels : List (String × List (String × Nat)) := ["]
+    lines += ["  (%s, [%s])%s" % (lean_text(name), ", ".join("(%s, %s)" % (lean_text(row["mark"]), row[name]) for row in marks if row[name] != ""), end)
+              for name, end in (("c", ","), ("python", "]"))] + [""]
+    lines += ["/-- The texts of each language, by their parts. -/", "def texts : List (String × List (String × String)) := ["]
+    for name, end in (("c", ","), ("python", "]")):
+        _, parts = tsv_rows(os.path.join(TABLES, name + "_text.tsv"))
+        lines += ["  (%s, [" % lean_text(name), ",\n".join("    (%s, %s)" % (lean_text(row["part"]), lean_text(row["text"])) for row in parts), "  ])" + end]
+    _, chain = tsv_rows(os.path.join(TABLES, "python_chain.tsv"))
+    lines += ["", "/-- The loop that runs a chain of calls. -/", "def chainText : String := String.join [",
+              ",\n".join("  %s ++ \"\\n\"" % lean_text(row["line"]) for row in chain) + "]", "", "end LngText", ""]
+    with open(os.path.join(THEORY, "LngWords.lean"), "w", encoding="utf-8", newline="\n") as handle:
+        handle.write("\n".join(lines))
+    return len(names) + len(marks)
+
+
 def write_dirty_rows():
     """Lng/dirty_rows.lean: each row of each dirty table, the probe of each row of each target table, and each key of
     each flavor."""
@@ -518,6 +549,7 @@ def cmd_prove(a):
     words, files = write_g_rows()
     charted = write_charts()
     dirty = write_dirty_rows()
+    write_words()
     print("lng prove: %d ladder cases, %d matrix rows, %d high order words, %d .gsm files, %d chart rows and %d dirty rows written"
           % (cases, rows, words, files, charted, dirty))
     built = subprocess.run(["lake", "build"], cwd=THEORY)

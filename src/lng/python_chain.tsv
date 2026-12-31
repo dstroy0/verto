@@ -1,0 +1,11 @@
+line
+def chain(call):
+    waiting, answer = [call], None
+    while waiting:
+        try:
+            waiting.append(waiting[-1].send(answer))
+            answer = None
+        except StopIteration as end:
+            waiting.pop()
+            answer = end.value
+    return answer
