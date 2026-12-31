@@ -42,3 +42,17 @@ jobs:
         shell: bash
         run: |
           "$(command -v python3 || command -v python)" utils/test/names_alone.py
+      # the program of Windows has the entry of the platform, and its imports show that no C runtime came with it
+      - name: The language check of Windows, with no C runtime
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          bash src/lng/lng_check.sh
+          clang="$(command -v clang)"
+          imports="$("$(dirname "$clang")/llvm-readobj" --coff-imports build/lng/lng_check.exe | sed -n 's/^ *Name: *//p' | sort -u)"
+          echo "$imports"
+          [ -n "$imports" ]
+          if echo "$imports" | grep -iE 'api-ms-win-crt|ucrt|msvcrt|vcruntime|msvcp'; then
+            echo "::error title=C runtime::lng_check imports the C runtime"
+            exit 1
+          fi
