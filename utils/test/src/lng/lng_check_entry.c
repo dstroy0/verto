@@ -1,6 +1,6 @@
 // verto - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial OR LicenseRef-Educational
-// sanitize_main.c: the entry of the test of the language check on Linux.
+// lng_check_entry.c: the entry of the test of the language check on Linux.
 //
 // The test links the runtime of Lean, which needs the start of the C library. That start runs first, and its _start
 // takes the place of the platform's. This main reads what the platform's _start reads, and then enters the program as

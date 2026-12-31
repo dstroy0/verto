@@ -2068,3 +2068,4 @@ number	source
 0x0813	deps/export/utils/test/includes/platform/windows/test_platform_windows/test_platform_windows.c
 0x0814	deps/export/utils/test/includes/platform/windows/test_platform_windows/unity_runner.c
 0x0815	utils/test/src/lng/lng_check_faults.c
+0x0816	utils/test/src/lng/lng_check_entry.c

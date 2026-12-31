@@ -67,10 +67,10 @@ while [ "$at" -lt "${#program[@]}" ]; do
 done
 
 # The Lean runtime needs the C library, and a program of Linux has none. The start of the C library thus takes the place
-# of that of the platform. Then sanitize_main.c enters the program, as in a build under a sanitizer
+# of that of the platform. Then lng_check_entry.c enters the program
 entry=()
 if [ "$(uname -s)" = Linux ]; then
-    sources=("$TOP/utils/test/src/lng/sanitize_main.c" "${sources[@]}")
+    sources=("$TOP/utils/test/src/lng/lng_check_entry.c" "${sources[@]}")
     entry=(-Wl,--allow-multiple-definition)
 fi
 
