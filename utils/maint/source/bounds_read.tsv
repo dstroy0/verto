@@ -2,3 +2,5 @@
 # separated, are the path, the function, the place and the text. Then come the copy's order among the same four and
 # the verdict, bounded or unread. Last come the digest of the text that a bounded read rests on, and why.
 # unread ceiling: 0
+src/lng/lng.c	lng_cells_split	copy	line	1	bounded	367f3f49ec92eb8d	a static function, whose one caller takes the cell at the sum of the length and 1 of each line that it gives
+src/lng/lng_source.c	lng_text_read	source->code	text	1	bounded	912448d5958d3664	the cell of source->code is taken at the length of the text and 1, before the copy
