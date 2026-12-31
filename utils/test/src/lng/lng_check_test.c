@@ -766,8 +766,33 @@ static int refusal_run(const char *name)
     return 3;
 }
 
+// The expression at the first token of the source at `path`, with the count of its tokens printed
+static int first_run(const char *path)
+{
+    static LngGrammar s_grammar;
+    LngSource source;
+    unsigned int node = 0u;
+    lng_grammar_read("src/lng", "c", &s_grammar);
+    lng_source_read(path, &s_grammar.signs, &source);
+    LngNode *const made = (LngNode *)lng_taken(platform_cell_taken(
+        source.tokens * EMBED_SIZEOF(LngNode), platform_place_g_program_owner, PLATFORM_TIER_TEMPORARY));
+    LngReader reader = {.grammar = &s_grammar, .source = &source, .node = made, .room = source.tokens};
+    const int read = lng_expression_read(&reader, &node);
+    platform_cell_released(made, platform_place_g_program_owner);
+    VerbaLinea *const line = platform_line_out();
+    mmgr_line_put(line, "the first expression takes ");
+    mmgr_line_decimal(line, read ? reader.at : 0u, 1u);
+    mmgr_line_put(line, " tokens\n");
+    platform_line_out_ended();
+    return 0;
+}
+
 int program_main(int argc, char **argv)
 {
+    if (argc > 2)
+    {
+        return first_run(argv[2]);
+    }
     if (argc > 1)
     {
         return refusal_run(argv[1]);

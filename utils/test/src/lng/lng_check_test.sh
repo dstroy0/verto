@@ -75,6 +75,10 @@ if [ "$(uname -s)" = Linux ]; then
     sources=("$TOP/utils/test/src/lng/lng_check_entry.c" "${sources[@]}")
     entry=(-Wl,--allow-multiple-definition)
 fi
+# the stack that lng_program.sh reserves for a program of Windows
+case "$(uname -s)" in
+MINGW* | MSYS* | CYGWIN*) entry=(-Wl,--stack,8388608) ;;
+esac
 
 if [ -n "$COVERAGE" ]; then
     flags+=(-DLNG_COVERAGE)
@@ -325,6 +329,17 @@ deep 999 > "$MOVED/deep"
 expected - 0 "expression	0	1999	 n:x" "$MOVER" expressions src/lng c "$MOVED/deep"
 deep 1000 > "$MOVED/deep"
 expected - 2 "an expression goes deeper than LNG_DEPTH_MAX" "$MOVER" expressions src/lng c "$MOVED/deep"
+# The same bound with ten marks before each value, each of them tighter than the one before it. The test program reads
+# the expression of the first token alone
+deep_marks() {
+    printf 'a||b&&c|d^e&f==g<h<<i+j*q(%.0s' $(seq "$1")
+    printf 'x'
+    printf ')%.0s' $(seq "$1")
+}
+deep_marks 999 > "$MOVED/deep"
+expected - 0 "the first expression takes 22978 tokens" "$PROGRAM" first "$MOVED/deep"
+deep_marks 1000 > "$MOVED/deep"
+expected - 2 "an expression goes deeper than LNG_DEPTH_MAX" "$PROGRAM" first "$MOVED/deep"
 expected - 2 "an expression has more records than tokens" "$PROGRAM" room
 
 printf 'abcd' > "$MOVED/input"
@@ -355,6 +370,10 @@ tables many_marks && for at in $(seq 64); do printf '=%s=\t\t\n' "$at" >> src/ln
 expected - 2 "more than LNG_MARKS_MAX marks" "$MOVER" tokens src/lng c "$MOVED/input"
 tables many_words && for at in $(seq 128); do printf 'word%s\t1\t1\n' "$at" >> src/lng/mark.tsv; done
 expected - 2 "more than LNG_ROLES_MAX words" "$MOVER" expressions src/lng c "$MOVED/input"
+tables no_level && printf '<>\t0\t0\n' >> src/lng/mark.tsv
+expected - 2 "the level of a mark is 0 or passes LNG_LEVELS_MAX" "$MOVER" expressions src/lng c "$MOVED/input"
+tables high_level && printf '<>\t13\t13\n' >> src/lng/mark.tsv
+expected - 2 "the level of a mark is 0 or passes LNG_LEVELS_MAX" "$MOVER" expressions src/lng c "$MOVED/input"
 tables long_type && cell c_dirty.tsv 'signed long long int' defect 'a b c d e f g'
 expected - 2 "the names of the types pass" "$MOVER" expressions src/lng c "$MOVED/input"
 tables many_types && for at in $(seq 48); do awk -F '\t' -v OFS='\t' '$1 == "unsigned"' "$TOP/src/lng/c_dirty.tsv" >> src/lng/c_dirty.tsv; done

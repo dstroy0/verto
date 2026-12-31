@@ -275,8 +275,12 @@ void lng_grammar_read(const char *folder, const char *language, LngGrammar *gram
         {
             const char *const mark = lng_cell_or_none(&marks, row, "mark");
             // the level of a mark is a small number, which an unsigned int holds
-            grammar_role_add(grammar, mark, lng_length(mark), ROLE_LEVEL,
-                             (unsigned int)EMBED_CALL(cellul.to_ulong, TransfiguroCfg, .src = level), 0u);
+            const unsigned int tight = (unsigned int)EMBED_CALL(cellul.to_ulong, TransfiguroCfg, .src = level);
+            if ((tight == 0u) || (tight > LNG_LEVELS_MAX))
+            {
+                lng_refused("the level of a mark is 0 or passes LNG_LEVELS_MAX");
+            }
+            grammar_role_add(grammar, mark, lng_length(mark), ROLE_LEVEL, tight, 0u);
         }
     }
     lng_table_free(&marks);
@@ -909,34 +913,51 @@ static int reader_operand(LngReader *reader, unsigned int *node)
 
 // ---- expressions ----
 
+// a mark between two values whose right side the reader is still in: its token, its level and its left side
+typedef struct
+{
+    unsigned int token;
+    unsigned int level;
+    unsigned int left;
+} LngOpen;
+
 // The expression whose marks hold at `level` or tighter. In a language with a level of comparisons, two in a row have
-// no reading here, since such a language joins them
+// no reading here, since such a language joins them.
+//
+// Each open mark holds tighter than the one before it. A mark that holds no tighter than the last one closes it. The
+// open marks thus stand in one table, with one place for each level at max
 static int reader_binary(LngReader *reader, unsigned int level, unsigned int *node)
 {
-    if (!reader_operand(reader, node))
+    LngOpen open[LNG_LEVELS_MAX];
+    unsigned int opened = 0u;
+    for (;;)
     {
-        return 0;
-    }
-    const LngRole *mark = reader_role(reader, ROLE_LEVEL);
-    while ((mark != EMBED_NULL) && (mark->level >= level))
-    {
-        const unsigned int token = reader->at;
-        const unsigned int own = mark->level;
-        unsigned int right = 0u;
+        if (!reader_operand(reader, node))
+        {
+            return 0;
+        }
+        const LngRole *const mark = reader_role(reader, ROLE_LEVEL);
+        const unsigned int next = (mark != EMBED_NULL) ? mark->level : 0u;
+        while ((opened != 0u) && (next <= open[opened - 1u].level))
+        {
+            const LngOpen last = open[opened - 1u];
+            if ((last.level == next) && (next == reader->grammar->compares))
+            {
+                return 0;
+            }
+            reader->node[last.left].next = *node;
+            *node = reader_node_over(reader, LNG_NODE_BINARY, last.token, last.left, 2u);
+            opened -= 1u;
+        }
+        // no level is 0, and so this is also where no mark follows
+        if (next < level)
+        {
+            return 1;
+        }
+        open[opened] = (LngOpen){.token = reader->at, .level = next, .left = *node};
+        opened += 1u;
         reader->at += 1u;
-        if (!reader_binary(reader, own + 1u, &right))
-        {
-            return 0;
-        }
-        mark = reader_role(reader, ROLE_LEVEL);
-        if ((own == reader->grammar->compares) && (mark != EMBED_NULL) && (mark->level == own))
-        {
-            return 0;
-        }
-        reader->node[*node].next = right;
-        *node = reader_node_over(reader, LNG_NODE_BINARY, token, *node, 2u);
     }
-    return 1;
 }
 
 // 1 where the next token is the token `at` of the form of a choice

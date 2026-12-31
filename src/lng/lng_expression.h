@@ -22,6 +22,8 @@ extern "C"
 #define LNG_ROLES_MAX 128u
 #define LNG_FORMS_MAX 16u
 #define LNG_TYPES_MAX 48u
+// the tightest level that a mark between two values can have. The loosest is 1
+#define LNG_LEVELS_MAX 12u
 // the tokens of the name of a type at max
 #define LNG_TYPE_WORDS 6u
 // How deep the reader can call itself at max. An expression in parentheses takes two calls, and one after a mark takes

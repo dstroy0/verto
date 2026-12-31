@@ -15,8 +15,9 @@ OUT="$TOP/build/lng"
 mkdir -p "$OUT"
 
 # lng_program_bare BINARY SOURCE...: a program of Windows with the entry and the string shim of the platform, and with no
-# default library. Clang compiles and links it, since that entry is for its target. 0, or 1 where a source did not compile
-# or link
+# default library. Clang compiles and links it, since that entry is for its target. The reader of expressions calls itself
+# up to a bound, and the 1 MB that Windows gives a stack is less than that takes. The program thus reserves 8 MB, as Linux
+# and macOS do. 0, or 1 where a source did not compile or link
 lng_program_bare() {
     local binary="$1"
     shift
@@ -48,7 +49,7 @@ lng_program_bare() {
         fi
     done
     for lane in "${lanes[@]}"; do wait "$lane" || return 1; done
-    "$clang" "${target[@]}" -nostdlib -o "$binary.exe" "${objects[@]}" "${PLATFORM_WINDOWS_LINK[@]}" "${libraries[@]}"
+    "$clang" "${target[@]}" -nostdlib -Xlinker -STACK:8388608 -o "$binary.exe" "${objects[@]}" "${PLATFORM_WINDOWS_LINK[@]}" "${libraries[@]}"
 }
 
 # lng_program_built NAME SOURCE...: the program NAME in OUT, from the sources of src/lng. It builds where one of them, a header
