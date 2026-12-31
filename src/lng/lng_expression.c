@@ -448,6 +448,10 @@ static int reader_number(LngReader *reader, unsigned int token, unsigned int *no
     *node = reader_node(reader, LNG_NODE_NUMBER, token);
     reader->node[*node].value = value;
     reader->node[*node].no_sign = no_sign;
+    // the first type that holds the number, or the one with 64 places that its suffix names (C11 6.4.4.1)
+    const int past = wide || (value > (no_sign ? 0xffffffffULL : 0x7fffffffULL));
+    const unsigned int types[2][2] = {{LNG_TYPE_SIGNED_WORD, LNG_TYPE_SIGNED_WIDE}, {LNG_TYPE_WORD, LNG_TYPE_WIDE}};
+    reader->node[*node].type = types[no_sign][past];
     return 1;
 }
 

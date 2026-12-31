@@ -342,7 +342,7 @@ Each choice copies code that is there:
 
 {\small
 \setlength{\tabcolsep}{6pt}
-\begin{longtable}{>{\RaggedRight\arraybackslash}p{\dimexpr0.4723\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.5277\linewidth-2\tabcolsep\relax}}
+\begin{longtable}{>{\RaggedRight\arraybackslash}p{\dimexpr0.4867\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.5133\linewidth-2\tabcolsep\relax}}
 \toprule
 choice & the file that it copies \\
 \midrule
@@ -351,6 +351,8 @@ the pool opens with the program, and a table goes into one cell at its count & \
 a count, a cell at that count, a fill, and a refusal past it & arto, \texttt{includes/\allowbreak{}compute/\allowbreak{}entry/\allowbreak{}entry\_\allowbreak{}listing.\allowbreak{}c}, \texttt{entry\_\allowbreak{}listing} \\
 a source goes into one cell at the size of its file & base, \texttt{qry\_\allowbreak{}member\_\allowbreak{}files.\allowbreak{}c}, \texttt{qry\_\allowbreak{}member\_\allowbreak{}file\_\allowbreak{}blob\_\allowbreak{}at} \\
 the tokens and the comments: a count, one cell of fixed records, a fill, and a refusal past it & arto, \texttt{entry\_\allowbreak{}listing.\allowbreak{}c}, \texttt{entry\_\allowbreak{}listing} \\
+the values: one cell at the most that the records of an expression make, and a refusal past it & arto, \texttt{entry\_\allowbreak{}listing.\allowbreak{}c}, \texttt{entry\_\allowbreak{}listing} \\
+what each mark means, and the names of a source: sorted tables of fixed records, then a search by halves & \texttt{src/\allowbreak{}lng/\allowbreak{}lng.\allowbreak{}c}, \texttt{lng\_\allowbreak{}words\_\allowbreak{}settled} and \texttt{lng\_\allowbreak{}words\_\allowbreak{}has} \\
 the words of the reader: one sorted table of fixed records with a count, then a search by halves & \texttt{src/\allowbreak{}lng/\allowbreak{}lng.\allowbreak{}c}, \texttt{lng\_\allowbreak{}words\_\allowbreak{}settled} and \texttt{lng\_\allowbreak{}words\_\allowbreak{}has} \\
 the search of a sorted table by halves & arto, \texttt{ui/\allowbreak{}arto/\allowbreak{}arto.\allowbreak{}c}, \texttt{platform\_\allowbreak{}sorted\_\allowbreak{}found} \\
 a temporary cell that goes back before the call returns & tabvla, \texttt{src/\allowbreak{}cli/\allowbreak{}code/\allowbreak{}symbols.\allowbreak{}c} \\
@@ -362,7 +364,7 @@ records in a fixed table with a count, and the target as a movable text & LStar,
 
 {\small
 \setlength{\tabcolsep}{6pt}
-\begin{longtable}{>{\RaggedRight\arraybackslash}p{\dimexpr0.1701\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.4429\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.3869\linewidth-2\tabcolsep\relax}}
+\begin{longtable}{>{\RaggedRight\arraybackslash}p{\dimexpr0.1692\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.4305\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.4003\linewidth-2\tabcolsep\relax}}
 \toprule
 step & what it gives & what the oracle compares \\
 \midrule
@@ -370,7 +372,9 @@ step & what it gives & what the oracle compares \\
 1 & the tables, with the words of the Lean code in them & each target of the Lean code, before and after \\
 2 & the tokens and the comments of a source & the list of tokens \\
 3 & the expressions & the program of each expression \\
-4 & the statements and the functions of C, and then those of Python & the program of each source, and each question \\
+4a & the types of the values of C & the value of each expression, and each question \\
+4b & the statements and the functions of C & the program of each source, and each question \\
+4c & the values, the statements and the functions of Python & the same as for C \\
 5 & the writer of each language & each target \\
 6 & the program for a person, in the place of the Lean one & all sets, on each system \\
 \bottomrule
@@ -384,6 +388,12 @@ The Lean program stays in use until step 6 has no difference. The comparison is 
 \texttt{src/\allowbreak{}lng/\allowbreak{}lng\_\allowbreak{}move.\allowbreak{}c} is the C program, and \texttt{lng\_\allowbreak{}source.\allowbreak{}c} is its reader of tokens and comments. \texttt{theory/\allowbreak{}lng/\allowbreak{}Lng\allowbreak{}Oracle\allowbreak{}Main.\allowbreak{}lean} prints the same list from the Lean code. \texttt{harness.\allowbreak{}py same tokens} runs both over each source and compares the bytes.
 
 \texttt{lng\_\allowbreak{}expression.\allowbreak{}c} is the reader of expressions. Each record of an expression takes one token at least. The count of the tokens is thus the bound of its cell, and the records of the parts stand before the record of the whole. A value of Python with more than one token, as \texttt{ctypes.\allowbreak{}c\_\allowbreak{}int32(left).\allowbreak{}value}, is a form of the table. The reader walks the tokens of the form beside those of the source. \texttt{harness.\allowbreak{}py same expressions} starts an expression at each token of each source.
+
+The reader calls itself for a value in another one, and \texttt{LNG\_\allowbreak{}DEPTH\_\allowbreak{}MAX} is the bound of that. The marks between values need no such call. Each open mark holds tighter than the one before it, and so the open marks stand in one table with a place for each level. A program of Windows reserves a stack of 8 MB, as Linux and macOS do.
+
+\texttt{lng\_\allowbreak{}value.\allowbreak{}c} gives each expression of C its types. C converts the two sides of an operator to one type (C11 6.3.1.8), and each such step is a record of its own. Each record of an expression stands after its parts, and so the maker walks the records and calls itself nowhere. C can have no value there, or the tables can lack the expression. The maker then gives the question of the Lean code, with the same words. The order counts here, since a person reads the first question in the order of the source.
+
+\texttt{harness.\allowbreak{}py same values} compares the value of each expression, once for an author whose signed sums wrap and once for one whose sums do not. The types need the names of a source, and the statements will give them. Until then, a random table gives a type, a rule and a shape to each name. The random values use each name as what it is, and one in twenty as something else. Each question thus comes up.
 
 \section{\texorpdfstring{Open}{Open}}
 

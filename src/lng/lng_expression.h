@@ -101,7 +101,7 @@ extern "C"
     {
         LngNodeKind kind;
         unsigned int token; // The token with its name, its mark or its number.
-        unsigned int type;
+        unsigned int type;  // A type, that of a number of C among them. In a step, 0 adds 1 and 1 takes it away.
         unsigned int rule;
         unsigned int first;
         unsigned int next;

@@ -9,6 +9,7 @@
 // catch.
 #include "../../../../src/lng/lng_expression.h"
 #include "../../../../src/lng/lng_internal.h"
+#include "../../../../src/lng/lng_value.h"
 #include "compute/transpiler/transpiler_ladder/transpiler_ladder_calls.h"
 #include "platform/platform.h"
 
@@ -732,6 +733,23 @@ static int refusal_run(const char *name)
         lng_text_read("x", &s_grammar.signs, &source);
         LngReader reader = {.grammar = &s_grammar, .source = &source};
         (void)lng_expression_read(&reader, &node);
+    }
+    if (lng_same(name, "values"))
+    {
+        // a maker with no room for a value, over the same source
+        static LngGrammar s_grammar;
+        static LngMeanings s_meanings;
+        LngSource source;
+        LngNode node[1];
+        const LngNames names = {0};
+        unsigned int at = 0u;
+        lng_grammar_read("src/lng", "c", &s_grammar);
+        lng_meanings_read("src/lng", "c", &s_meanings);
+        lng_text_read("x", &s_grammar.signs, &source);
+        LngReader reader = {.grammar = &s_grammar, .source = &source, .node = node, .room = 1u};
+        (void)lng_expression_read(&reader, &at);
+        LngMaker maker = {.meanings = &s_meanings, .names = &names, .source = &source, .node = node};
+        (void)lng_value_made(&maker, at, &at);
     }
     if (lng_same(name, "suffixes"))
     {

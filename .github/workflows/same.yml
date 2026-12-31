@@ -62,3 +62,6 @@ jobs:
 
       - name: The expression that starts at each token
         run: python utils/test/harness.py same expressions --count 60
+
+      - name: The value of each expression of C, or its question
+        run: python utils/test/harness.py same values --count 60

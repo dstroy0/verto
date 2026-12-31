@@ -5,9 +5,10 @@ import LngText
 
     lng_oracle tokens <folder of the tables> <language> <source>...
     lng_oracle expressions <folder of the tables> <language> <source>...
+    lng_oracle values <folder of the tables> <language> <names> <source>...
 
 It prints what `lng_move` (src/lng/lng_move.c) prints for the same words. The rules are those that the translation runs:
-`spliced`, `parted`, `tokensOf` and `expression` of LngText.lean. `harness.py same` compares the two texts.
+`spliced`, `parted`, `tokensOf`, `expression` and `exprC` of LngText.lean. `harness.py same` compares the two texts.
 -/
 
 open LngText LngProgram
@@ -107,13 +108,78 @@ def expressionLines (syntax_ : Syntax_) (remarks : Remarks) (text : String) : Li
       | none => each (at_ + 1) rest
   each 0 placed
 
+/-- The names of a table: a row for each variable, array, function and parameter. The rows of the parameters of a function
+stand right after its own. An array that is an argument has 0 as its first size. -/
+def namesOf (text : String) : Names :=
+  let type := fun (cell : String → String) => Ty.all.find? (·.word_ == cell "type")
+  let sizes := fun (cell : String → String) => ((cell "sizes").splitOn " ").filterMap String.toNat?
+  let names := (tableOf text).foldl (init := ({ types := [], functions := [], arrays := [], chains := [], consts := [], foreign := [] } : Names)) fun names cell =>
+    let name := cell "name"
+    if cell "kind" == "function" then
+      { names with functions := { name := name, parameters := [], answer := type cell, body := .done } :: names.functions }
+    else if cell "kind" == "parameter" then
+      match names.functions with
+      | f :: rest =>
+        let made : Parameter := { name := "", type := (type cell).getD .word, array := !(sizes cell).isEmpty, rows := (sizes cell).drop 1 }
+        { names with functions := { f with parameters := f.parameters ++ [made] } :: rest }
+      | [] => names
+    else
+      let names := if cell "rule" == "constant" then { names with consts := name :: names.consts }
+        else if cell "rule" == "foreign" then { names with foreign := name :: names.foreign } else names
+      match sizes cell, type cell with
+      | [], some t => { names with types := (name, t) :: names.types }
+      | [], none => names
+      | first :: rest, t =>
+        { names with arrays := { name := name, type := t.getD .word, sizes := (if first == 0 then none else some first) :: rest.map some, parameter := first == 0 } :: names.arrays }
+  names
+
+/-- The records of a value, each one after the records of its parts. -/
+def valuesOf (out : Array String) : Expr → Array String
+  | .var t x => out.push s!"v:{t.word_}:{x}"
+  | .num t n => out.push s!"d:{t.word_}:{n}"
+  | .bin op t l r => (valuesOf (valuesOf out l) r).push s!"b:{op.word}:{t.word_}"
+  | .un op t l => (valuesOf out l).push s!"u:{op.word}:{t.word_}"
+  | .cast t l => (valuesOf out l).push s!"t:{t.word_}"
+  | .cmp op t l r => (valuesOf (valuesOf out l) r).push s!"c:{op.word}:{t.word_}"
+  | .unless l => (valuesOf out l).push "!"
+  | .both l r => (valuesOf (valuesOf out l) r).push "&"
+  | .either l r => (valuesOf (valuesOf out l) r).push "|"
+  | .pick t test yes no => (valuesOf (valuesOf (valuesOf out test) yes) no).push s!"p:{t.word_}"
+  | .call t f args => (valuesOf out args).push s!"f:{t.word_}:{f}:{(argumentsOf args).length}"
+  | .at_ t x indexes => (valuesOf out indexes).push s!"i:{t.word_}:{x}:{(argumentsOf indexes).length}"
+  | .ref t x => out.push s!"r:{t.word_}:{x}"
+  | .length x => out.push s!"l:{x}"
+  | .assign t x e => (valuesOf out e).push s!"=:{t.word_}:{x}"
+  | .post op t x => out.push s!"s:{op.word}:{t.word_}:{x}"
+  | .arg first rest => valuesOf (valuesOf out first) rest
+  | .none => out
+
+/-- The value of the expression that starts at each token, or its question. It has two lines. A signed sum has no value past
+its type in the first one, and it wraps in the second one. -/
+def valueLines (forms : Forms) (names : Names) (text : String) : List String :=
+  let rec each : Nat → List Placed → List String
+    | _, [] => []
+    | at_, p :: rest =>
+      let made := match expression forms.syntax_ (p :: rest) with
+        | some (raw, _) => [false, true].map fun wraps =>
+          match exprC { forms with wraps } names raw with
+          | .ok e => "\t".intercalate ["value", toString at_, flag wraps, String.join ((valuesOf #[] e).toList.map (" " ++ ·))]
+          | .error question => "\t".intercalate ["question", toString at_, flag wraps, question]
+        | none => []
+      made ++ each (at_ + 1) rest
+  each 0 (tokensOf forms.syntax_.block (codeOf forms.remarks forms.syntax_.block text).1)
+
 def main (words : List String) : IO UInt32 := do
   let command :: folder :: name :: sources := words
-    | IO.eprintln "usage: lng_oracle tokens | expressions <folder of the tables> <language> <source>..."; return 2
+    | IO.eprintln "usage: lng_oracle tokens | expressions | values <folder of the tables> <language> [<names>] <source>..."; return 2
   let some layout := layoutOf name | IO.eprintln s!"no table has the texts of {name}"; return 2
   let language : Language := ⟨name, rowsOf (← IO.FS.readFile s!"{folder}/{name}_lng.tsv"), [], [], [], dirtyOf (← IO.FS.readFile s!"{folder}/{name}_dirty.tsv"), layout⟩
   let syntax_ := syntaxOf language
-  let lines := if command == "expressions" then expressionLines syntax_ (remarksOf language) else tokenLines (remarksOf language) layout.block
+  let values := command == "values"
+  let names ← if values then namesOf <$> IO.FS.readFile (sources.headD "") else pure default
+  let sources := if values then sources.drop 1 else sources
+  let lines := if values then valueLines (formsOf language) names
+    else if command == "expressions" then expressionLines syntax_ (remarksOf language) else tokenLines (remarksOf language) layout.block
   let out ← IO.getStdout
   for source in sources do
     for line in lines (← IO.FS.readFile source) do out.putStr (line ++ "\n")

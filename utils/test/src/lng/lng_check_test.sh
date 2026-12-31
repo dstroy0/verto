@@ -49,7 +49,7 @@ ARCHIVE="$LNG/.lake/build/lib/Lng_LngLift.a"
 # EXACT_TYPES_PLATFORM_PROGRAM holds flags, sources and libraries in one list. Each flag goes to every compile, each
 # source becomes an object, and each library goes to the link
 flags=(-I "$LEAN_PREFIX/include")
-sources=("$HERE/lng_check_test.c" "$HERE/lng_check_faults.c" "$TOP/src/lng/lng.c" "$TOP/src/lng/lng_lift.c" "$TOP/src/lng/lng_check.c" "$TOP/src/lng/lng_source.c" "$TOP/src/lng/lng_expression.c" "$TOP/src/lng/lng_move.c" "${FILE_DEFS_FORMATS[@]}")
+sources=("$HERE/lng_check_test.c" "$HERE/lng_check_faults.c" "$TOP/src/lng/lng.c" "$TOP/src/lng/lng_lift.c" "$TOP/src/lng/lng_check.c" "$TOP/src/lng/lng_source.c" "$TOP/src/lng/lng_value.c" "$TOP/src/lng/lng_expression.c" "$TOP/src/lng/lng_move.c" "${FILE_DEFS_FORMATS[@]}")
 libraries=()
 program=("${EXACT_TYPES_PLATFORM_PROGRAM[@]}")
 at=0
@@ -342,6 +342,149 @@ deep_marks 1000 > "$MOVED/deep"
 expected - 2 "an expression goes deeper than LNG_DEPTH_MAX" "$PROGRAM" first "$MOVED/deep"
 expected - 2 "an expression has more records than tokens" "$PROGRAM" room
 
+# The value of an expression. The names are a variable of each type, a constant, one of another function and one with no
+# value. Three arrays and five functions come after them
+printf '%b' 'name\tkind\ttype\tsizes\trule\nu\tname\tword\t\t\ni\tname\tsigned_word\t\t\nw\tname\twide\t\t\nl\tname\tsigned_wide\t\t\nk\tname\tword\t\tconstant\no\tname\tword\t\tforeign\nn\tname\t\t\t\na\tname\tsigned_word\t4\t\nab\tname\tword\t4 3\t\nr\tname\tword\t0\t\nf\tfunction\twide\t\t\n\tparameter\tword\t\t\n\tparameter\tsigned_wide\t\t\nz\tfunction\t\t\t\ne\tfunction\tword\t\t\nh\tfunction\tword\t\t\n\tparameter\tword\t0 3\t\ng\tfunction\tsigned_word\t\t\n\tparameter\tsigned_word\t0\t\n' > "$MOVED/names"
+made() {
+    local said
+    said="$(printf '%b' "$2")"
+    printf '%b' "$1" > "$MOVED/input"
+    expected - 0 "$said" "$MOVER" values src/lng c "$MOVED/names" "$MOVED/input"
+}
+made 'i + u * 2' 'value\t0\t0\t v:signed_word:i t:word v:word:u d:word:2 b:mul:word b:add:word\nvalue\t0\t1\t v:signed_word:i t:word v:word:u d:word:2 b:mul:word b:add:word'
+made 'i + 1' 'value\t0\t0\t v:signed_word:i d:signed_word:1 b:add:signed_word\nvalue\t0\t1\t v:signed_word:i t:word d:word:1 b:add:word t:signed_word'
+made 'l - i' 'value\t0\t0\t v:signed_wide:l v:signed_word:i t:signed_wide b:sub:signed_wide\nvalue\t0\t1\t v:signed_wide:l t:wide v:signed_word:i t:signed_wide t:wide b:sub:wide t:signed_wide'
+made 'w / l % 3u' 'value\t0\t0\t v:wide:w v:signed_wide:l t:wide b:div:wide d:wide:3 b:rem:wide\nvalue\t0\t1\t v:wide:w v:signed_wide:l t:wide b:div:wide d:wide:3 b:rem:wide'
+made 'i & u | l ^ w' 'value\t0\t0\t v:signed_word:i t:word v:word:u b:bitand:word t:wide v:signed_wide:l t:wide v:wide:w b:bitxor:wide b:bitor:wide\nvalue\t0\t1\t v:signed_word:i t:word v:word:u b:bitand:word t:wide v:signed_wide:l t:wide v:wide:w b:bitxor:wide b:bitor:wide'
+made 'i << 3 >> - 1' 'value\t0\t0\t v:signed_word:i d:word:3 b:shl:signed_word d:word:4294967295 b:shr:signed_word\nvalue\t0\t1\t v:signed_word:i d:word:3 b:shl:signed_word d:word:4294967295 b:shr:signed_word'
+made 'l << 5000000000' 'value\t0\t0\t v:signed_wide:l d:wide:5000000000 b:shl:signed_wide\nvalue\t0\t1\t v:signed_wide:l d:wide:5000000000 b:shl:signed_wide'
+made 'u << i' 'value\t0\t0\t v:word:u v:signed_word:i b:shl:word\nvalue\t0\t1\t v:word:u v:signed_word:i b:shl:word'
+made 'i < u' 'value\t0\t0\t v:signed_word:i t:word v:word:u c:lt:word\nvalue\t0\t1\t v:signed_word:i t:word v:word:u c:lt:word'
+made 'i <= 1 == 2' 'value\t0\t0\t v:signed_word:i d:signed_word:1 c:le:signed_word d:signed_word:2 c:eq:signed_word\nvalue\t0\t1\t v:signed_word:i d:signed_word:1 c:le:signed_word d:signed_word:2 c:eq:signed_word'
+made 'l > i' 'value\t0\t0\t v:signed_wide:l v:signed_word:i t:signed_wide c:gt:signed_wide\nvalue\t0\t1\t v:signed_wide:l v:signed_word:i t:signed_wide c:gt:signed_wide'
+made 'w >= u != 0' 'value\t0\t0\t v:wide:w v:word:u t:wide c:ge:wide d:signed_word:0 c:ne:signed_word\nvalue\t0\t1\t v:wide:w v:word:u t:wide c:ge:wide d:signed_word:0 c:ne:signed_word'
+made 'i && u || 7' 'value\t0\t0\t v:signed_word:i d:signed_word:0 c:ne:signed_word v:word:u d:word:0 c:ne:word & d:word:7 d:word:0 c:ne:word |\nvalue\t0\t1\t v:signed_word:i d:signed_word:0 c:ne:signed_word v:word:u d:word:0 c:ne:word & d:word:7 d:word:0 c:ne:word |'
+made '- 2147483648 && ! i' 'value\t0\t0\t d:signed_word:-2147483648 d:signed_word:0 c:ne:signed_word v:signed_word:i ! &\nvalue\t0\t1\t d:signed_word:-2147483648 d:signed_word:0 c:ne:signed_word v:signed_word:i ! &'
+made '- 5 || - 5000000000' 'value\t0\t0\t d:signed_word:-5 d:signed_word:0 c:ne:signed_word d:signed_wide:-5000000000 d:signed_wide:0 c:ne:signed_wide |\nvalue\t0\t1\t d:signed_word:-5 d:signed_word:0 c:ne:signed_word d:signed_wide:-5000000000 d:signed_wide:0 c:ne:signed_wide |'
+made '- 7' 'value\t0\t0\t d:signed_word:-7\nvalue\t0\t1\t d:signed_word:-7'
+made '- -7' 'value\t0\t0\t d:signed_word:-7 u:neg:signed_word\nvalue\t0\t1\t d:signed_word:-7 u:neg:signed_word'
+made '- 7u' 'value\t0\t0\t d:word:7 u:neg:word\nvalue\t0\t1\t d:word:7 u:neg:word'
+made '- i' 'value\t0\t0\t v:signed_word:i u:neg:signed_word\nvalue\t0\t1\t v:signed_word:i t:word u:neg:word t:signed_word'
+made '- u' 'value\t0\t0\t v:word:u u:neg:word\nvalue\t0\t1\t v:word:u u:neg:word'
+made '~ i' 'value\t0\t0\t v:signed_word:i u:not:signed_word\nvalue\t0\t1\t v:signed_word:i u:not:signed_word'
+made '~ (i < u)' 'value\t0\t0\t v:signed_word:i t:word v:word:u c:lt:word u:not:signed_word\nvalue\t0\t1\t v:signed_word:i t:word v:word:u c:lt:word u:not:signed_word'
+made '- (i < 1)' 'value\t0\t0\t v:signed_word:i d:signed_word:1 c:lt:signed_word u:neg:signed_word\nvalue\t0\t1\t v:signed_word:i d:signed_word:1 c:lt:signed_word t:word u:neg:word t:signed_word'
+made '! (i < u)' 'value\t0\t0\t v:signed_word:i t:word v:word:u c:ge:word\nvalue\t0\t1\t v:signed_word:i t:word v:word:u c:ge:word'
+made '! ! (l >= i)' 'value\t0\t0\t v:signed_wide:l v:signed_word:i t:signed_wide c:ge:signed_wide\nvalue\t0\t1\t v:signed_wide:l v:signed_word:i t:signed_wide c:ge:signed_wide'
+made '! (i == 1)' 'value\t0\t0\t v:signed_word:i d:signed_word:1 c:ne:signed_word\nvalue\t0\t1\t v:signed_word:i d:signed_word:1 c:ne:signed_word'
+made '! (i != 1)' 'value\t0\t0\t v:signed_word:i d:signed_word:1 c:eq:signed_word\nvalue\t0\t1\t v:signed_word:i d:signed_word:1 c:eq:signed_word'
+made '! (i > 1)' 'value\t0\t0\t v:signed_word:i d:signed_word:1 c:le:signed_word\nvalue\t0\t1\t v:signed_word:i d:signed_word:1 c:le:signed_word'
+made '! (i <= 1)' 'value\t0\t0\t v:signed_word:i d:signed_word:1 c:gt:signed_word\nvalue\t0\t1\t v:signed_word:i d:signed_word:1 c:gt:signed_word'
+made '! (i && u)' 'value\t0\t0\t v:signed_word:i d:signed_word:0 c:ne:signed_word v:word:u d:word:0 c:ne:word & !\nvalue\t0\t1\t v:signed_word:i d:signed_word:0 c:ne:signed_word v:word:u d:word:0 c:ne:word & !'
+made '! ! i' 'value\t0\t0\t v:signed_word:i ! !\nvalue\t0\t1\t v:signed_word:i ! !'
+made '! 0' 'value\t0\t0\t d:signed_word:0 !\nvalue\t0\t1\t d:signed_word:0 !'
+made '(uint32_t) i' 'value\t0\t0\t v:signed_word:i t:word\nvalue\t0\t1\t v:signed_word:i t:word'
+made '(int32_t) (uint32_t) i' 'value\t0\t0\t v:signed_word:i\nvalue\t0\t1\t v:signed_word:i'
+made '(int32_t) (int64_t) i' 'value\t0\t0\t v:signed_word:i\nvalue\t0\t1\t v:signed_word:i'
+made '(int64_t) (int32_t) l' 'value\t0\t0\t v:signed_wide:l t:signed_word t:signed_wide\nvalue\t0\t1\t v:signed_wide:l t:signed_word t:signed_wide'
+made '(uint64_t) (i < u)' 'value\t0\t0\t v:signed_word:i t:word v:word:u c:lt:word t:wide\nvalue\t0\t1\t v:signed_word:i t:word v:word:u c:lt:word t:wide'
+made '(uint32_t) (uint64_t) (i < u)' 'value\t0\t0\t v:signed_word:i t:word v:word:u c:lt:word t:word\nvalue\t0\t1\t v:signed_word:i t:word v:word:u c:lt:word t:word'
+made '(int32_t) (uint64_t) (i < u)' 'value\t0\t0\t v:signed_word:i t:word v:word:u c:lt:word\nvalue\t0\t1\t v:signed_word:i t:word v:word:u c:lt:word'
+made '(uint32_t) (- 1)' 'value\t0\t0\t d:word:4294967295\nvalue\t0\t1\t d:word:4294967295'
+made '(int32_t) 4294967295' 'value\t0\t0\t d:signed_word:-1\nvalue\t0\t1\t d:signed_word:-1'
+made '(int32_t) 0x7fffffff' 'value\t0\t0\t d:signed_word:2147483647\nvalue\t0\t1\t d:signed_word:2147483647'
+made '(uint64_t) (- 1)' 'value\t0\t0\t d:wide:18446744073709551615\nvalue\t0\t1\t d:wide:18446744073709551615'
+made 'i ? u : l' 'value\t0\t0\t v:signed_word:i d:signed_word:0 c:ne:signed_word v:word:u t:signed_wide v:signed_wide:l p:signed_wide\nvalue\t0\t1\t v:signed_word:i d:signed_word:0 c:ne:signed_word v:word:u t:signed_wide v:signed_wide:l p:signed_wide'
+made 'i < 1 ? 1 : 2' 'value\t0\t0\t v:signed_word:i d:signed_word:1 c:lt:signed_word d:signed_word:1 d:signed_word:2 p:signed_word\nvalue\t0\t1\t v:signed_word:i d:signed_word:1 c:lt:signed_word d:signed_word:1 d:signed_word:2 p:signed_word'
+made 'x + 1' 'value\t0\t0\t v:word:x d:word:1 b:add:word\nvalue\t0\t1\t v:word:x d:word:1 b:add:word'
+made 'n' 'value\t0\t0\t v:word:n\nvalue\t0\t1\t v:word:n'
+made 'a' 'question\t0\t0\ta, an array where a value belongs\nquestion\t0\t1\ta, an array where a value belongs'
+made 'a [ i ]' 'value\t0\t0\t v:signed_word:i t:word i:signed_word:a:1\nvalue\t0\t1\t v:signed_word:i t:word i:signed_word:a:1'
+made 'a [ i < 1 ]' 'value\t0\t0\t v:signed_word:i d:signed_word:1 c:lt:signed_word t:word i:signed_word:a:1\nvalue\t0\t1\t v:signed_word:i d:signed_word:1 c:lt:signed_word t:word i:signed_word:a:1'
+made 'a [ l ]' 'question\t0\t0\tan index of a on 64 places\nquestion\t0\t1\tan index of a on 64 places'
+made 'a [ 1 ] [ 2 ]' 'question\t0\t0\ta with 2 indexes\nquestion\t0\t1\ta with 2 indexes'
+made 'ab [ i ] [ 2 ]' 'value\t0\t0\t v:signed_word:i t:word d:word:2 i:word:ab:2\nvalue\t0\t1\t v:signed_word:i t:word d:word:2 i:word:ab:2'
+made 'ab [ 1 ]' 'question\t0\t0\tab with 1 indexes\nquestion\t0\t1\tab with 1 indexes'
+made 'ab [ i ] [ w ]' 'question\t0\t0\tan index of ab on 64 places\nquestion\t0\t1\tan index of ab on 64 places'
+made 'q [ 1 ]' 'question\t0\t0\tq, which is no array here\nquestion\t0\t1\tq, which is no array here'
+made 'u [ 1 ]' 'question\t0\t0\tu, which is no array here\nquestion\t0\t1\tu, which is no array here'
+made 'ab [ n1 ( ) ] [ 1 ]' 'question\t0\t0\tthe function n1\nquestion\t0\t1\tthe function n1'
+made 'i ++' 'value\t0\t0\t s:add:signed_word:i\nquestion\t0\t1\tthe value of i before a step that can wrap'
+made 'u --' 'value\t0\t0\t s:sub:word:u\nvalue\t0\t1\t s:sub:word:u'
+made 'u ++' 'value\t0\t0\t s:add:word:u\nvalue\t0\t1\t s:add:word:u'
+made 'k ++' 'question\t0\t0\ta second value of k, which is const\nquestion\t0\t1\ta second value of k, which is const'
+made 'a ++' 'question\t0\t0\ta, an array where a value belongs\nquestion\t0\t1\ta, an array where a value belongs'
+made '( i + 1 ) ++' 'question\t0\t0\t\nquestion\t0\t1\t'
+made '++ i' 'value\t0\t0\t v:signed_word:i d:signed_word:1 b:add:signed_word =:signed_word:i\nvalue\t0\t1\t v:signed_word:i t:word d:word:1 b:add:word t:signed_word =:signed_word:i'
+made '-- l' 'value\t0\t0\t v:signed_wide:l d:signed_wide:1 b:sub:signed_wide =:signed_wide:l\nvalue\t0\t1\t v:signed_wide:l t:wide d:wide:1 b:sub:wide t:signed_wide =:signed_wide:l'
+made '++ w' 'value\t0\t0\t v:wide:w d:wide:1 b:add:wide =:wide:w\nvalue\t0\t1\t v:wide:w d:wide:1 b:add:wide =:wide:w'
+made '++ o' 'question\t0\t0\to, which is another variable in a function of Python with no global\nquestion\t0\t1\to, which is another variable in a function of Python with no global'
+made '++ a' 'question\t0\t0\ta, an array where a value belongs\nquestion\t0\t1\ta, an array where a value belongs'
+made '++ n' 'question\t0\t0\tn, which has no value on a line before it\nquestion\t0\t1\tn, which has no value on a line before it'
+made '++ x' 'question\t0\t0\tx, which has no value on a line before it\nquestion\t0\t1\tx, which has no value on a line before it'
+made '-- ( u )' 'value\t0\t0\t v:word:u d:word:1 b:sub:word =:word:u\nvalue\t0\t1\t v:word:u d:word:1 b:sub:word =:word:u'
+made '-- 7' 'question\t0\t0\t\nquestion\t0\t1\t'
+made 'i = u' 'value\t0\t0\t v:word:u t:signed_word =:signed_word:i\nvalue\t0\t1\t v:word:u t:signed_word =:signed_word:i'
+made 'u = i < 1' 'value\t0\t0\t v:signed_word:i d:signed_word:1 c:lt:signed_word t:word =:word:u\nvalue\t0\t1\t v:signed_word:i d:signed_word:1 c:lt:signed_word t:word =:word:u'
+made 'l += i' 'value\t0\t0\t v:signed_wide:l v:signed_word:i t:signed_wide b:add:signed_wide =:signed_wide:l\nvalue\t0\t1\t v:signed_wide:l t:wide v:signed_word:i t:signed_wide t:wide b:add:wide t:signed_wide =:signed_wide:l'
+made 'i -= w' 'value\t0\t0\t v:signed_word:i t:wide v:wide:w b:sub:wide t:signed_word =:signed_word:i\nvalue\t0\t1\t v:signed_word:i t:wide v:wide:w b:sub:wide t:signed_word =:signed_word:i'
+made 'u <<= i' 'value\t0\t0\t v:word:u v:signed_word:i b:shl:word =:word:u\nvalue\t0\t1\t v:word:u v:signed_word:i b:shl:word =:word:u'
+made 'w >>= 2' 'value\t0\t0\t v:wide:w d:word:2 b:shr:wide =:wide:w\nvalue\t0\t1\t v:wide:w d:word:2 b:shr:wide =:wide:w'
+made 'i *= 3' 'value\t0\t0\t v:signed_word:i d:signed_word:3 b:mul:signed_word =:signed_word:i\nvalue\t0\t1\t v:signed_word:i t:word d:word:3 b:mul:word t:signed_word =:signed_word:i'
+made 'k = 1' 'question\t0\t0\ta second value of k, which is const\nquestion\t0\t1\ta second value of k, which is const'
+made 'o /= 2' 'question\t0\t0\to, which is another variable in a function of Python with no global\nquestion\t0\t1\to, which is another variable in a function of Python with no global'
+made 'a = 1' 'question\t0\t0\ta, an array where a value belongs\nquestion\t0\t1\ta, an array where a value belongs'
+made 'n = 1' 'question\t0\t0\tn, which has no value on a line before it\nquestion\t0\t1\tn, which has no value on a line before it'
+made 'a [ 0 ] = 1' 'question\t0\t0\t\nquestion\t0\t1\t'
+made 'u = q [ 1 ]' 'question\t0\t0\tq, which is no array here\nquestion\t0\t1\tq, which is no array here'
+made 'f ( i , u )' 'value\t0\t0\t v:signed_word:i t:word v:word:u t:signed_wide f:wide:f:2\nvalue\t0\t1\t v:signed_word:i t:word v:word:u t:signed_wide f:wide:f:2'
+made 'f ( 1 , - 1 )' 'value\t0\t0\t d:word:1 d:signed_wide:-1 f:wide:f:2\nvalue\t0\t1\t d:word:1 d:signed_wide:-1 f:wide:f:2'
+made 'f ( i )' 'question\t0\t0\tf with 1 arguments\nquestion\t0\t1\tf with 1 arguments'
+made 'f ( i , a )' 'question\t0\t0\ta, an array where a value belongs\nquestion\t0\t1\ta, an array where a value belongs'
+made 'f ( )' 'question\t0\t0\tf with 0 arguments\nquestion\t0\t1\tf with 0 arguments'
+made 'p ( 1 )' 'question\t0\t0\tthe function p\nquestion\t0\t1\tthe function p'
+made 'z ( )' 'question\t0\t0\tthe answer of z, which gives none\nquestion\t0\t1\tthe answer of z, which gives none'
+made 'z ( ) + a' 'question\t0\t0\tthe answer of z, which gives none\nquestion\t0\t1\tthe answer of z, which gives none'
+made 'e ( ) + 1' 'value\t0\t0\t f:word:e:0 d:word:1 b:add:word\nvalue\t0\t1\t f:word:e:0 d:word:1 b:add:word'
+made 'h ( ab )' 'value\t0\t0\t r:word:ab f:word:h:1\nvalue\t0\t1\t r:word:ab f:word:h:1'
+made 'h ( a )' 'question\t0\t0\ta, an array of another type\nquestion\t0\t1\ta, an array of another type'
+made 'h ( r )' 'question\t0\t0\tr, an array of another type\nquestion\t0\t1\tr, an array of another type'
+made 'h ( u )' 'question\t0\t0\tu where an array belongs\nquestion\t0\t1\tu where an array belongs'
+made 'h ( ab + 1 )' 'question\t0\t0\t\nquestion\t0\t1\t'
+made 'g ( a )' 'value\t0\t0\t r:signed_word:a f:signed_word:g:1\nvalue\t0\t1\t r:signed_word:a f:signed_word:g:1'
+made 'g ( r )' 'question\t0\t0\tr, an array of another type\nquestion\t0\t1\tr, an array of another type'
+made 'g ( x )' 'question\t0\t0\tx where an array belongs\nquestion\t0\t1\tx where an array belongs'
+made 'f ( e ( ) , e ( ) )' 'value\t0\t0\t f:word:e:0 f:word:e:0 t:signed_wide f:wide:f:2\nvalue\t0\t1\t f:word:e:0 f:word:e:0 t:signed_wide f:wide:f:2'
+made 'sizeof ( a ) / sizeof ( a [ 0 ] )' 'value\t0\t0\t l:a\nvalue\t0\t1\t l:a'
+made 'sizeof ( ab ) / sizeof ( ab [ i ] )' 'value\t0\t0\t l:ab\nvalue\t0\t1\t l:ab'
+made 'sizeof ( r ) / sizeof ( r [ 0 ] )' 'question\t0\t0\t\nquestion\t0\t1\t'
+made 'sizeof ( a ) / sizeof ( ab [ 0 ] )' 'question\t0\t0\t\nquestion\t0\t1\t'
+made 'sizeof ( u ) / sizeof ( u [ 0 ] )' 'question\t0\t0\tu, which is no array here\nquestion\t0\t1\tu, which is no array here'
+made 'sizeof ( ab ) / sizeof ( ab [ 0 ] [ 0 ] )' 'question\t0\t0\tthe function sizeof\nquestion\t0\t1\tthe function sizeof'
+made 'sizeof ( a ) / sizeof ( a )' 'question\t0\t0\tthe function sizeof\nquestion\t0\t1\tthe function sizeof'
+made 'sizeof ( a ) / u' 'question\t0\t0\tthe function sizeof\nquestion\t0\t1\tthe function sizeof'
+made 'sizeof ( a , a ) / sizeof ( a [ 0 ] )' 'question\t0\t0\tthe function sizeof\nquestion\t0\t1\tthe function sizeof'
+made 'e ( a ) / e ( a [ 0 ] )' 'question\t0\t0\te with 1 arguments\nquestion\t0\t1\te with 1 arguments'
+made 'sizeof ( a ) * sizeof ( a [ 0 ] )' 'question\t0\t0\tthe function sizeof\nquestion\t0\t1\tthe function sizeof'
+made 'sizeof ( 1 ) / sizeof ( a [ 0 ] )' 'question\t0\t0\tthe function sizeof\nquestion\t0\t1\tthe function sizeof'
+made 'u / e ( )' 'value\t0\t0\t v:word:u f:word:e:0 b:div:word\nvalue\t0\t1\t v:word:u f:word:e:0 b:div:word'
+made '7u || i' 'value\t0\t0\t d:word:7 d:word:0 c:ne:word v:signed_word:i d:signed_word:0 c:ne:signed_word |\nvalue\t0\t1\t d:word:7 d:word:0 c:ne:word v:signed_word:i d:signed_word:0 c:ne:signed_word |'
+made '(i || u) && 1' 'value\t0\t0\t v:signed_word:i d:signed_word:0 c:ne:signed_word v:word:u d:word:0 c:ne:word | d:word:1 d:word:0 c:ne:word &\nvalue\t0\t1\t v:signed_word:i d:signed_word:0 c:ne:signed_word v:word:u d:word:0 c:ne:word | d:word:1 d:word:0 c:ne:word &'
+made '!(i || u)' 'value\t0\t0\t v:signed_word:i d:signed_word:0 c:ne:signed_word v:word:u d:word:0 c:ne:word | !\nvalue\t0\t1\t v:signed_word:i d:signed_word:0 c:ne:signed_word v:word:u d:word:0 c:ne:word | !'
+made '(uint64_t)(i || u)' 'value\t0\t0\t v:signed_word:i d:signed_word:0 c:ne:signed_word v:word:u d:word:0 c:ne:word | t:wide\nvalue\t0\t1\t v:signed_word:i d:signed_word:0 c:ne:signed_word v:word:u d:word:0 c:ne:word | t:wide'
+# a table of names with one fault
+named() {
+    printf 'name\tkind\ttype\tsizes\trule\n%b\n' "$1" > "$MOVED/named"
+    expected - 2 "$2" "$MOVER" values src/lng c "$MOVED/named" "$MOVED/input"
+}
+named 'a\tname\tword\t1 2 3 4 5 6 7 8 9\t' "an array has more than LNG_SIZES_MAX sizes"
+named 'a\tname\tbyte\t\t' "the table of names has a type that is none"
+named '\tparameter\tword\t\t' "a row that is no name, no function and no parameter of one"
+named 'a\tnames\tword\t\t' "a row that is no name, no function and no parameter of one"
+expected - 2 "the words are: tokens" "$MOVER" values src/lng c "$MOVED/names"
+expected - 2 "the maker of values has the rules of C" "$MOVER" values src/lng python "$MOVED/names" "$MOVED/input"
+expected - 2 "an expression makes more values than its cell holds" "$PROGRAM" values
+
 printf 'abcd' > "$MOVED/input"
 expected - 2 "the words are: tokens" "$MOVER"
 expected - 2 "the words are: tokens" "$MOVER" moves src/lng c "$MOVED/input"
@@ -378,5 +521,23 @@ tables long_type && cell c_dirty.tsv 'signed long long int' defect 'a b c d e f 
 expected - 2 "the names of the types pass" "$MOVER" expressions src/lng c "$MOVED/input"
 tables many_types && for at in $(seq 48); do awk -F '\t' -v OFS='\t' '$1 == "unsigned"' "$TOP/src/lng/c_dirty.tsv" >> src/lng/c_dirty.tsv; done
 expected - 2 "the names of the types pass" "$MOVER" expressions src/lng c "$MOVED/input"
+# what the marks mean, from tables with one fault
+meant() { expected - 2 "$1" "$MOVER" values src/lng c "$MOVED/names" "$MOVED/input"; }
+tables two_between && cell c_lng.tsv '=' word '+'
+meant "a mark has two meanings in one place"
+tables two_before && cell c_lng.tsv '~' word '!'
+meant "a mark has two meanings in one place"
+tables short_length && cell c_text.tsv length text 'left'
+meant "the form of a length is no word with a value, a mark, and that word again"
+tables no_word_length && cell c_text.tsv length text '(left) / sizeof(left[0])'
+meant "the form of a length is no word with a value, a mark, and that word again"
+tables no_mark_length && cell c_text.tsv length text 'sizeof(left) per sizeof(left[0])'
+meant "the form of a length is no word with a value, a mark, and that word again"
+# a mark that the reader takes, and that no row explains
+tables no_meaning && cell c_text.tsv prefix text '- ~ ! ++ -- @' && printf '<>\t5\t5\n' >> src/lng/mark.tsv
+printf '@i u<>i +i' > "$MOVED/input"
+expected - 0 "$(printf 'question\t0\t0\t\nquestion\t0\t1\t')" "$MOVER" values src/lng c "$MOVED/names" "$MOVED/input"
+expected - 0 "$(printf 'question\t2\t0\t\nquestion\t2\t1\t')" "$MOVER" values src/lng c "$MOVED/names" "$MOVED/input"
+printf 'abcd' > "$MOVED/input"
 echo "$failures failures of the programs"
 [ "$failures" -eq 0 ]

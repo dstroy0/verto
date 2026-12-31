@@ -240,6 +240,8 @@ Each choice copies code that is there:
 | a count, a cell at that count, a fill, and a refusal past it | arto, `includes/compute/entry/entry_listing.c`, `entry_listing` |
 | a source goes into one cell at the size of its file | base, `qry_member_files.c`, `qry_member_file_blob_at` |
 | the tokens and the comments: a count, one cell of fixed records, a fill, and a refusal past it | arto, `entry_listing.c`, `entry_listing` |
+| the values: one cell at the most that the records of an expression make, and a refusal past it | arto, `entry_listing.c`, `entry_listing` |
+| what each mark means, and the names of a source: sorted tables of fixed records, then a search by halves | `src/lng/lng.c`, `lng_words_settled` and `lng_words_has` |
 | the words of the reader: one sorted table of fixed records with a count, then a search by halves | `src/lng/lng.c`, `lng_words_settled` and `lng_words_has` |
 | the search of a sorted table by halves | arto, `ui/arto/arto.c`, `platform_sorted_found` |
 | a temporary cell that goes back before the call returns | tabvla, `src/cli/code/symbols.c` |
@@ -251,7 +253,9 @@ Each choice copies code that is there:
 | 1 | the tables, with the words of the Lean code in them | each target of the Lean code, before and after |
 | 2 | the tokens and the comments of a source | the list of tokens |
 | 3 | the expressions | the program of each expression |
-| 4 | the statements and the functions of C, and then those of Python | the program of each source, and each question |
+| 4a | the types of the values of C | the value of each expression, and each question |
+| 4b | the statements and the functions of C | the program of each source, and each question |
+| 4c | the values, the statements and the functions of Python | the same as for C |
 | 5 | the writer of each language | each target |
 | 6 | the program for a person, in the place of the Lean one | all sets, on each system |
 
@@ -262,6 +266,12 @@ The Lean program stays in use until step 6 has no difference. The comparison is 
 `src/lng/lng_move.c` is the C program, and `lng_source.c` is its reader of tokens and comments. `theory/lng/LngOracleMain.lean` prints the same list from the Lean code. `harness.py same tokens` runs both over each source and compares the bytes.
 
 `lng_expression.c` is the reader of expressions. Each record of an expression takes one token at least. The count of the tokens is thus the bound of its cell, and the records of the parts stand before the record of the whole. A value of Python with more than one token, as `ctypes.c_int32(left).value`, is a form of the table. The reader walks the tokens of the form beside those of the source. `harness.py same expressions` starts an expression at each token of each source.
+
+The reader calls itself for a value in another one, and `LNG_DEPTH_MAX` is the bound of that. The marks between values need no such call. Each open mark holds tighter than the one before it, and so the open marks stand in one table with a place for each level. A program of Windows reserves a stack of 8 MB, as Linux and macOS do.
+
+`lng_value.c` gives each expression of C its types. C converts the two sides of an operator to one type (C11 6.3.1.8), and each such step is a record of its own. Each record of an expression stands after its parts, and so the maker walks the records and calls itself nowhere. C can have no value there, or the tables can lack the expression. The maker then gives the question of the Lean code, with the same words. The order counts here, since a person reads the first question in the order of the source.
+
+`harness.py same values` compares the value of each expression, once for an author whose signed sums wrap and once for one whose sums do not. The types need the names of a source, and the statements will give them. Until then, a random table gives a type, a rule and a shape to each name. The random values use each name as what it is, and one in twenty as something else. Each question thus comes up.
 
 ## Open
 
