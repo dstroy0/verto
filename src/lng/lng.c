@@ -78,7 +78,7 @@ static const char s_lower[] = "abcdefghijklmnopqrstuvwxyz_";
 // ---- refusals and cells ----
 
 // the run ended with `reason` on the error stream, where a cell or a bound cannot hold what the check reads
-void lng_refused(const char *reason)
+PLATFORM_NORETURN void lng_refused(const char *reason)
 {
     const char *const texts[3] = {"lng: ", reason, "\n"};
     for (unsigned int at = 0u; at < 3u; at += 1u)

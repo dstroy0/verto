@@ -51,10 +51,11 @@ jobs:
           python-version: "3.12"
 
       - name: Install elan
-        # elan installs the toolchain that theory/lng/lean-toolchain names, at the first lake command
+        # elan installs the toolchain that theory/lng/lean-toolchain names, at the first lake command. Python starts lake,
+        # and on Windows it finds a program only by a path of Windows
         run: |
           curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
-          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          if command -v cygpath > /dev/null; then cygpath -w "$HOME/.elan/bin"; else echo "$HOME/.elan/bin"; fi >> "$GITHUB_PATH"
 
       - name: The tokens and the comments of each source
         run: python utils/test/harness.py same tokens --count 200

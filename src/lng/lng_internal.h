@@ -40,7 +40,7 @@ typedef struct
     LngWord key;
     LngWord member;
 } LngPair;
-void lng_refused(const char *reason);
+PLATFORM_NORETURN void lng_refused(const char *reason);
 void *lng_taken(void *cell);
 unsigned long long lng_words_settled(LngWord *words, unsigned long long count);
 void lng_word_kept(VerbaLinea *line);
