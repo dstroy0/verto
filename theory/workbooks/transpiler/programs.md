@@ -223,6 +223,37 @@ Each comment must be in the target and in the C of the way back, character for c
 - **A stop of Python.** A program written in Python that stops on an error has an end in Python. C has none there, and it goes on. The transpiler asks at each step that can stop.
 - **A program that came from C.** Its first line in Python says that each stop is a step that C gives no value. The way back then takes the plain forms of C.
 
+## The C program
+
+The transpiler must be a program of C that reads the tables. The Lean code is its oracle, and the proofs hold for that code.
+
+- **The tables hold the language.** Each mark is a cell of a TSV, with how tight it holds. So are each word that no name can be, the form of each statement and the text of each class. The C code has the steps alone, and it has no word of C or of Python in it.
+- **The oracle decides.** For each program of each set, the C program must give the target of the Lean code, byte for byte, or the same questions. A difference is a fault of the C program.
+- **The memory comes from the pool of the platform.** A pass counts, the program takes one cell at that count, and a second pass fills it. A pass that finds more than the count is a refusal with a reason. A cell of one call goes back before the call returns. The target is a text on the movable tier.
+- **A record has a fixed bound**, with its text in it. A program is one cell of such records. Each part names its first child and its next one by their places.
+
+Each choice copies code that is there:
+
+| choice | the file that it copies |
+|---|---|
+| the pool opens with the program, and a table goes into one cell at its count | `src/lng/lng.c`, `lng_table_read` |
+| a count, a cell at that count, a fill, and a refusal past it | arto, `includes/compute/entry/entry_listing.c`, `entry_listing` |
+| the search of a sorted table by halves | arto, `ui/arto/arto.c`, `platform_sorted_found` |
+| a temporary cell that goes back before the call returns | tabvla, `src/cli/code/symbols.c` |
+| a text of one call, and a text that grows | LStar, `identity_internal.h`, `identity_text_begun` and `identity_movable_begun` |
+| records in a fixed table with a count, and the target as a movable text | LStar, `monolith_emit.cpp` |
+
+| step | what it gives | what the oracle compares |
+|---|---|---|
+| 1 | the tables, with the words of the Lean code in them | each target of the Lean code, before and after |
+| 2 | the tokens and the comments of a source | the list of tokens |
+| 3 | the expressions | the program of each expression |
+| 4 | the statements and the functions of C, and then those of Python | the program of each source, and each question |
+| 5 | the writer of each language | each target |
+| 6 | the program for a person, in the place of the Lean one | all sets, on each system |
+
+The Lean program stays in use until step 6 has no difference. The comparison is a suite of its own, and it runs in CI on each system.
+
 ## Open
 
 1. **An assignment with no order.** The answer `left` gives an order to the two sides of an operator. `a[i] = i++` and `x = x++` stay questions in that flavor.
