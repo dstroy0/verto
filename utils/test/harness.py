@@ -38,6 +38,7 @@ tessera_run, which admits it on the device's daemon, and the daemon decides what
     `harness.py lng witness`              every target table's probes run through its tool, each witness cell written (harness_lng.py).
     `harness.py lng prove`                the ladder cases and the matrix rows into theory/lng, and its Lean proofs built (harness_lng.py).
     `harness.py moves fuzz | delight | ...`  adversarial programs taken to another language and back (harness_moves.py).
+    `harness.py same tokens`              the C program of the transpiler against its oracle in Lean (harness_same.py).
 
     `harness.py source ...`               the C sources read by the compiler and the linker's tools (harness_build.py).
     `harness.py push`                     main rebased onto origin/main, the source table joined, and pushed (harness_push.py).
@@ -105,6 +106,7 @@ import harness_mirror  # noqa: E402
 import harness_moves  # noqa: E402
 import harness_wsl  # noqa: E402
 import harness_push  # noqa: E402
+import harness_same  # noqa: E402
 import harness_script  # noqa: E402
 import harness_seal  # noqa: E402
 import harness_unity  # noqa: E402
@@ -925,7 +927,7 @@ def build_parser():
     place.add_argument("--host", action="store_true", help="run each job on the host; a suite that measures the device is left out")
     place.add_argument("--device", action="store_true", help="run each job on the device, which the machine must have")
     p.set_defaults(fn=cmd_run)
-    for module in (harness_arith, harness_build, harness_docs, harness_evidence, harness_exact_types, harness_lng, harness_mirror, harness_moves, harness_push, harness_seal, harness_sonarqube, harness_wsl):
+    for module in (harness_arith, harness_build, harness_docs, harness_evidence, harness_exact_types, harness_lng, harness_mirror, harness_moves, harness_push, harness_same, harness_seal, harness_sonarqube, harness_wsl):
         module.register(sub)
     return ap
 

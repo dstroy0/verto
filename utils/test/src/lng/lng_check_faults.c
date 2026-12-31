@@ -11,6 +11,9 @@
 // - In text, the pool gives no cell for the text of the notes.
 // - In walk, a folder has one more file at its second listing.
 // - In runtime, the module of Lean does not start.
+// - In source, a source does not read after the system gave its size.
+// - In comments, the text of a source has one more comment at the second walk of its comments.
+// - In tokens, the code of a source has one more token at the second walk of its tokens.
 //
 // With no LNG_FAULT, each call goes to the function itself. The programs of src/lng have no part of this file.
 #include <lean/lean.h>
@@ -18,6 +21,7 @@
 #include "cellularum_laboro/cellularum_laboro.h"
 #include "embed_types.h"
 #include "file_defs/kfile_lines/kfile_lines.h"
+#include "memoria_operor/memoria_operor.h"
 #include "platform/platform.h"
 
 int __real_kfile_lines_read(KfileLines *file, const char *path);
@@ -30,6 +34,10 @@ int __real_platform_folder_listed(const char *path, PlatformFolderEntry each, vo
 int __wrap_platform_folder_listed(const char *path, PlatformFolderEntry each, void *context);
 lean_object *__real_initialize_Lng_LngLift(embed_u8 builtin);
 lean_object *__wrap_initialize_Lng_LngLift(embed_u8 builtin);
+int __real_platform_file_read(const char *path, void *out, unsigned long long capacity, unsigned long long *bytes);
+int __wrap_platform_file_read(const char *path, void *out, unsigned long long capacity, unsigned long long *bytes);
+void *__real_platform_cell_taken(unsigned long long bytes, unsigned int place, int ephemeral);
+void *__wrap_platform_cell_taken(unsigned long long bytes, unsigned int place, int ephemeral);
 PLATFORM_NORETURN void __real_platform_process_ended(int code);
 PLATFORM_NORETURN void __wrap_platform_process_ended(int code);
 
@@ -71,6 +79,34 @@ int __wrap_platform_folder_listed(const char *path, PlatformFolderEntry each, vo
         each(context, "one_more_lng.tsv", 0);
     }
     return listed;
+}
+
+// the persistent cells since the last read of a file: the text of a source, its code, its comments and its tokens
+static void *s_kept[4];
+static unsigned int s_kepts = 0u;
+
+int __wrap_platform_file_read(const char *path, void *out, unsigned long long capacity, unsigned long long *bytes)
+{
+    s_kepts = 0u;
+    return fault_given("source") ? 0 : __real_platform_file_read(path, out, capacity, bytes);
+}
+
+void *__wrap_platform_cell_taken(unsigned long long bytes, unsigned int place, int ephemeral)
+{
+    void *const cell = __real_platform_cell_taken(bytes, place, ephemeral);
+    if ((ephemeral != PLATFORM_TIER_PERSISTENT) || (s_kepts >= 4u))
+    {
+        return cell;
+    }
+    s_kept[s_kepts] = cell;
+    s_kepts += 1u;
+    // the first walk is over, and the cell of what it counted is the last one that the program takes before the second
+    const int comments = (s_kepts == 3u) && fault_given("comments");
+    if (comments || ((s_kepts == 4u) && fault_given("tokens")))
+    {
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = s_kept[comments ? 0u : 1u], .src = "//", .bytes = 2u);
+    }
+    return cell;
 }
 
 lean_object *__wrap_initialize_Lng_LngLift(embed_u8 builtin)

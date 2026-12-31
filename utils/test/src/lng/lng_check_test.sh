@@ -9,8 +9,8 @@
 #
 #     utils/test/src/lng/lng_check_test.sh
 #
-# The program lng_check builds with the same objects. It runs on the tables of the tree, and on copies of them with one
-# fault each. lng_check_faults.c gives the faults of the system.
+# The programs lng_check and lng_move build with the same objects. Each runs on the tables of the tree, and on copies of them
+# with one fault each. lng_check_faults.c gives the faults of the system.
 #
 # With LNG_COVERAGE=1, the sources of src/lng get the counters of gcov. The test gets them too, since it runs the functions
 # of the ladder header. The counts stay beside the objects, and lng_coverage.sh reads them.
@@ -27,10 +27,12 @@ OBJECTS="$OUT/lng_check_test_objects"
 COVERAGE="${LNG_COVERAGE:-}"
 PROGRAM="$OUT/lng_check_test"
 CHECKER="$OUT/lng_check_tested"
+MOVER="$OUT/lng_move_tested"
 if [ -n "$COVERAGE" ]; then
     OBJECTS="$OUT/lng_coverage_objects"
     PROGRAM="$OUT/lng_check_test_coverage"
     CHECKER="$OUT/lng_check_coverage"
+    MOVER="$OUT/lng_move_coverage"
     # the counts of an earlier run do not add to this one
     rm -rf "$OBJECTS"
 fi
@@ -47,7 +49,7 @@ ARCHIVE="$LNG/.lake/build/lib/Lng_LngLift.a"
 # EXACT_TYPES_PLATFORM_PROGRAM holds flags, sources and libraries in one list. Each flag goes to every compile, each
 # source becomes an object, and each library goes to the link
 flags=(-I "$LEAN_PREFIX/include")
-sources=("$HERE/lng_check_test.c" "$HERE/lng_check_faults.c" "$TOP/src/lng/lng.c" "$TOP/src/lng/lng_lift.c" "$TOP/src/lng/lng_check.c" "${FILE_DEFS_FORMATS[@]}")
+sources=("$HERE/lng_check_test.c" "$HERE/lng_check_faults.c" "$TOP/src/lng/lng.c" "$TOP/src/lng/lng_lift.c" "$TOP/src/lng/lng_check.c" "$TOP/src/lng/lng_source.c" "$TOP/src/lng/lng_move.c" "${FILE_DEFS_FORMATS[@]}")
 libraries=()
 program=("${EXACT_TYPES_PLATFORM_PROGRAM[@]}")
 at=0
@@ -80,12 +82,13 @@ if [ -n "$COVERAGE" ]; then
 fi
 # the functions whose faults lng_check_faults.c gives
 wraps=()
-for name in kfile_lines_read kfile_lines_table platform_text_bytes platform_folder_listed initialize_Lng_LngLift platform_process_ended; do
+for name in kfile_lines_read kfile_lines_table platform_text_bytes platform_folder_listed initialize_Lng_LngLift platform_file_read platform_cell_taken platform_process_ended; do
     wraps+=("-Wl,--wrap=$name")
 done
 
 objects=()
 checked=()
+moving=()
 place=0
 # each processor has one compile at a time
 LANES="$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)"
@@ -108,7 +111,8 @@ for source in "${sources[@]}"; do
     case "$source" in
     */lng_check.c) checked+=("$object") ;;
     */lng_check_test.c) objects+=("$object") ;;
-    *) objects+=("$object"); checked+=("$object") ;;
+    */lng_move.c) moving+=("$object") ;;
+    *) objects+=("$object"); checked+=("$object"); moving+=("$object") ;;
     esac
     place=$((place + 1))
 done
@@ -121,6 +125,7 @@ linked() {
 }
 linked "$PROGRAM" "${objects[@]}"
 linked "$CHECKER" "${checked[@]}"
+linked "$MOVER" "${moving[@]}"
 cd "$TOP" || exit 2
 "$PROGRAM" || exit $?
 
@@ -183,5 +188,65 @@ tree no_name && cp src/lng/c_lng.tsv src/lng/_lng.tsv
 expected - 0 "_lng has no proof file" "$CHECKER"
 tree no_table && rm src/lng/gnascor_hol_lng.tsv
 expected - 2 "src/lng/gnascor_hol_lng.tsv could not be read" "$CHECKER"
+# The transpiler: each input with a line that its reader of tokens must print. MOVED holds the inputs. printf writes a line
+# feed for \n, a tab for \t and a carriage return for \r
+MOVED="$OUT/lng_move_inputs"
+rm -rf "$MOVED"
+mkdir -p "$MOVED"
+cd "$TOP" || exit 2
+moved() {
+    local language="$1" input="$2" said
+    said="$(printf '%b' "$3")"
+    printf '%b' "$input" > "$MOVED/input"
+    expected - 0 "$said" "$MOVER" tokens src/lng "$language" "$MOVED/input"
+}
+moved c '' 'end'
+moved c 'a_1 = 0x1F;' 'name\t1\ta_1\nmark\t1\t=\nnumber\t1\t0x1F\nmark\t1\t;\nend'
+moved c 'x <<= 3 < y' 'mark\t1\t<<=\nnumber\t1\t3\nmark\t1\t<\nname\t1\ty'
+moved c '#  include\t<stdio.h>\r\nb' 'line\t1\t#include<stdio.h>\nname\t2\tb'
+moved c 'a // b\nc' 'comment\t1\t1\t1\t0\t0\t0\t b\nname\t1\ta\nname\t2\tc'
+moved c '  /* a\n\tb\n*/ c' 'comment\t1\t3\t2\t1\t1\t0\t a\\n\\tb\\n\nname\t3\tc'
+moved c 'x; /**/ } /* \\ */ // d' 'comment\t1\t1\t1\t0\t1\t0\t\ncomment\t1\t1\t3\t0\t1\t1\t \\\\ \ncomment\t1\t1\t4\t0\t0\t1\t d'
+moved c 'a /* b' 'name\t1\ta\nmark\t1\t/\nmark\t1\t*\nname\t1\tb'
+moved c '"a\\n\\t\\"\\\\ /* b */" c' 'text\t1\ta\\n\\t"\\\\ /* b */\nname\t1\tc'
+moved c '"a\\q" "b\nc' 'mark\t1\t"\nname\t1\ta\nmark\t1\t\\\\\nname\t1\tq'
+moved c '"a\\' 'mark\t1\t"\nname\t1\ta\nmark\t1\t\\\\'
+moved c 'a\\\r\nb\\ c\nd' 'name\t1\tab\nmark\t1\t\\\\\nname\t1\tc\nname\t3\td'
+moved c '\xe2\x86\x92 \xc3\xa9$' 'mark\t1\t\xe2\x86\x92\nmark\t1\t\xc3\xa9\nmark\t1\t$'
+moved python '"""a \\""" b\n"""\nc # d' 'comment\t1\t2\t0\t1\t1\t0\ta \\\\""" b\\n\ncomment\t3\t3\t1\t0\t0\t0\t d\nname\t3\tc'
+moved python '"""a""" # b' 'comment\t1\t1\t0\t1\t1\t0\ta\ncomment\t1\t1\t1\t0\t0\t0\t b\nend'
+moved python '"""a"""  ' 'comment\t1\t1\t0\t1\t1\t0\ta\nend'
+moved python '"""a""" b' 'text\t1\t\ntext\t1\ta\ntext\t1\t\nname\t1\tb'
+moved python 'x = """a"""' 'name\t1\tx\nmark\t1\t=\ntext\t1\t\ntext\t1\ta'
+moved python '"""a\\' 'text\t1\t\nmark\t1\t"\nname\t1\ta\nmark\t1\t\\\\'
+moved python '"""a \\b' 'text\t1\t\nmark\t1\t"\nname\t1\ta\nmark\t1\t\\\\\nname\t1\tb'
+moved python '"""a"""\n"\\"' 'comment\t1\t1\t0\t1\t1\t0\ta\nmark\t2\t"'
+
+printf 'abcd' > "$MOVED/input"
+expected - 2 "the words are: tokens" "$MOVER"
+expected - 2 "the words are: tokens" "$MOVER" moves src/lng c "$MOVED/input"
+expected - 2 "a table does not read" "$MOVER" tokens "$MOVED" c "$MOVED/input"
+expected read 2 "a table does not read" "$MOVER" tokens src/lng c "$MOVED/input"
+expected lines 2 "a table does not read" "$MOVER" tokens src/lng c "$MOVED/input"
+expected - 2 "the source does not open" "$MOVER" tokens src/lng c "$MOVED/no_input"
+expected source 2 "the source does not read" "$MOVER" tokens src/lng c "$MOVED/input"
+expected comments 2 "finds more comments than the first" "$MOVER" tokens src/lng c "$MOVED/input"
+expected tokens 2 "finds more tokens than the first" "$MOVER" tokens src/lng c "$MOVED/input"
+printf 'a\0b' > "$MOVED/zero"
+expected - 2 "the source holds a byte of 0" "$MOVER" tokens src/lng c "$MOVED/zero"
+# a copy of the tables with one fault, as the folder of the run
+tables() { tree "$1" && cp "$TOP"/src/lng/*.tsv src/lng/; }
+tables no_lines && : > src/lng/c_text.tsv
+expected - 2 "a table does not read" "$MOVER" tokens src/lng c "$MOVED/input"
+tables cells && printf 'one\n' >> src/lng/c_text.tsv
+expected - 2 "has another count of cells than its head" "$MOVER" tokens src/lng c "$MOVED/input"
+tables no_block && sed '/^block\t/d' "$TOP/src/lng/c_text.tsv" > src/lng/c_text.tsv
+expected - 2 "a table lacks a row that the transpiler reads" "$MOVER" tokens src/lng c "$MOVED/input"
+tables no_close && cell c_lng.tsv '/* */' word '/*'
+expected - 2 "a sign of a table is empty or passes LNG_SIGN_BYTES" "$MOVER" tokens src/lng c "$MOVED/input"
+tables long_sign && cell c_lng.tsv '//' word '////////////////'
+expected - 2 "a sign of a table is empty or passes LNG_SIGN_BYTES" "$MOVER" tokens src/lng c "$MOVED/input"
+tables many_marks && for at in $(seq 64); do printf '=%s=\t\t\n' "$at" >> src/lng/mark.tsv; done
+expected - 2 "more than LNG_MARKS_MAX marks" "$MOVER" tokens src/lng c "$MOVED/input"
 echo "$failures failures of the programs"
 [ "$failures" -eq 0 ]

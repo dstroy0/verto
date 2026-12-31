@@ -1,5 +1,5 @@
 name = "Lng"
-defaultTargets = ["Lng", "LngLift", "LngText", "lng_text"]
+defaultTargets = ["Lng", "LngLift", "LngText", "lng_text", "lng_oracle"]
 
 [[lean_lib]]
 name = "Lng"
@@ -14,6 +14,10 @@ name = "LngText"
 [[lean_exe]]
 name = "lng_text"
 root = "LngTextMain"
+
+[[lean_exe]]
+name = "lng_oracle"
+root = "LngOracleMain"
 
 [[lean_lib]]
 name = "LngProgram"

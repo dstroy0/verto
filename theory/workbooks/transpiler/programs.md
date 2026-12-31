@@ -238,6 +238,8 @@ Each choice copies code that is there:
 |---|---|
 | the pool opens with the program, and a table goes into one cell at its count | `src/lng/lng.c`, `lng_table_read` |
 | a count, a cell at that count, a fill, and a refusal past it | arto, `includes/compute/entry/entry_listing.c`, `entry_listing` |
+| a source goes into one cell at the size of its file | base, `qry_member_files.c`, `qry_member_file_blob_at` |
+| the tokens and the comments: a count, one cell of fixed records, a fill, and a refusal past it | arto, `entry_listing.c`, `entry_listing` |
 | the search of a sorted table by halves | arto, `ui/arto/arto.c`, `platform_sorted_found` |
 | a temporary cell that goes back before the call returns | tabvla, `src/cli/code/symbols.c` |
 | a text of one call, and a text that grows | LStar, `identity_internal.h`, `identity_text_begun` and `identity_movable_begun` |
@@ -253,6 +255,8 @@ Each choice copies code that is there:
 | 6 | the program for a person, in the place of the Lean one | all sets, on each system |
 
 The Lean program stays in use until step 6 has no difference. The comparison is a suite of its own, and it runs in CI on each system.
+
+`src/lng/lng_move.c` is the C program, and `lng_source.c` is its reader of tokens and comments. `theory/lng/LngOracleMain.lean` prints the same list from the Lean code. `harness.py same tokens` runs both over each source and compares the bytes.
 
 ## Open
 

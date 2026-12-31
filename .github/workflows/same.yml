@@ -1,0 +1,60 @@
+# verto - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
+# SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial OR LicenseRef-Educational
+#
+# The C program of the transpiler against its oracle, the Lean code that the proofs hold for, on each system. The two must
+# print the same bytes for each source.
+
+name: same
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/lng/**"
+      - "includes/**"
+      - "deps/**"
+      - "examples/**"
+      - "theory/lng/**"
+      - "utils/test/harness_lng.py"
+      - "utils/test/harness_moves.py"
+      - "utils/test/harness_same.py"
+      - ".github/workflows/same.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: same-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  same:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install elan
+        # elan installs the toolchain that theory/lng/lean-toolchain names, at the first lake command
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: The tokens and the comments of each source
+        run: python utils/test/harness.py same tokens --count 200
