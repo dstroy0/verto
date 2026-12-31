@@ -376,6 +376,8 @@ step & what it gives & what the oracle compares \\
 \end{longtable}
 }
 
+\texttt{c\_\allowbreak{}text.\allowbreak{}tsv} and \texttt{python\_\allowbreak{}text.\allowbreak{}tsv} have the form of each statement, of each head and of each value. A form has names for its gaps, as \texttt{left}, \texttt{right}, \texttt{type} and \texttt{test}. The writer of the Lean code fills these forms. A wrong form thus shows in its target. The reader of the Lean code names the same words in its patterns. The C program takes them from the forms.
+
 The Lean program stays in use until step 6 has no difference. The comparison is a suite of its own, and it runs in CI on each system.
 
 \texttt{src/\allowbreak{}lng/\allowbreak{}lng\_\allowbreak{}move.\allowbreak{}c} is the C program, and \texttt{lng\_\allowbreak{}source.\allowbreak{}c} is its reader of tokens and comments. \texttt{theory/\allowbreak{}lng/\allowbreak{}Lng\allowbreak{}Oracle\allowbreak{}Main.\allowbreak{}lean} prints the same list from the Lean code. \texttt{harness.\allowbreak{}py same tokens} runs both over each source and compares the bytes.

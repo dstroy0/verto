@@ -531,16 +531,49 @@ def _root_.LngProgram.Ty.plain : Ty → Ty
   | .word | .int => .word
   | .wide | .long => .wide
 
+/-- The text of a part of a language, from its table of texts. -/
+def partOf (block : Bool) (part : String) : String :=
+  (((texts.lookup (if block then "python" else "c")).getD []).lookup part).getD ""
+
+/-- A form with each of its gaps filled. A gap is a whole name of the form, and what fills it has no gap. -/
+partial def filledWords (gaps : List (String × String)) (form : List Char) : List Char :=
+  match form with
+  | [] => []
+  | c :: rest =>
+    if inName c then
+      let (word, after) := form.span inName
+      let word := String.ofList word
+      ((gaps.lookup word).getD word).toList ++ filledWords gaps after
+    else c :: filledWords gaps rest
+
+/-- A part of a language with its gaps filled. -/
+def said (block : Bool) (part : String) (gaps : List (String × String) := []) : String :=
+  String.ofList (filledWords gaps (partOf block part).toList)
+
+/-- What stands before the gap `gap` of a part, and what follows it. -/
+def around (block : Bool) (part gap : String) (gaps : List (String × String) := []) : String × String :=
+  let sides := (said block part gaps).splitOn gap
+  (sides.headD "", (sides.drop 1).headD "")
+
+/-- The end of the name of each part that a type has. -/
+def tyPart : Ty → String
+  | .word => "word" | .int => "signed_word" | .wide => "wide" | .long => "signed_wide"
+
+def partsOfTypes (block : Bool) (part : String) : List (Ty × String) := Ty.all.map fun t => (t, partOf block (part ++ tyPart t))
+
+def castMarks : List (Ty × String) := Ty.all.map fun t => (t, (around false ("to_" ++ tyPart t) "left").1)
+
 /-- The mark of a cast of C to a type. -/
-def castMark : Ty → String
-  | .word => "(uint32_t)" | .int => "(int32_t)" | .wide => "(uint64_t)" | .long => "(int64_t)"
+def castMark (t : Ty) : String := (castMarks.lookup t).getD ""
+
+def classNames : List (Ty × String) := partsOfTypes true "class_"
 
 /-- The name of the class of a chain for a type, and that of its cast. -/
-def className : Ty → String
-  | .word => "U32" | .int => "I32" | .wide => "U64" | .long => "I64"
+def className (t : Ty) : String := (classNames.lookup t).getD ""
 
-def linkCast : Ty → String
-  | .word => "u32" | .int => "i32" | .wide => "u64" | .long => "i64"
+def linkCasts : List (Ty × String) := partsOfTypes true "cast_"
+
+def linkCast (t : Ty) : String := (linkCasts.lookup t).getD ""
 
 /-- How tight each mark holds its two sides, the tightest highest. The two languages differ. -/
 def tight (block : Bool) (mark : String) : Option Nat := ((levels.lookup (if block then "python" else "c")).getD []).lookup mark
@@ -560,22 +593,24 @@ def markOf : Token → Option String
 value is the right side. -/
 def linkName (word : String) : String := if word == "not" then "not_" else word
 
+def linkBack : String := partOf true "class_back"
+
 /-- The letter of the module struct for a signed type. -/
-def packLetter (t : Ty) : String := if t.places == 64 then "q" else "i"
+def packLetter (t : Ty) : String := partOf true ("letter_" ++ tyPart (if t.places == 64 then .long else .int))
 
 /-- The mark of the form that gives an int where a signed type holds it. -/
 def fitMark (t : Ty) : String := "struct " ++ packLetter t
 
 /-- The start of the form that gives an int where the places of a signed type hold it, and stops where they do not. -/
-def fitText (t : Ty) : String := s!"struct.unpack(\"{packLetter t}\", struct.pack(\"{packLetter t}\", "
+def fitSides (t : Ty) : String × String := around true "fit" "right" [("letter", packLetter t)]
 
-def fitStart (t : Ty) : List Token := bare (tokensOf true (fitText t))
+def fitStart (t : Ty) : List Token := bare (tokensOf true (fitSides t).1)
 
-def fitEnd : List Token := bare (tokensOf true "))[0]")
+def fitEnd : List Token := bare (tokensOf true (fitSides .int).2)
 
 /-- The signed remainder of Python. It stops where the quotient does not fit, since C gives the remainder no value there. -/
 def remainderText (t : Ty) : String :=
-  s!"(lambda a, b: struct.pack(\"{packLetter t}\", int(fractions.Fraction(a, b))) and a - b * int(fractions.Fraction(a, b)))"
+  said true "remainder" [("letter", packLetter t)]
 
 def remainderForm (t : Ty) : List Token := bare (tokensOf true (remainderText t))
 
@@ -583,7 +618,10 @@ def remainderMark (t : Ty) : String := "fmod " ++ packLetter t
 
 /-- The mark of a count that Python checks: `range(32).index(x)` is `x`, and it stops where `x` is not below 32. The number
 is that of the places of the word. -/
-def countMark (t : Ty) : String := s!"range({t.places}).index"
+def countMark (t : Ty) : String := said true "count" [("right", toString t.places)]
+
+/-- What each such mark starts with. -/
+def countStart : String := (around true "count" "right").1
 
 /-- The type of a note of Python and the words of its declaration, where `placed` starts with
 `typing.Annotated[<type>, "<word>", ...]`. What follows the note stays after the type. -/
@@ -682,7 +720,7 @@ partial def single (syntax_ : Syntax_) (source : List Placed) : Option (Raw × L
       match syntax_.block, word, args with
       | true, "abs", .arg only .none => (.un "abs" only, after)
       | true, "int", .arg only .none => (.un "int" only, after)
-      | true, _, .arg only .none => if (Ty.all.map className).contains word then (.un word only, after) else (.call word args, after)
+      | true, _, .arg only .none => if (classNames.map (·.2)).contains word then (.un word only, after) else (.call word args, after)
       | _, _, _ => (.call word args, after)
   | ⟨.name word, _⟩ :: ⟨.mark ".", _⟩ :: ⟨.name "_length_", _⟩ :: rest => if syntax_.block then some (.un "length" (.name word), rest) else none
   | ⟨.name word, _⟩ :: rest => some (.name word, rest)
@@ -775,31 +813,30 @@ each other operand has them. -/
 partial def Raw.shown : Raw → String
   | .name word => word
   | .num _ _ shown => shown
-  | .bin ":=" left right => "(" ++ left.shown ++ " := " ++ right.shown ++ ")"
-  | .bin "before" left (.name "+") => left.shown ++ "++"
-  | .bin "before" left (.name "-") => left.shown ++ "--"
-  | .bin "before" left right => "(" ++ left.shown ++ ", " ++ left.shown ++ " := " ++ right.shown ++ ")[0]"
-  | .bin "= as a value" left right => "(" ++ left.shown ++ " = " ++ right.shown ++ ")"
+  | .bin ":=" left right => said true "set_value" [("left", left.shown), ("right", right.shown)]
+  | .bin "before" left (.name "+") => left.shown ++ partOf false "step_add"
+  | .bin "before" left (.name "-") => left.shown ++ partOf false "step_sub"
+  | .bin "before" left right => said true "before" [("left", left.shown), ("right", right.shown)]
+  | .bin "= as a value" left right => said false "set_value" [("left", left.shown), ("right", right.shown)]
   | .bin "fmod i" left right => remainderText .int ++ "(" ++ left.shown ++ ", " ++ right.shown ++ ")"
   | .bin "fmod q" left right => remainderText .long ++ "(" ++ left.shown ++ ", " ++ right.shown ++ ")"
   | .bin mark left right =>
     if mark.startsWith "." then left.shown ++ mark ++ "(" ++ right.shown ++ ")"
     else left.side ++ " " ++ mark ++ " " ++ right.side
-  | .un "abs" left => "abs(" ++ left.shown ++ ")"
-  | .un "int" left => "int(" ++ left.shown ++ ")"
-  | .un "ctypes.c_int32" left => "ctypes.c_int32(" ++ left.shown ++ ").value"
-  | .un "ctypes.c_int64" left => "ctypes.c_int64(" ++ left.shown ++ ").value"
-  | .un "struct i" left => fitText .int ++ left.shown ++ "))[0]"
-  | .un "struct q" left => fitText .long ++ left.shown ++ "))[0]"
-  | .un "length" left => left.shown ++ "._length_"
-  | .un "yield" left => "(yield " ++ left.shown ++ ")"
+  | .un "abs" left => said true "size" [("left", left.shown)]
+  | .un "int" left => said true "as_int" [("left", left.shown)]
+  | .un "ctypes.c_int32" left => said true "to_signed_word" [("left", left.shown)]
+  | .un "ctypes.c_int64" left => said true "to_signed_wide" [("left", left.shown)]
+  | .un "struct i" left => (fitSides .int).1 ++ left.shown ++ (fitSides .int).2
+  | .un "struct q" left => (fitSides .long).1 ++ left.shown ++ (fitSides .long).2
+  | .un "length" left => said true "length" [("left", left.shown)]
+  | .un "yield" left => said true "wait_value" [("right", left.shown)]
   | .un mark left =>
     if mark.startsWith "." then left.shown ++ mark ++ "()"
-    else if mark.startsWith "range(" || (Ty.all.map className).contains mark then mark ++ "(" ++ left.shown ++ ")"
+    else if mark.startsWith countStart || (classNames.map (·.2)).contains mark then mark ++ "(" ++ left.shown ++ ")"
     else mark ++ (if mark == "not" then " " else "") ++ left.side
   | .at_ x indexes => x ++ String.join (indexes.list.map fun i => "[" ++ i ++ "]")
-  | .pick false test yes no => test.side ++ " ? " ++ yes.side ++ " : " ++ no.side
-  | .pick true test yes no => yes.side ++ " if " ++ test.side ++ " else " ++ no.side
+  | .pick block test yes no => said block "pick" [("left", yes.side), ("test", test.side), ("right", no.side)]
   | .call f args => f ++ "(" ++ ", ".intercalate args.list ++ ")"
   | .arg first _ => first.shown
   | .none => ""
@@ -809,7 +846,7 @@ partial def Raw.side : Raw → String
     if mark.startsWith "." || ["fmod i", "fmod q", ":=", "before", "= as a value"].contains mark then (Raw.bin mark left right).shown else "(" ++ (Raw.bin mark left right).shown ++ ")"
   | .pick block test yes no => "(" ++ (Raw.pick block test yes no).shown ++ ")"
   | .un mark left =>
-    if (["length", "abs", "int", "ctypes.c_int32", "ctypes.c_int64", "struct i", "struct q", "yield"] ++ Ty.all.map className).contains mark || mark.startsWith "." || mark.startsWith "range(" then (Raw.un mark left).shown
+    if (["length", "abs", "int", "ctypes.c_int32", "ctypes.c_int64", "struct i", "struct q", "yield"] ++ classNames.map (·.2)).contains mark || mark.startsWith "." || mark.startsWith countStart then (Raw.un mark left).shown
     else "(" ++ (Raw.un mark left).shown ++ ")"
   | raw => raw.shown
 
@@ -1576,9 +1613,9 @@ def mended (language : Language) (syntax_ : Syntax_) (placed : List Placed) : Op
         some ((tokensOf syntax_.block form).map (fun p => { p with place := place }) ++ after, ((keyOf language d.defect).map flavorMark).toList)
 
 /-- What a Python source says whose stops are the steps that C gives no value. -/
-def markSaid : String := (((texts.lookup "python").getD []).lookup "stops").getD ""
+def markSaid : String := partOf true "stops"
 
-def markText : String := "\"\"\"" ++ markSaid ++ "\"\"\"\n"
+def markText (r : Remarks) : String := String.ofList r.open_ ++ markSaid ++ String.ofList r.close ++ "\n"
 
 /-- Each step of an expression that can stop Python. C has no stop there, and it can go on with any value. -/
 def Expr.stopping (arrays : List Array_) : Expr → List String
@@ -1950,14 +1987,14 @@ def shared (language : Language) (forms : Forms) (placed : List Placed) : Read (
 program's, since a program can have a variable `len`. -/
 def fillText (x value : String) : Nat → String
   | 0 => value
-  | 1 => s!"({value},) * {x}._length_"
+  | 1 => said true "clear_row" [("left", x), ("right", value)]
   -- the text of a row with rows in it ends with the comma that makes it a group
-  | depth + 1 => s!"*[({fillText "row" value depth}) for row in {x}],"
+  | depth + 1 => said true "clear_rows" [("left", x), ("right", fillText (partOf true "clear_name") value depth)]
 
 /-- The statement that gives each element of `x` one value. -/
 def fillLine (x : String) (value : Int) (depth : Nat) : String :=
   let whole := fillText x (toString value) depth
-  s!"{x}[:] = " ++ (if depth == 1 then whole else "(" ++ whole ++ ")")
+  said true "clear" [("left", x), ("right", if depth == 1 then whole else said true "group" [("right", whole)])]
 
 /-- The byte that a fill of an array gives each byte of it, where the line is one. -/
 def filledWith (held : Array_) (placed : List Placed) : Option (Nat × List Placed) :=
@@ -2957,7 +2994,7 @@ def simplePython (language : Language) (forms : Forms) (nested : Bool) (placed :
   | _ => jumps forms placed fun rest => if rest.isEmpty then some [] else none
 
 /-- The note of the start of a loop of C, and that of its step. -/
-def noteOfTurn (forms : Forms) (at_ : Nat) : String := "typing.Annotated[None, " ++ forms.turns.getD at_ "" ++ "]"
+def noteOfTurn (forms : Forms) (at_ : Nat) : String := said true "noted" [("type", partOf true "no_answer"), ("right", forms.turns.getD at_ "")]
 
 /-- A line at the start of a loop of C. A variable with its type there belongs to the loop. -/
 def ownPython (language : Language) (forms : Forms) (placed : List Placed) : Read (Option Program) := do
@@ -3219,12 +3256,13 @@ def classText (language : Language) (wide : Bool) (t : Ty) : String :=
   let rows := rowsFor language t
   let name := className t
   let form := fun (word : String) => (((rowIn rows word).probe.splitOn "answer = ").getD 1 "")
+  let answers := fun (body result : String) => "\n" ++ said true "class_answer" [("type", result), ("form", body)] ++ "\n\n"
   let two := fun (word result : String) =>
-    s!"    def {word}(left, right):\n        return {result}({form word})\n\n" ++
-      (if word == "shl" || word == "shr" then "" else s!"    def r_{word}(right, left):\n        return {result}({form word})\n\n")
-  let one := fun (word body result : String) => s!"    def {linkName word}(left):\n        return {result}({body})\n\n"
-  s!"class {name}(int):\n" ++ String.join (Bin.all.map fun op => two op.word name) ++ String.join (Cmp.all.map fun op => two op.word "I32") ++
-    String.join (Un.all.map fun op => one op.word (form op.word) name) ++ one "unless" (form "unless") "I32" ++
+    said true "class_two" [("name", word)] ++ answers (form word) result ++
+      (if word == "shl" || word == "shr" then "" else said true "class_two_back" [("name", linkBack ++ word)] ++ answers (form word) result)
+  let one := fun (word body result : String) => said true "class_one" [("name", linkName word)] ++ answers body result
+  said true "class" [("type", name)] ++ "\n" ++ String.join (Bin.all.map fun op => two op.word name) ++ String.join (Cmp.all.map fun op => two op.word (className .int)) ++
+    String.join (Un.all.map fun op => one op.word (form op.word) name) ++ one "unless" (form "unless") (className .int) ++
     String.ofList ((String.join ((if wide then Ty.all else [.word, .int]).map fun u => one (linkCast u) (language.layout.gives u) (className u))).toList.dropLast)
 
 /-- The classes of a program, those of the wide types only where it needs them. -/
@@ -3238,7 +3276,7 @@ def nested (words : List Placed) : Nat :=
     | _ => (depth, most)) (0, 0)).2
 
 /-- The note after the variables of a file with no function, since nothing else ends them. -/
-def noteOfFile (language : Language) : String := "typing.Annotated[None, " ++ (rowOf language "declare_file").side.word ++ "]"
+def noteOfFile (language : Language) : String := said true "noted" [("type", partOf true "no_answer"), ("right", (rowOf language "declare_file").side.word)]
 
 /-- A line that makes a variable outside the functions of Python. -/
 def fileLine (language : Language) (forms : Forms) (line : Line) : Read (Option (String × Program)) := do
@@ -3269,6 +3307,9 @@ def fileLine (language : Language) (forms : Forms) (line : Line) : Read (Option 
     | _ => pure none
   return (made.bind fileVariable).map (x, ·)
 
+/-- The modules that a part of Python names. -/
+def moduleNames (part : String) : List String := (partOf true part).splitOn " "
+
 def sourcePython (language : Language) (forms : Forms) (text : String) : Read Source := do
   let (code, notes) := parted forms.remarks 1 true 0 false (text.replace "\r" "").toList
   let lines := linesOf (String.ofList code)
@@ -3282,7 +3323,7 @@ def sourcePython (language : Language) (forms : Forms) (text : String) : Read So
   let (top, notes) := if marked then (before.map (·.remark), others.drop 1) else topNotes headed (lines.head?.map (placeOf ·.words)) notes
   modify ({ · with marked := marked })
   let lines := lines.dropWhile fun line => match line.words with
-    | [⟨.name "import", _⟩, ⟨.name module, _⟩] => ["ctypes", "fractions", "math", "sys", "os", "struct", "typing"].contains module
+    | [⟨.name "import", _⟩, ⟨.name module, _⟩] => (moduleNames "modules").contains module
     | _ => false
   -- the parts that the writer puts in front of a program, each of them whole
   let (lines, chaining) := (chainText :: classTexts language false ++ classTexts language true).foldl (fun (lines, chaining) part =>
@@ -3487,18 +3528,18 @@ def reads (language : Language) (text : String) (source : Source) : Bool :=
 /-! ## The write -/
 
 def numberC (t : Ty) (n : Int) : Raw :=
-  let suffix := match t with | .word => "u" | .int => "" | .wide => "ull" | .long => "ll"
+  let suffix := partOf false ("suffix_" ++ tyPart t)
   let number := fun (t : Ty) (n : Nat) => Raw.num n (!t.signed) (toString n ++ suffix)
   if !t.signed || 0 ≤ n then number t n.toNat
   -- C has no number for the lowest value of a signed type
-  else if n == -(2 ^ (t.places - 1)) then .un (castMark t) (.num (-n).toNat true (toString (-n).toNat ++ (if t == .int then "u" else "ull")))
+  else if n == -(2 ^ (t.places - 1)) then .un (castMark t) (.num (-n).toNat true (toString (-n).toNat ++ partOf false ("suffix_" ++ tyPart t.plain)))
   else .un "-" (number t (-n).toNat)
 
 def gapsOf (left right : Raw) (gap : String) : Raw := if gap == "left" then left else right
 
 /-- The sign that C has for the value of `x` after a step of 1. -/
 def oneStep (t : Ty) (x : String) : Expr → Option String
-  | .bin op u (.var _ y) (.num _ 1) => if u == t && y == x then (if op == .add then some "++" else if op == .sub then some "--" else none) else none
+  | .bin op u (.var _ y) (.num _ 1) => if u == t && y == x then (if op == .add then some (partOf false "step_add") else if op == .sub then some (partOf false "step_sub") else none) else none
   | _ => none
 
 /-- An expression in the canonical forms of C. -/
@@ -3518,13 +3559,13 @@ partial def rawC (forms : Forms) : Expr → Raw
     | none, _ => (forms.to t).fill fun _ => rawC forms left
   | .cmp op _ left right => ((forms.cmps.lookup op).getD default).fill (gapsOf (rawC forms left) (rawC forms right))
   | .unless left => forms.zero.fill fun _ => rawC forms left
-  | .both left right => .bin "&&" (rawC forms left) (rawC forms right)
-  | .either left right => .bin "||" (rawC forms left) (rawC forms right)
+  | .both left right => .bin (partOf false "both") (rawC forms left) (rawC forms right)
+  | .either left right => .bin (partOf false "either") (rawC forms left) (rawC forms right)
   | .pick _ test yes no => .pick false (rawC forms test) (rawC forms yes) (rawC forms no)
   | .call _ f args => .call f (rawC forms args)
   | .at_ _ x i => .at_ x (stripped i (rawC forms i))
   | .ref _ x => .name x
-  | .length x => .bin "/" (.call "sizeof" (.arg (.name x) .none)) (.call "sizeof" (.arg (.at_ x (.arg (.num 0 false "0") .none)) .none))
+  | .length x => ((expression forms.syntax_ (tokensOf false (said false "length" [("left", x)]))).map (·.1)).getD .none
   | .assign t x e =>
     let raw := rawC forms e
     let plain := match if forms.wraps then wrapOf e else none with | some (op, l, r) => .bin op t l r | none => e
@@ -3559,7 +3600,7 @@ def usualIn : Expr → Ty
 /-- A call of Python. One of a chain hands the call back from another chain, and else the loop runs it. -/
 def callRaw (forms : Forms) (f : String) (args : Raw) : Raw :=
   if !forms.chains.contains f then .call f args
-  else if forms.inChain then .un "yield" (.call f args) else .call "chain" (.arg (.call f args) .none)
+  else if forms.inChain then .un "yield" (.call f args) else .call (partOf true "chain") (.arg (.call f args) .none)
 
 mutual
 
@@ -3629,8 +3670,8 @@ partial def testRaw (forms : Forms) : Expr → Raw
     let (l, r) := pair forms t left right
     ((forms.cmps.lookup op).getD default).fill (gapsOf l r)
   | .unless left => .un "not" (if condition left then testRaw forms left else alone forms left)
-  | .both left right => .bin "and" (testRaw forms left) (testRaw forms right)
-  | .either left right => .bin "or" (testRaw forms left) (testRaw forms right)
+  | .both left right => .bin (partOf true "both") (testRaw forms left) (testRaw forms right)
+  | .either left right => .bin (partOf true "either") (testRaw forms left) (testRaw forms right)
   | e => alone forms e
 
 end
@@ -3650,7 +3691,7 @@ partial def linked (forms : Forms) (e : Expr) : Raw :=
   let step := fun (word : String) (shift : Bool) (l r : Expr) =>
     if shift then Raw.bin ("." ++ word) (linked forms l) (if below l.type.places r then part r else .un (countMark l.type) (part r))
     else if Expr.height l ≥ Expr.height r then Raw.bin ("." ++ word) (linked forms l) (part r)
-    else Raw.bin (".r_" ++ word) (linked forms r) (part l)
+    else Raw.bin ("." ++ linkBack ++ word) (linked forms r) (part l)
   match e with
   | .bin op _ l r => step op.word op.shifts l r
   | .cmp op _ l r => step op.word false l r
@@ -3684,7 +3725,7 @@ def Writer.place (w : Writer) (e : Expr) : String :=
 /-- The type of a Python array with its sizes, the last one of C first. A size that is no constant stops at 0. -/
 def Writer.sizes (w : Writer) (sizes : Expr) : String :=
   String.join ((argumentsOf sizes).reverse.map fun size =>
-    " * " ++ (if (constant size).isSome then (w.value size).shown else "(" ++ (w.value size).side ++ " or None)"))
+    said true "array_sizes" [("left", ""), ("right", if (constant size).isSome then (w.value size).shown else said true "open_size" [("right", (w.value size).side)])])
 
 /-- The first values of an array with the constant sizes `rows` after its first one, with a group for each row. -/
 partial def Writer.grouped (w : Writer) (rows : List Nat) (values : List String) : String :=
@@ -3696,16 +3737,15 @@ partial def Writer.grouped (w : Writer) (rows : List Nat) (values : List String)
       | 0, _ => []
       | n + 1, values => if values.isEmpty then [] else values.take row :: groups n (values.drop row)
     ", ".intercalate ((groups values.length values).map fun group =>
-      if !w.block then "{" ++ w.grouped inner group ++ "}"
       -- Python reads one value in parentheses as the value, and a comma after it makes a group
-      else "(" ++ w.grouped inner group ++ (if inner.isEmpty && group.length != 1 then ")" else ",)"))
+      said w.block (if inner.isEmpty && group.length != 1 then "group" else "group_one") [("right", w.grouped inner group)])
 
-def Writer.stop (w : Writer) : String := if w.block then "" else ";"
+/-- A part of the language of the writer with its gaps filled. -/
+def Writer.part (w : Writer) (part : String) (gaps : List (String × String) := []) : String := said w.block part gaps
 
 /-- The statement that gives `x` its first value. -/
 def Writer.declares (w : Writer) (t : Ty) (x value : String) : String :=
-  if !w.block then typeWord w.language t ++ " " ++ x ++ " = " ++ value ++ ";"
-  else if t != .word then x ++ ": " ++ typeWord w.language t ++ " = " ++ value else x ++ " = " ++ value
+  w.part (if t == .word then "first_word" else "first") [("type", typeWord w.language t), ("left", x), ("right", value)]
 
 /-- A comment with the signs of its language. Where a comment with a sign at each end is a statement, it needs lines of its
 own. At the end of a line it stands behind the sign of a line, and so does one whose text those signs would change. -/
@@ -3742,9 +3782,9 @@ def Writer.says (w : Writer) (mark : String) : String := (w.forms.said.lookup ma
 
 /-- The type of a declaration with its words. -/
 def Writer.typed (w : Writer) (marks : List String) (type : String) : String :=
+  let marks := if w.block then marks else marks.filter (· != "address_constant")
   if marks.isEmpty then type
-  else if w.block then "typing.Annotated[" ++ type ++ String.join (marks.map (", " ++ w.says ·)) ++ "]"
-  else String.join ((marks.filter (· != "address_constant")).map (w.says · ++ " ")) ++ type
+  else w.part "noted" [("type", type), ("right", (if w.block then ", " else " ").intercalate (marks.map w.says))]
 
 /-- The lines of a program after the margin `margin`. `known` holds the variables that the function declared before it.
 The answer holds them after it too. -/
@@ -3754,7 +3794,7 @@ partial def linesFrom (w : Writer) (margin : String) : Program → List String �
     let fresh := !known.contains x
     -- a first value of Python with no note gives its own type
     let value := (if w.block && fresh && t == .word then w.single e else w.value e).shown
-    let line := if fresh then w.declares t x value else x ++ " = " ++ value ++ w.stop
+    let line := if fresh then w.declares t x value else w.part "store" [("left", x), ("right", value)]
     one line rest (x :: known)
   | .marks ws rest, known =>
     let row := ws.findSome? fun mark => w.language.dirty.find? fun d => d.key != "" && flavorMark d.key == mark
@@ -3775,70 +3815,66 @@ partial def linesFrom (w : Writer) (margin : String) : Program → List String �
   | .bind t x e rest, known =>
     let type := w.typed w.marks (typeWord w.language t)
     let value := (w.value e).shown
-    one (if w.block then x ++ ": " ++ type ++ " = " ++ value else type ++ " " ++ x ++ " = " ++ value ++ ";") rest (x :: known)
+    one (w.part "first" [("type", type), ("left", x), ("right", value)]) rest (x :: known)
   | .declare t x rest, known =>
     let type := w.typed w.marks (typeWord w.language t)
-    one (if w.block then x ++ ": " ++ type else type ++ " " ++ x ++ ";") rest (x :: known)
+    one (w.part "declare" [("type", type), ("left", x)]) rest (x :: known)
   | .update op x e rest, known =>
     let value := if !op.shifts then w.value e
       else if !w.block || below 32 e then w.single e else .un (countMark .word) (w.single e)
     one (fillForm ((w.forms.updates.lookup op).getD "") { names := [("left", x)], raws := [("right", value)] }) rest known
   | .out e rest, known =>
     -- the form of C on 64 places takes a long long, which is another type than int64_t on some systems
-    let raw := if w.block || e.type.places != 64 then w.single e else .un (if e.type.signed then "(long long)" else "(unsigned long long)") (w.single e)
+    let raw := if w.block || e.type.places != 64 then w.single e else .un (w.part ("show_cast_" ++ tyPart e.type)) (w.single e)
     one (fillForm (w.language.layout.shows e.type) { raws := [("right", raw)] }) rest known
   | .text t rest, known => one (fillForm (rowOf w.language "out").probe { text := t }) rest known
   | .act f args rest, known =>
     let call := if w.block then callRaw w.forms f (rawPython w.forms args) else .call f (rawC w.forms args)
     -- a call that is a whole statement has no parentheses around it
-    let shown := match call with | .un "yield" call => "yield " ++ call.shown | call => call.shown
-    one (shown ++ w.stop) rest known
-  | .ret e rest, known => one ("return " ++ (w.value e).shown ++ w.stop) rest known
-  | .leave rest, known => one ("return" ++ w.stop) rest known
-  | .stop rest, known => one ("break" ++ w.stop) rest known
-  | .next rest, known => one ("continue" ++ w.stop) rest known
-  | .quit e rest, known => one ((if w.block then "sys.exit(" else "exit(") ++ (w.value e).shown ++ ")" ++ w.stop) rest known
-  | .abort rest, known => one (if w.block then "os.abort()" else "abort();") rest known
-  | .store _ x i e rest, known => one (x ++ w.place i ++ " = " ++ (w.value e).shown ++ w.stop) rest known
+    let shown := match call with | .un "yield" call => w.part "wait" [("right", call.shown)] | call => call.shown
+    one (w.part "statement" [("right", shown)]) rest known
+  | .ret e rest, known => one (w.part "answer" [("right", (w.value e).shown)]) rest known
+  | .leave rest, known => one (w.part "leave") rest known
+  | .stop rest, known => one (w.part "end_loop") rest known
+  | .next rest, known => one (w.part "next_turn") rest known
+  | .quit e rest, known => one (w.part "quit" [("right", (w.value e).shown)]) rest known
+  | .abort rest, known => one (w.part "abort") rest known
+  | .store _ x i e rest, known => one (w.part "store" [("left", x ++ w.place i), ("right", (w.value e).shown)]) rest known
   | .clear t x byte rest, known =>
     let depth := ((w.arrays.find? (·.1 == x)).map (·.2)).getD 1
-    one (if w.block then fillLine x (spread t byte) depth else s!"memset({x}, {byte}, sizeof({x}));") rest known
+    one (if w.block then fillLine x (spread t byte) depth else w.part "clear" [("left", x), ("right", toString byte)]) rest known
   | .array t x sizes .none (.clear u y 0 rest), known =>
     let word := typeWord w.language t
-    let mark := if w.marks.isEmpty then "" else ": " ++ w.typed w.marks ("ctypes.Array[" ++ word ++ "]")
-    if w.block && x == y && t == u then one (x ++ mark ++ " = (" ++ word ++ w.sizes sizes ++ ")()") rest known
+    if w.block && x == y && t == u then one (madeP w (if w.marks.isEmpty then x else notedP w word x) (word ++ w.sizes sizes) "") rest known
     else
       let depth := (argumentsOf sizes).length
-      let first := if w.block then x ++ ": " ++ w.typed w.marks ("ctypes.Array[" ++ word ++ "]") ++ " = (ctypes.py_object" ++ w.sizes sizes ++ ")()"
+      let first := if w.block then madeP w (notedP w word x) (w.part "object" ++ w.sizes sizes) ""
         else unsetC w (w.typed w.marks word) x sizes
       let (lines, after) := linesFrom { w with marks := [] } margin rest known
       let depthOf := if x == y then depth else ((w.arrays.find? (·.1 == y)).map (·.2)).getD 1
-      let second := if w.block then fillLine y (spread u 0) depthOf else s!"memset({y}, 0, sizeof({y}));"
+      let second := if w.block then fillLine y (spread u 0) depthOf else w.part "clear" [("left", y), ("right", "0")]
       ((margin ++ first) :: (margin ++ second) :: lines, after)
   | .array t x sizes first rest, known =>
     let word := typeWord w.language t
     let rows := ((argumentsOf sizes).drop 1).map fun size => (constant size).getD 1
     let values := w.grouped rows ((argumentsOf first).map fun e => (w.value e).shown)
     let line := match w.block, first with
-      | true, .none => x ++ ": " ++ w.typed w.marks ("ctypes.Array[" ++ word ++ "]") ++ " = (ctypes.py_object" ++ w.sizes sizes ++ ")()"
-      | true, _ => x ++ (if w.marks.isEmpty then "" else ": " ++ w.typed w.marks ("ctypes.Array[" ++ word ++ "]")) ++
-          " = (" ++ word ++ w.sizes sizes ++ ")(" ++ values ++ ")"
+      | true, .none => madeP w (notedP w word x) (w.part "object" ++ w.sizes sizes) ""
+      | true, _ => madeP w (if w.marks.isEmpty then x else notedP w word x) (word ++ w.sizes sizes) values
       | false, .none => unsetC w (w.typed w.marks word) x sizes
-      | false, _ => w.typed w.marks word ++ " " ++ x ++ w.place sizes ++ " = {" ++ values ++ "};"
+      | false, _ => w.part "array_first" [("type", w.typed w.marks word), ("left", x ++ w.place sizes), ("right", values)]
     one line rest known
   | .branch t yes no rest, known =>
     -- what a block declares ends with it
     let (first, _) := linesFrom w (margin ++ "    ") yes known
     let (second, _) := linesFrom w (margin ++ "    ") no known
     let (lines, after) := linesFrom w margin rest known
-    let filled := fun lines => if codeIn w.forms.remarks lines then lines else lines ++ [margin ++ "    pass"]
+    let filled := fun lines => if codeIn w.forms.remarks lines then lines else lines ++ [margin ++ "    " ++ w.part "nothing"]
     let whole := if t = .none then
-        if w.block then [margin ++ "if True:"] ++ filled first else [margin ++ "{"] ++ first ++ [margin ++ "}"]
-      else if w.block then
-        [margin ++ "if " ++ w.test t ++ ":"] ++ filled first ++ (if no = .done then [] else [margin ++ "else:"] ++ filled second)
+        if w.block then [margin ++ w.part "if" [("right", w.part "always")]] ++ filled first else braced w margin first
       else
-        [margin ++ "if (" ++ w.test t ++ ")", margin ++ "{"] ++ first ++ [margin ++ "}"] ++
-          (if no = .done then [] else [margin ++ "else", margin ++ "{"] ++ second ++ [margin ++ "}"])
+        let inner := fun lines => if w.block then filled lines else braced w margin lines
+        [margin ++ w.part "if" [("right", w.test t)]] ++ inner first ++ (if no = .done then [] else [margin ++ w.part "else"] ++ inner second)
     (whole ++ lines, after)
   | .for_ first t step body rest, known =>
     let deeper := margin ++ "    "
@@ -3855,38 +3891,43 @@ partial def linesFrom (w : Writer) (margin : String) : Program → List String �
           let (inner, _) := linesFrom w deeper body known
           let last := (w.value last).shown
           let range := match start with | .num _ 0 => last | _ => (w.value start).shown ++ ", " ++ last
-          [margin ++ x ++ ": " ++ typeWord w.language type, margin ++ "for " ++ x ++ " in range(" ++ range ++ "):"] ++
-            (if codeIn w.forms.remarks inner then inner else inner ++ [deeper ++ "pass"])
+          [margin ++ w.part "declare" [("left", x), ("type", typeWord w.language type)], margin ++ w.part "for" [("left", x), ("right", range)]] ++
+            (if codeIn w.forms.remarks inner then inner else inner ++ [deeper ++ w.part "nothing"])
         | none =>
           let (starts, _) := linesFrom w margin first known
           let (inner, _) := linesFrom w deeper (withStep step body) known
           let (steps, _) := linesFrom w deeper step known
-          [margin ++ noteOfTurn w.forms 0] ++ starts ++ [margin ++ "while " ++ (if t = .none then "True" else w.test t) ++ ":"] ++ inner ++
+          [margin ++ noteOfTurn w.forms 0] ++ starts ++ [margin ++ w.part "while" [("right", if t = .none then w.part "always" else w.test t)]] ++ inner ++
             [deeper ++ noteOfTurn w.forms 1] ++ steps
       else
         -- the parts of the header, each a statement with no semicolon
+        let ended := fun (line : String) => String.ofList line.toList.dropLast
         let part := fun (p : Program) (at_ : Nat) =>
           let line := match p with
-            | .bind _ x e .done => if at_ == 0 then "" else x ++ " = " ++ (w.value e).shown
+            | .bind _ x e .done => if at_ == 0 then "" else ended (w.part "store" [("left", x), ("right", (w.value e).shown)])
             | _ => ""
-          if line != "" then line else String.ofList (((linesFrom w "" p known).1.headD "").toList.dropLast)
+          if line != "" then line else ended ((linesFrom w "" p known).1.headD "")
         let parts := fun (p : Program) => ", ".intercalate ((singles p).zipIdx.map fun (one, at_) => part one at_)
         let after := fun (text : String) => if text == "" then "" else " " ++ text
-        let header := "for (" ++ parts first ++ ";" ++ after (if t = .none then "" else w.test t) ++ ";" ++ after (parts step) ++ ")"
-        [margin ++ header, margin ++ "{"] ++ (linesFrom w deeper body known).1 ++ [margin ++ "}"]
+        let header := w.part "for" [("first", parts first), ("test", after (if t = .none then "" else w.test t)), ("step", after (parts step))]
+        [margin ++ header] ++ braced w margin (linesFrom w deeper body known).1
     (whole ++ lines, after)
   | .loop t body rest, known =>
     let (first, _) := linesFrom w (margin ++ "    ") body known
     let (lines, after) := linesFrom w margin rest known
-    let whole := if w.block then
-        [margin ++ "while " ++ w.test t ++ ":"] ++ (if codeIn w.forms.remarks first then first else first ++ [margin ++ "    pass"])
-      else [margin ++ "while (" ++ w.test t ++ ")", margin ++ "{"] ++ first ++ [margin ++ "}"]
+    let whole := [margin ++ w.part "while" [("right", w.test t)]] ++
+      (if !w.block then braced w margin first else if codeIn w.forms.remarks first then first else first ++ [margin ++ "    " ++ w.part "nothing"])
     (whole ++ lines, after)
 where
+  /-- The lines of a block of C between its signs. -/
+  braced (w : Writer) (margin : String) (lines : List String) : List String := [margin ++ w.part "open"] ++ lines ++ [margin ++ w.part "close"]
   one (line : String) (rest : Program) (known : List String) : List String × List String :=
     let (lines, after) := linesFrom { w with marks := [] } margin rest known
     ((margin ++ line) :: lines, after)
-  unsetC (w : Writer) (word x : String) (sizes : Expr) : String := word ++ " " ++ x ++ w.place sizes ++ ";"
+  unsetC (w : Writer) (word x : String) (sizes : Expr) : String := w.part "array_unset" [("type", word), ("left", x ++ w.place sizes)]
+  /-- The note of an array in Python, and the array that a type makes from its first values. -/
+  notedP (w : Writer) (word x : String) : String := w.part "declare" [("left", x), ("type", w.typed w.marks (w.part "array_type" [("right", word)]))]
+  madeP (w : Writer) (x type values : String) : String := w.part "array_first" [("left", x), ("type", type), ("right", values)]
 
 /-- Each array that a program makes, with the number of its sizes. -/
 def Program.arrays : Program → List (String × Nat)
@@ -3903,25 +3944,26 @@ def Writer.heads (w : Writer) (f : Function) : String :=
   let word := typeWord w.language
   if w.block then
     let parameters := f.parameters.map fun p =>
-      let times := fun (sizes : List Nat) => word p.type ++ String.join (sizes.reverse.map (s!" * {·}"))
+      let times := fun (sizes : List Nat) => sizes.reverse.foldl (fun type size => w.part "array_sizes" [("left", type), ("right", toString size)]) (word p.type)
       let type := if !p.array then word p.type else match p.shape with
-        | .pointer => "ctypes.POINTER(" ++ times p.rows ++ ")"
-        | .bare => "ctypes.Array[" ++ times p.rows ++ "]"
+        | .pointer => w.part "array_pointer" [("right", times p.rows)]
+        | .bare => w.part "array_type" [("right", times p.rows)]
         | .sized first => times (first :: p.rows)
-      if p.array || p.type != .word || !p.marks.isEmpty then p.name ++ ": " ++ w.typed p.marks type else p.name
+      if p.array || p.type != .word || !p.marks.isEmpty then w.part "parameter" [("left", p.name), ("type", w.typed p.marks type)] else p.name
     let answer := match f.answer with
-      | some t => if t == .word && f.marks.isEmpty then "" else " -> " ++ w.typed f.marks (word t)
-      | none => if f.marks.isEmpty then "" else " -> " ++ w.typed f.marks "None"
-    "def " ++ f.name ++ "(" ++ ", ".intercalate parameters ++ ")" ++ answer ++ ":"
+      | some t => if t == .word && f.marks.isEmpty then "" else w.typed f.marks (word t)
+      | none => if f.marks.isEmpty then "" else w.typed f.marks (w.part "no_answer")
+    w.part (if answer == "" then "function" else "function_answer") [("left", f.name), ("right", ", ".intercalate parameters), ("type", answer)]
   else
-    let parameters := if f.parameters.isEmpty then ["void"] else f.parameters.map fun p =>
-      let star := if p.marks.contains "address_constant" then w.says "address_constant" ++ " " else "*"
+    let parameters := if f.parameters.isEmpty then [w.part "no_parameters"] else f.parameters.map fun p =>
+      let pointed := if p.marks.contains "address_constant" then w.says "address_constant" ++ " " ++ p.name else w.part "parameter_pointer" [("left", p.name)]
       let rows := String.join (p.rows.map (s!"[{·}]"))
-      w.typed p.marks (word p.type) ++ " " ++ (if !p.array then p.name else match p.shape with
-        | .bare => p.name ++ "[]" ++ rows
+      let name := if !p.array then p.name else match p.shape with
+        | .bare => w.part "parameter_bare" [("left", p.name)] ++ rows
         | .sized first => p.name ++ s!"[{first}]" ++ rows
-        | .pointer => if p.rows.isEmpty then star ++ p.name else "(*" ++ p.name ++ ")" ++ rows)
-    w.typed f.marks (match f.answer with | some t => word t | none => "void") ++ " " ++ f.name ++ "(" ++ ", ".intercalate parameters ++ ")"
+        | .pointer => if p.rows.isEmpty then pointed else w.part "parameter_rows" [("left", p.name)] ++ rows
+      w.part "parameter" [("type", w.typed p.marks (word p.type)), ("left", name)]
+    w.part "function" [("type", w.typed f.marks (match f.answer with | some t => word t | none => w.part "no_answer")), ("left", f.name), ("right", ", ".intercalate parameters)]
 
 /-- 1 where a function calls one that comes after it, which C asks a declaration for. -/
 def ahead : List Function → Bool
@@ -3984,11 +4026,11 @@ def write (language : Language) (source : Source) : String :=
     let changed := if w.block then ((Program.changes f.body).filter shared.contains).eraseDups else []
     let lines := if changed.isEmpty then lines else
       let (head, rest) := lines.span fun line => line.toList.head? == some besideSign
-      head ++ (margin ++ "global " ++ ", ".intercalate changed) :: rest
+      head ++ (margin ++ w.part "shared" [("right", ", ".intercalate changed)]) :: rest
     if chained && !(Program.calls f.body).any forms.chains.contains then
       -- a comment at the end of the head stays there
-      let (head, rest) := lines.span fun line => line.toList.head? == some besideSign || line.startsWith (margin ++ "global ")
-      head ++ (margin ++ "yield from ()") :: rest
+      let (head, rest) := lines.span fun line => line.toList.head? == some besideSign || line.startsWith (margin ++ w.part "shared" [("right", "")])
+      head ++ (margin ++ w.part "chain_alone") :: rest
     else lines
   let notes := fun (f : Function) => f.notes.map (noteLine w.forms.remarks false "")
   let top := if source.notes.isEmpty then "" else whole (source.notes.map (noteLine w.forms.remarks false "")) ++ "\n"
@@ -3999,26 +4041,28 @@ def write (language : Language) (source : Source) : String :=
   if w.block then
     let functions := source.functions.map fun f =>
       let lines := body "    " f
-      whole (notes f ++ joinedLines true (w.heads f :: if codeIn forms.remarks lines then lines else lines ++ ["    pass"])) ++ "\n\n"
-    let main := if main.isEmpty && top != "" then ["pass"] else main
+      whole (notes f ++ joinedLines true (w.heads f :: if codeIn forms.remarks lines then lines else lines ++ ["    " ++ w.part "nothing"])) ++ "\n\n"
+    let main := if main.isEmpty && top != "" then [w.part "nothing"] else main
     let program := file ++ String.join functions ++ whole (joinedLines true main)
     let uses := fun (word : String) => (program.splitOn word).length != 1
-    let wide := uses "U64(" || uses "I64(" || uses ".u64(" || uses ".i64("
-    let classes := wide || uses "U32(" || uses "I32("
+    let wide := [Ty.wide, .long].any fun t => uses (className t ++ "(") || uses ("." ++ linkCast t ++ "(")
+    let classes := wide || [Ty.word, .int].any fun t => uses (className t ++ "(")
     let front := (if forms.chains.isEmpty then [] else [chainText]) ++ (if classes then classTexts language wide else [])
-    let modules := ["ctypes", "fractions", "math", "os", "struct", "sys", "typing"].filter fun module =>
-      uses (module ++ ".") || (classes && ["ctypes", "fractions", "struct"].contains module)
+    let modules := (moduleNames "modules").filter fun module =>
+      uses (module ++ ".") || (classes && (moduleNames "class_modules").contains module)
     let program := String.join (front.map (· ++ "\n\n")) ++ program
-    let mark := if (source.statics :: source.main :: source.functions.map (·.body)).any (Program.stopping shared) then markText else ""
+    let mark := if (source.statics :: source.main :: source.functions.map (·.body)).any (Program.stopping shared) then markText w.forms.remarks else ""
     top ++ mark ++ if modules.isEmpty then (if mark == "" then "" else "\n") ++ program
-    else (if mark == "" then "" else "\n") ++ whole (modules.map ("import " ++ ·)) ++ (if source.functions.isEmpty && front.isEmpty then "\n" else "\n\n") ++ program
+    else (if mark == "" then "" else "\n") ++ whole (modules.map fun module => w.part "import" [("right", module)]) ++ (if source.functions.isEmpty && front.isEmpty then "\n" else "\n\n") ++ program
   else
-    let functions := source.functions.map fun f => whole (notes f ++ joinedLines false (w.heads f :: "{" :: body "    " f)) ++ "}\n\n"
-    let heads := if ahead source.functions then whole (source.functions.map fun f => w.heads f ++ ";") ++ "\n" else ""
-    let program := file ++ heads ++ String.join functions ++ language.layout.head ++ "\n{\n" ++ whole (joinedLines false main) ++ "    return 0;\n}\n"
+    let functions := source.functions.map fun f => whole (notes f ++ joinedLines false (w.heads f :: w.part "open" :: body "    " f)) ++ w.part "close" ++ "\n\n"
+    let heads := if ahead source.functions then whole (source.functions.map fun f => w.part "statement" [("right", w.heads f)]) ++ "\n" else ""
+    let program := file ++ heads ++ String.join functions ++ whole ([language.layout.head, w.part "open"] ++ joinedLines false main ++ ["    " ++ w.part "end_main", w.part "close"])
     let words := (source.main :: source.functions.map (·.body)).flatMap endings
-    top ++ (if (program.splitOn "int32_t").length == 1 && (program.splitOn "int64_t").length == 1 then "" else "#include <stdint.h>\n") ++ "#include <stdio.h>\n" ++
-      (if words.contains "stopped" then "#include <stdlib.h>\n" else "") ++ (if words.contains "cleared" then "#include <string.h>\n" else "") ++
+    let typed := [Ty.int, .long].any fun t => (program.splitOn (typeWord language t)).length != 1
+    let headers := (if typed then ["header_types"] else []) ++ ["header_out"] ++ (if words.contains "stopped" then ["header_stop"] else []) ++
+      (if words.contains "cleared" then ["header_clear"] else [])
+    top ++ whole (headers.map (w.part ·)) ++
       "\n" ++ program
 where
   /-- What a program takes from the headers past the first two. -/

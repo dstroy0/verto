@@ -9,3 +9,51 @@ to_word	(uint32_t)left
 to_signed_word	(int32_t)left
 to_wide	(uint64_t)left
 to_signed_wide	(int64_t)left
+suffix_word	u
+suffix_signed_word	
+suffix_wide	ull
+suffix_signed_wide	ll
+show_cast_wide	(unsigned long long)
+show_cast_signed_wide	(long long)
+both	&&
+either	||
+step_add	++
+step_sub	--
+length	sizeof(left) / sizeof(left[0])
+set_value	(left = right)
+pick	test ? left : right
+answer	return right;
+leave	return;
+end_loop	break;
+next_turn	continue;
+quit	exit(right);
+abort	abort();
+statement	right;
+store	left = right;
+first	type left = right;
+first_word	type left = right;
+declare	type left;
+noted	right type
+clear	memset(left, right, sizeof(left));
+array_first	type left = {right};
+array_unset	type left;
+group	{right}
+group_one	{right}
+if	if (right)
+else	else
+while	while (right)
+for	for (first;test;step)
+open	{
+close	}
+function	type left(right)
+parameter	type left
+parameter_bare	left[]
+parameter_pointer	*left
+parameter_rows	(*left)
+no_parameters	void
+no_answer	void
+end_main	return 0;
+header_types	#include <stdint.h>
+header_out	#include <stdio.h>
+header_stop	#include <stdlib.h>
+header_clear	#include <string.h>

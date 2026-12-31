@@ -254,6 +254,8 @@ Each choice copies code that is there:
 | 5 | the writer of each language | each target |
 | 6 | the program for a person, in the place of the Lean one | all sets, on each system |
 
+`c_text.tsv` and `python_text.tsv` have the form of each statement, of each head and of each value. A form has names for its gaps, as `left`, `right`, `type` and `test`. The writer of the Lean code fills these forms. A wrong form thus shows in its target. The reader of the Lean code names the same words in its patterns. The C program takes them from the forms.
+
 The Lean program stays in use until step 6 has no difference. The comparison is a suite of its own, and it runs in CI on each system.
 
 `src/lng/lng_move.c` is the C program, and `lng_source.c` is its reader of tokens and comments. `theory/lng/LngOracleMain.lean` prints the same list from the Lean code. `harness.py same tokens` runs both over each source and compares the bytes.
