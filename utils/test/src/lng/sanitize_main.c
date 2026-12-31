@@ -1,84 +1,87 @@
 // verto - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial OR LicenseRef-Educational
-// sanitize_main.c: the entry of a program that a sanitizer builds on Linux, and of a suite that a sanitizer runs there.
-// The sanitizer's runtime needs the C library, and so the C library's start runs first. Its _start takes the place of
-// the platform's, which the link lets go. This main reads what the platform's _start reads, and then enters the
-// program as that _start does. Only a build under ORIOR_SANITIZE, or a suite under --sanitize, compiles it.
+// sanitize_main.c: the entry of the test of the language check on Linux.
 //
-// The C library lays the storage of each thread, and the sanitizer follows only the threads that it starts. Thus a
-// thread starts here through pthread_create, in the place of the platform's own clone. The link keeps this file's
-// kernel_thread_started and kernel_thread_joined ahead of the library's, as this object comes first. The record of a
-// thread comes from pages of its own, as the platform's record does (linux_process_calls.c)
-#include <pthread.h>
-#include <sys/auxv.h>
-
+// The test links the runtime of Lean, which needs the start of the C library. That start runs first, and its _start
+// takes the place of the platform's. This main reads what the platform's _start reads, and then enters the program as
+// that _start does. It calls the platform alone.
+//
+// The pool of the platform starts a thread of its own. The platform lays the storage of that thread from the template
+// of the image, which this entry reads from the headers of the program.
 #include "platform/posix/linux/linux_runtime.h"
-#include "platform/posix/posix_kernel.h"
 
-// a thread that pthread_create started: what it runs, and whether it frees this record as it ends
-struct KernelThread
+// the kinds of the entries of the vector of the kernel that this entry reads (linux/auxvec.h)
+#define START_VECTOR_END 0uL
+#define START_VECTOR_SEGMENTS 3uL
+#define START_VECTOR_SEGMENT_COUNT 5uL
+#define START_VECTOR_PAGE_BYTES 6uL
+#define START_VECTOR_HARDWARE_CAPS 16uL
+#define START_VECTOR_RANDOM 25uL
+#define START_VECTOR_KERNEL_IMAGE 33uL
+
+// the kinds of the headers of a program that this entry reads: the headers themselves, and the template of thread
+// storage
+#define START_SEGMENT_HEADERS 6u
+#define START_SEGMENT_TEMPLATE 7u
+
+// one header of a program of the image, as ELF64 lays it
+typedef struct
 {
-    pthread_t thread;
-    void (*run)(void *context);
-    void *context;
-    int detached;
-};
+    embed_u32 type;
+    embed_u32 flags;
+    embed_u64 offset;
+    embed_u64 address;
+    embed_u64 physical;
+    embed_u64 file_bytes;
+    embed_u64 memory_bytes;
+    embed_u64 align;
+} StartSegment;
 
-// the least stack of a thread here: the sanitizer's checks take more stack than the plain build's frames
-#define SANITIZE_STACK_BYTES (4u << 20u)
-
-// the pages of a thread's record given back
-static void sanitize_record_released(KernelThread *thread)
+// the header of the type `type` among those of `start`, or EMBED_NULL where the image has none
+static const StartSegment *start_segment(const LinuxStart *start, embed_u32 type)
 {
-    (void)kernel_munmap(thread, EMBED_SIZEOF(*thread));
-}
-
-static void *sanitize_thread_began(void *record)
-{
-    KernelThread *const thread = record;
-    thread->run(thread->context);
-    if (thread->detached)
+    // Explicit cast reads the headers that the kernel gave as the records that they are
+    const StartSegment *const segments = (const StartSegment *)start->segments;
+    for (unsigned long at = 0uL; at < start->segment_count; at += 1uL)
     {
-        sanitize_record_released(thread);
+        if (segments[at].type == type)
+        {
+            return &segments[at];
+        }
     }
     return EMBED_NULL;
 }
 
-int kernel_thread_started(KernelThread **thread, void (*run)(void *context), void *context, embed_word stack_bytes,
-                          int detached)
+// The template of thread storage put into `start`, as the platform's entry reads it. The system can load this image at
+// any address. The place of the headers less the address that they name is what each address of the image needs added
+static void start_template_read(LinuxStart *start)
 {
-    void *const area = kernel_mmap(EMBED_NULL, EMBED_SIZEOF(KernelThread), KERNEL_PROT_READ | KERNEL_PROT_WRITE,
-                                   KERNEL_MAP_PRIVATE | KERNEL_MAP_ANONYMOUS, -1, 0);
-    if (area == KERNEL_MAP_FAILED)
+    const StartSegment *const headers = start_segment(start, START_SEGMENT_HEADERS);
+    const StartSegment *const held = start_segment(start, START_SEGMENT_TEMPLATE);
+    // the platform gives each storage 16 bytes of alignment at the fewest
+    start->template_align = 16u;
+    if (held == EMBED_NULL)
     {
-        return -1;
+        return;
     }
-    KernelThread *const record = area;
-    record->run = run;
-    record->context = context;
-    record->detached = (detached != 0);
-    pthread_attr_t attributes;
-    pthread_attr_init(&attributes);
-    pthread_attr_setstacksize(&attributes, (stack_bytes > SANITIZE_STACK_BYTES) ? stack_bytes : SANITIZE_STACK_BYTES);
-    if (detached != 0)
-    {
-        pthread_attr_setdetachstate(&attributes, PTHREAD_CREATE_DETACHED);
-    }
-    const int started = pthread_create(&record->thread, &attributes, sanitize_thread_began, record);
-    pthread_attr_destroy(&attributes);
-    if (started != 0)
-    {
-        sanitize_record_released(record);
-        return -1;
-    }
-    *thread = record;
-    return 0;
+    // Explicit casts take the place of the headers as a number, and the sum as the address of the template
+    const embed_u64 moved =
+        (headers != EMBED_NULL) ? ((embed_u64)(embed_address)start->segments - headers->address) : 0u;
+    start->template_bytes = (const void *)(embed_address)(held->address + moved);
+    start->template_file = (embed_word)held->file_bytes;
+    start->template_memory = (embed_word)held->memory_bytes;
+    start->template_align = (held->align < 16u) ? 16u : (embed_word)held->align;
 }
 
-void kernel_thread_joined(KernelThread *thread)
+// the value of the kind `kind` in the vector of the kernel at `vector`, or 0 where the vector has none
+static unsigned long start_vector_value(const unsigned long *vector, unsigned long kind)
 {
-    pthread_join(thread->thread, EMBED_NULL);
-    sanitize_record_released(thread);
+    const unsigned long *entry = vector;
+    while ((entry[0] != START_VECTOR_END) && (entry[0] != kind))
+    {
+        entry += 2;
+    }
+    return (entry[0] == kind) ? entry[1] : 0uL;
 }
 
 int main(int count, char **words, char **environment)
@@ -94,12 +97,14 @@ int main(int count, char **words, char **environment)
         after += 1;
     }
     start.vector = (const unsigned long *)(after + 1);
-    start.segments = (const void *)getauxval(AT_PHDR);
-    start.segment_count = getauxval(AT_PHNUM);
-    start.page_bytes = getauxval(AT_PAGESZ);
-    start.hardware_caps = getauxval(AT_HWCAP);
-    start.random = (const unsigned char *)getauxval(AT_RANDOM);
-    start.vdso = (const void *)getauxval(AT_SYSINFO_EHDR);
+    // Explicit casts take the values of the kernel as the addresses that they are
+    start.segments = (const void *)start_vector_value(start.vector, START_VECTOR_SEGMENTS);
+    start.segment_count = start_vector_value(start.vector, START_VECTOR_SEGMENT_COUNT);
+    start.page_bytes = start_vector_value(start.vector, START_VECTOR_PAGE_BYTES);
+    start.hardware_caps = start_vector_value(start.vector, START_VECTOR_HARDWARE_CAPS);
+    start.random = (const unsigned char *)start_vector_value(start.vector, START_VECTOR_RANDOM);
+    start.vdso = (const void *)start_vector_value(start.vector, START_VECTOR_KERNEL_IMAGE);
+    start_template_read(&start);
     linux_start_set(&start);
     return linux_program_run(count, words);
 }

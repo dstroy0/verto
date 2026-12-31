@@ -13,11 +13,10 @@
 // - In runtime, the module of Lean does not start.
 //
 // With no LNG_FAULT, each call goes to the function itself. The programs of src/lng have no part of this file.
-#include <stdlib.h>
-#include <string.h>
-
 #include <lean/lean.h>
 
+#include "cellularum_laboro/cellularum_laboro.h"
+#include "embed_types.h"
 #include "file_defs/kfile_lines/kfile_lines.h"
 #include "platform/platform.h"
 
@@ -37,13 +36,18 @@ PLATFORM_NORETURN void __wrap_platform_process_ended(int code);
 // 1 where LNG_FAULT names `fault`
 static int fault_given(const char *fault)
 {
-    const char *const given = getenv("LNG_FAULT");
-    return (given != EMBED_NULL) && (strcmp(given, fault) == 0);
+    char given[PLATFORM_ENVIRONMENT_BYTES];
+    return (platform_environment("LNG_FAULT", given, EMBED_SIZEOF(given)) != 0ULL) &&
+           EMBED_CALL(cellul.eq, CatenaFinitaCfg, .src = given, .cap = EMBED_SIZEOF(given), .other = fault,
+                      .ci = EMBED_FALSE);
 }
 
 int __wrap_kfile_lines_read(KfileLines *file, const char *path)
 {
-    const int stopped = fault_given("read") || (fault_given("proof") && (strstr(path, ".lean") != EMBED_NULL));
+    const int stopped = fault_given("read") ||
+                        (fault_given("proof") &&
+                         EMBED_CALL(cellul.has, CatenaFinitaCfg, .src = path, .cap = PLATFORM_TEXT_TO_TERMINATOR,
+                                    .other = ".lean", .other_cap = PLATFORM_TEXT_TO_TERMINATOR, .ci = EMBED_FALSE));
     return stopped ? 0 : __real_kfile_lines_read(file, path);
 }
 
@@ -85,7 +89,16 @@ void __gcov_dump(void);
 long __isoc23_strtol(const char *text, char **end, int base);
 long __isoc23_strtol(const char *text, char **end, int base)
 {
-    return strtol(text, end, base);
+    // libgcov reads a count in base 10 from its own variables of the environment
+    (void)base;
+    const char *after = text;
+    const long value = (long)EMBED_CALL(cellul.to_long, TransfiguroCfg, .src = text, .end = &after);
+    if (end != EMBED_NULL)
+    {
+        // Explicit cast gives the caller its own text back, as strtol does
+        *end = (char *)after;
+    }
+    return value;
 }
 #endif
 #endif
