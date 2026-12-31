@@ -157,10 +157,8 @@ def pyPlain (n : Nat) : Bin → Int → Int → Option Int
 /-- Python on the ints of signed words, in the forms of the signed tables. `&`, `|` and `^` read an int with its sign
 repeated without end. Two ints of `n` places thus give the word operator on their words.
 
-On 32 places `int(x / y)` is the quotient cut toward 0. The double of `x / y` is off by at most 2^-22 / |y|, since both ints
-have 32 places. A quotient that is no whole number is at least 1 / |y| from the next one, and so the cut is exact.
-`math.fmod` has no error, and it keeps the sign of the first int. On 64 places a double is not enough. There the forms use
-`fractions.Fraction`, which has no error at any size, and `int` cuts it toward 0. -/
+`fractions.Fraction(x, y)` is the quotient with no error at any size, and `int` cuts it toward 0. The remainder is `x` without
+`y` times that cut. -/
 def pySigned (n : Nat) : Bin → Int → Int → Option Int
   | .add, x, y => exact n (x + y)
   | .sub, x, y => exact n (x - y)

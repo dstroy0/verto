@@ -40,7 +40,7 @@ C gives no value to each step in this table. The plain form of Python gives most
 | step in C | C11 | form of Python that stops |
 |---|---|---|
 | a signed sum, difference, product or negation that does not fit | 6.5 p5 | `struct.unpack("i", struct.pack("i", a + b))[0]` |
-| a signed quotient that does not fit | 6.5.5 p6 | the same form on `int(a / b)` |
+| a signed quotient that does not fit | 6.5.5 p6 | the same form on `int(fractions.Fraction(a, b))` |
 | the remainder of that quotient | 6.5.5 p6 | a `lambda` that packs the quotient first |
 | a quotient or a remainder by 0 | 6.5.5 p5 | the plain form, which stops by itself |
 | a count of a shift that is not from 0 to 31 | 6.5.7 p3 | `range(32).index(n)` |
@@ -58,14 +58,14 @@ A sum of words with no sign wraps in C, and it wraps in Python. A cast to `int` 
 
 The tables `c_wide.tsv` and `python_wide.tsv` have the operators on a `u64_t`, and `c_signed_wide.tsv` and `python_signed_wide.tsv` those on an `i64_t`. The witness runs each form on the edges of a word. It holds each answer to the relation, and it holds each step with no value to a stop.
 
-A form of 32 places is not always a form of 64. Python has whole numbers of any size, but `a / b` is a float, and a float holds each whole number only up to 2^53. These forms are thus of their own:
+No form does arithmetic that rounds. Python has whole numbers of any size, but `a / b` is a float, and a float holds each whole number only up to 2^53. A signed quotient thus goes through a fraction, which has no error at any size:
 
 | operator on two `i64_t` | form of Python |
 |---|---|
 | `a / b` | `struct.unpack("q", struct.pack("q", int(fractions.Fraction(a, b))))[0]` |
 | `a % b` | `a - b * int(fractions.Fraction(a, b))`, after the same check of the quotient |
 
-`math.fmod(a, b)` is the form of 32 places. It gives 0 for the remainder of 9007199254740993 over 2, and the answer is 1. The witness refuses it here.
+`math.fmod(a, b)` gives 0 for the remainder of 9007199254740993 over 2, and the answer is 1. The witness refuses it. The forms on two `i32_t` are the same, with `"i"` for `"q"`.
 
 ## Four types in one program
 

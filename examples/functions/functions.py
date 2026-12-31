@@ -1,7 +1,7 @@
 """C11 gives some steps no value, and this program stops at each of them."""
 
 import ctypes
-import math
+import fractions
 import struct
 import typing
 
@@ -20,7 +20,7 @@ def chain(call):
 
 # the greatest common divisor, by a call of the function itself
 def gcd(a: ctypes.c_int32, b: ctypes.c_int32) -> ctypes.c_int32:
-    return a if (b == 0) else (yield gcd(b, (lambda a, b: struct.pack("i", int(a / b)) and int(math.fmod(a, b)))(a, b)))
+    return a if (b == 0) else (yield gcd(b, (lambda a, b: struct.pack("i", int(fractions.Fraction(a, b))) and a - b * int(fractions.Fraction(a, b)))(a, b)))
 
 
 def is_prime(n: ctypes.c_int32) -> ctypes.c_int32:
@@ -29,7 +29,7 @@ def is_prime(n: ctypes.c_int32) -> ctypes.c_int32:
     typing.Annotated[None, "for"]
     d: ctypes.c_int32 = 2
     while struct.unpack("i", struct.pack("i", d * d))[0] <= n:
-        if (lambda a, b: struct.pack("i", int(a / b)) and int(math.fmod(a, b)))(n, d) == 0:
+        if (lambda a, b: struct.pack("i", int(fractions.Fraction(a, b))) and a - b * int(fractions.Fraction(a, b)))(n, d) == 0:
             return 0
         typing.Annotated[None, "step"]
         d = struct.unpack("i", struct.pack("i", d + 1))[0]
@@ -49,8 +49,8 @@ def divide(a: ctypes.c_int32, b: ctypes.c_int32):
     if b == 0:
         print("no quotient\n", end="")
         return
-    print(struct.unpack("i", struct.pack("i", int(a / b)))[0])
-    print((lambda a, b: struct.pack("i", int(a / b)) and int(math.fmod(a, b)))(a, b))
+    print(struct.unpack("i", struct.pack("i", int(fractions.Fraction(a, b))))[0])
+    print((lambda a, b: struct.pack("i", int(fractions.Fraction(a, b))) and a - b * int(fractions.Fraction(a, b)))(a, b))
 
 
 # C cuts a quotient toward 0, and Python takes it down

@@ -52,13 +52,13 @@ C gives no value to each step in this table. The plain form of Python gives most
 
 {\small
 \setlength{\tabcolsep}{6pt}
-\begin{longtable}{>{\RaggedRight\arraybackslash}p{\dimexpr0.3626\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.1901\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.4473\linewidth-2\tabcolsep\relax}}
+\begin{longtable}{>{\RaggedRight\arraybackslash}p{\dimexpr0.3603\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.1892\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.4505\linewidth-2\tabcolsep\relax}}
 \toprule
 step in C & C11 & form of Python that stops \\
 \midrule
 \endhead
 a signed sum, difference, product or negation that does not fit & 6.5 p5 & \texttt{struct.\allowbreak{}unpack("i", struct.\allowbreak{}pack("i", a + b))[0]} \\
-a signed quotient that does not fit & 6.5.5 p6 & the same form on \texttt{int(a /\allowbreak{} b)} \\
+a signed quotient that does not fit & 6.5.5 p6 & the same form on \texttt{int(fractions.\allowbreak{}Fraction(a, b))} \\
 the remainder of that quotient & 6.5.5 p6 & a \texttt{lambda} that packs the quotient first \\
 a quotient or a remainder by 0 & 6.5.5 p5 & the plain form, which stops by itself \\
 a count of a shift that is not from 0 to 31 & 6.5.7 p3 & \texttt{range(32).\allowbreak{}index(n)} \\
@@ -79,7 +79,7 @@ A sum of words with no sign wraps in C, and it wraps in Python. A cast to \textt
 
 The tables \texttt{c\_\allowbreak{}wide.\allowbreak{}tsv} and \texttt{python\_\allowbreak{}wide.\allowbreak{}tsv} have the operators on a \texttt{u64\_\allowbreak{}t}, and \texttt{c\_\allowbreak{}signed\_\allowbreak{}wide.\allowbreak{}tsv} and \texttt{python\_\allowbreak{}signed\_\allowbreak{}wide.\allowbreak{}tsv} those on an \texttt{i64\_\allowbreak{}t}. The witness runs each form on the edges of a word. It holds each answer to the relation, and it holds each step with no value to a stop.
 
-A form of 32 places is not always a form of 64. Python has whole numbers of any size, but \texttt{a /\allowbreak{} b} is a float, and a float holds each whole number only up to 2\textasciicircum{}53. These forms are thus of their own:
+No form does arithmetic that rounds. Python has whole numbers of any size, but \texttt{a /\allowbreak{} b} is a float, and a float holds each whole number only up to 2\textasciicircum{}53. A signed quotient thus goes through a fraction, which has no error at any size:
 
 {\small
 \setlength{\tabcolsep}{6pt}
@@ -94,7 +94,7 @@ operator on two \texttt{i64\_\allowbreak{}t} & form of Python \\
 \end{longtable}
 }
 
-\texttt{math.\allowbreak{}fmod(a, b)} is the form of 32 places. It gives 0 for the remainder of 9007199254740993 over 2, and the answer is 1. The witness refuses it here.
+\texttt{math.\allowbreak{}fmod(a, b)} gives 0 for the remainder of 9007199254740993 over 2, and the answer is 1. The witness refuses it. The forms on two \texttt{i32\_\allowbreak{}t} are the same, with \texttt{"i"} for \texttt{"q"}.
 
 \section{\texorpdfstring{Four types in one program}{Four types in one program}}
 

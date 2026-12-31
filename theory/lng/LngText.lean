@@ -588,8 +588,7 @@ def fitEnd : List Token := bare (tokensOf true "))[0]")
 
 /-- The signed remainder of Python. It stops where the quotient does not fit, since C gives the remainder no value there. -/
 def remainderText (t : Ty) : String :=
-  if t.places == 64 then "(lambda a, b: struct.pack(\"q\", int(fractions.Fraction(a, b))) and a - b * int(fractions.Fraction(a, b)))"
-  else "(lambda a, b: struct.pack(\"i\", int(a / b)) and int(math.fmod(a, b)))"
+  s!"(lambda a, b: struct.pack(\"{packLetter t}\", int(fractions.Fraction(a, b))) and a - b * int(fractions.Fraction(a, b)))"
 
 def remainderForm (t : Ty) : List Token := bare (tokensOf true (remainderText t))
 
@@ -691,8 +690,6 @@ partial def single (syntax_ : Syntax_) (source : List Placed) : Option (Raw × L
     | _ => none
   | ⟨.name "fractions", _⟩ :: ⟨.mark ".", _⟩ :: ⟨.name "Fraction", _⟩ :: ⟨.mark "(", _⟩ :: rest =>
     if syntax_.block then (arguments syntax_ rest).map fun (args, after) => (.call "fractions.Fraction" args, after) else none
-  | ⟨.name "math", _⟩ :: ⟨.mark ".", _⟩ :: ⟨.name "fmod", _⟩ :: ⟨.mark "(", _⟩ :: rest =>
-    if syntax_.block then (arguments syntax_ rest).map fun (args, after) => (.call "math.fmod" args, after) else none
   | ⟨.name word, _⟩ :: ⟨.mark "(", _⟩ :: rest =>
     (arguments syntax_ rest).map fun (args, after) =>
       match syntax_.block, word, args with
@@ -4109,7 +4106,7 @@ def write (language : Language) (source : Source) : String :=
     let classes := wide || uses "U32(" || uses "I32("
     let front := (if forms.chains.isEmpty then [] else [chainText]) ++ (if classes then classTexts language wide else [])
     let modules := ["ctypes", "fractions", "math", "os", "struct", "sys", "typing"].filter fun module =>
-      uses (module ++ ".") || (classes && ["ctypes", "math", "struct"].contains module) || (wide && module == "fractions")
+      uses (module ++ ".") || (classes && ["ctypes", "fractions", "struct"].contains module)
     let program := String.join (front.map (· ++ "\n\n")) ++ program
     let mark := if (source.statics :: source.main :: source.functions.map (·.body)).any (Program.stopping shared) then markText else ""
     top ++ mark ++ if modules.isEmpty then (if mark == "" then "" else "\n") ++ program

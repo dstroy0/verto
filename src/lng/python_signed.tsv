@@ -2,8 +2,8 @@ word	type	names	probe	witness	transpiler
 +	core op	the sum of two signed words, where a signed word holds it	answer = struct.unpack("i", struct.pack("i", left + right))[0]	python 3.15.3	add
 -	core op	the difference of two signed words, where a signed word holds it	answer = struct.unpack("i", struct.pack("i", left - right))[0]	python 3.15.3	sub
 *	core op	the product of two signed words, where a signed word holds it	answer = struct.unpack("i", struct.pack("i", left * right))[0]	python 3.15.3	mul
-//	core op	the quotient of two signed words, cut toward 0, where a signed word holds it	answer = struct.unpack("i", struct.pack("i", int(left / right)))[0]	python 3.15.3	div
-%	core op	the remainder of that quotient, with the sign of the first word, where the quotient has a value	answer = (lambda a, b: struct.pack("i", int(a / b)) and int(math.fmod(a, b)))(left, right)	python 3.15.3	rem
+//	core op	the quotient of two signed words, cut toward 0, where a signed word holds it	answer = struct.unpack("i", struct.pack("i", int(fractions.Fraction(left, right))))[0]	python 3.15.3	div
+%	core op	the remainder of that quotient, with the sign of the first word, where the quotient has a value	answer = (lambda a, b: struct.pack("i", int(fractions.Fraction(a, b))) and a - b * int(fractions.Fraction(a, b)))(left, right)	python 3.15.3	rem
 &	core op	the places that hold a one in both words	answer = left & right	python 3.15.3	bitand
 |	core op	the places that hold a one in either word	answer = left | right	python 3.15.3	bitor
 ^	core op	the places where the two words differ	answer = left ^ right	python 3.15.3	bitxor
