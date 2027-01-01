@@ -3,12 +3,14 @@ import LngText
 /-!
 # lng_oracle, what the C program of the transpiler must print
 
-    lng_oracle tokens <folder of the tables> <language> <source>...
-    lng_oracle expressions <folder of the tables> <language> <source>...
-    lng_oracle values <folder of the tables> <language> <names> <source>...
+    lng_oracle tokens <tables> <language> <source>...
+    lng_oracle expressions <tables> <language> <source>...
+    lng_oracle values <tables> <language> <names> <source>...
+    lng_oracle programs <tables> <language> <source>...
 
+`<tables>` is the folder of the tables.
 It prints what `lng_move` (src/lng/lng_move.c) prints for the same words. The rules are those that the translation runs:
-`spliced`, `parted`, `tokensOf`, `expression` and `exprC` of LngText.lean. `harness.py same` compares the two texts.
+`spliced`, `parted`, `tokensOf`, `expression`, `exprC` and `read` of LngText.lean. `harness.py same` compares the two texts.
 -/
 
 open LngText LngProgram
@@ -169,9 +171,59 @@ def valueLines (forms : Forms) (names : Names) (text : String) : List String :=
       made ++ each (at_ + 1) rest
   each 0 (tokensOf forms.syntax_.block (codeOf forms.remarks forms.syntax_.block text).1)
 
+/-- The records of a value on one line, each with a space before it. -/
+def valueSaid (e : Expr) : String := String.join ((valuesOf #[] e).toList.map (" " ++ ·))
+
+/-- A statement on each line, after its depth. The parts of a statement stand one deeper than the statement, and a part with a
+name of its own stands under that name. -/
+partial def statementLines (depth : Nat) (out : Array String) (p : Program) : Array String :=
+  let line := fun (cells : List String) => "\t".intercalate (toString depth :: cells)
+  let part := fun (name : String) (p : Program) (out : Array String) => statementLines (depth + 1) (out.push (line [name])) p
+  match p with
+  | .done => out
+  | .set t x e rest => statementLines depth (out.push (line ["set", t.word_, x, valueSaid e])) rest
+  | .update op x e rest => statementLines depth (out.push (line ["update", op.word, x, valueSaid e])) rest
+  | .out e rest => statementLines depth (out.push (line ["out", valueSaid e])) rest
+  | .text t rest => statementLines depth (out.push (line ["text", shown t])) rest
+  | .act f args rest => statementLines depth (out.push (line ["act", f, valueSaid args])) rest
+  | .branch t yes no rest => statementLines depth (part "no" no (part "yes" yes (out.push (line ["branch", valueSaid t])))) rest
+  | .loop t body rest => statementLines depth (part "body" body (out.push (line ["loop", valueSaid t]))) rest
+  | .for_ first t step body rest =>
+    statementLines depth (part "body" body (part "step" step (part "first" first (out.push (line ["for", valueSaid t]))))) rest
+  | .ret e rest => statementLines depth (out.push (line ["answer", valueSaid e])) rest
+  | .leave rest => statementLines depth (out.push (line ["leave"])) rest
+  | .stop rest => statementLines depth (out.push (line ["stop"])) rest
+  | .next rest => statementLines depth (out.push (line ["next"])) rest
+  | .declare t x rest => statementLines depth (out.push (line ["declare", t.word_, x])) rest
+  | .bind t x e rest => statementLines depth (out.push (line ["bind", t.word_, x, valueSaid e])) rest
+  | .marks ws rest => statementLines depth (out.push (line ("marks" :: ws))) rest
+  | .note beside r rest => statementLines depth (out.push (line ["note", flag beside, flag r.block, shown r.text])) rest
+  | .array t x sizes first rest => statementLines depth (out.push (line ["array", t.word_, x, valueSaid sizes, valueSaid first])) rest
+  | .store t x i e rest => statementLines depth (out.push (line ["store", t.word_, x, valueSaid i, valueSaid e])) rest
+  | .clear t x byte rest => statementLines depth (out.push (line ["clear", t.word_, x, toString byte])) rest
+  | .quit e rest => statementLines depth (out.push (line ["quit", valueSaid e])) rest
+  | .abort rest => statementLines depth (out.push (line ["abort"])) rest
+
+/-- A parameter: its type, its name, its shape, its sizes after the first one, and the words of its declaration. -/
+def parameterLine (p : Parameter) : String :=
+  let shape := if !p.array then "value" else match p.shape with | .pointer => "pointer" | .bare => "bare" | .sized n => s!"sized {n}"
+  "\t".intercalate (["parameter", p.type.word_, p.name, shape, " ".intercalate (p.rows.map toString)] ++ p.marks)
+
+/-- The program of a whole source: the comments at its top, the variables outside the functions, each function and the main
+program. A source with a question has the lines of its questions alone. -/
+def programLines (language : Language) (text : String) : List String :=
+  let remark := fun (r : Remark) => "\t".intercalate ["remark", flag r.block, shown r.text]
+  match read language text with
+  | .error questions => questions.map fun question => "question\t" ++ shown question
+  | .ok source =>
+    source.notes.map remark ++ "statics" :: (statementLines 1 #[] source.statics).toList ++
+      source.functions.flatMap (fun f =>
+        "\t".intercalate (["function", (f.answer.map (·.word_)).getD "none", f.name] ++ f.marks) :: f.notes.map remark ++ f.parameters.map parameterLine ++
+          (statementLines 1 #[] f.body).toList) ++ "main" :: (statementLines 1 #[] source.main).toList
+
 def main (words : List String) : IO UInt32 := do
   let command :: folder :: name :: sources := words
-    | IO.eprintln "usage: lng_oracle tokens | expressions | values <folder of the tables> <language> [<names>] <source>..."; return 2
+    | IO.eprintln "usage: lng_oracle tokens | expressions | values | programs <folder of the tables> <language> [<names>] <source>..."; return 2
   let some layout := layoutOf name | IO.eprintln s!"no table has the texts of {name}"; return 2
   let language : Language := ⟨name, rowsOf (← IO.FS.readFile s!"{folder}/{name}_lng.tsv"), [], [], [], dirtyOf (← IO.FS.readFile s!"{folder}/{name}_dirty.tsv"), layout⟩
   let syntax_ := syntaxOf language
@@ -179,6 +231,7 @@ def main (words : List String) : IO UInt32 := do
   let names ← if values then namesOf <$> IO.FS.readFile (sources.headD "") else pure default
   let sources := if values then sources.drop 1 else sources
   let lines := if values then valueLines (formsOf language) names
+    else if command == "programs" then programLines language
     else if command == "expressions" then expressionLines syntax_ (remarksOf language) else tokenLines (remarksOf language) layout.block
   let out ← IO.getStdout
   for source in sources do

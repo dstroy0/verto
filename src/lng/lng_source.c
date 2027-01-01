@@ -368,7 +368,7 @@ static unsigned int source_tokens(const LngSource *source, const LngSigns *signs
             at += spaces;
             continue;
         }
-        LngToken found = {.kind = LNG_TOKEN_MARK, .line = line, .start = at, .length = 1u};
+        LngToken found = {.kind = LNG_TOKEN_MARK, .line = line, .text = &source->code[at], .length = 1u};
         embed_word taken = 1u;
         embed_word quoted = 0u;
         const embed_word named =
@@ -381,7 +381,7 @@ static unsigned int source_tokens(const LngSource *source, const LngSigns *signs
         }
         else if ((here[0] == '"') && source_quoted(&here[1], &quoted))
         {
-            found = (LngToken){.kind = LNG_TOKEN_TEXT, .line = line, .start = at + 1u, .length = quoted};
+            found = (LngToken){.kind = LNG_TOKEN_TEXT, .line = line, .text = &source->code[at + 1u], .length = quoted};
             taken = quoted + 2u;
         }
         else if (named != 0u)
@@ -532,9 +532,15 @@ void lng_source_free(LngSource *source)
     *source = (LngSource){0};
 }
 
-void lng_token_put(VerbaLinea *line, const LngSource *source, const LngToken *token)
+int lng_bytes_are(const char *bytes, embed_word length, const char *word)
 {
-    const char *const text = &source->code[token->start];
+    return (lng_length(word) == length) &&
+           (EMBED_CALL(memor.cmp, MemoriaCfg, .src = bytes, .other = word, .bytes = length) == 0);
+}
+
+void lng_token_put(VerbaLinea *line, const LngToken *token)
+{
+    const char *const text = token->text;
     // each other token has neither character in it, and goes as it stands
     const char *const cuts = (token->kind == LNG_TOKEN_TEXT) ? "\\" : ((token->kind == LNG_TOKEN_LINE) ? " \t" : "\n");
     for (embed_word at = 0u; at < token->length;)

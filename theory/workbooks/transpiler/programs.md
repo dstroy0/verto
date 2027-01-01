@@ -242,6 +242,9 @@ Each choice copies code that is there:
 | the tokens and the comments: a count, one cell of fixed records, a fill, and a refusal past it | arto, `entry_listing.c`, `entry_listing` |
 | the values: one cell at the most that the records of an expression make, and a refusal past it | arto, `entry_listing.c`, `entry_listing` |
 | what each mark means, and the names of a source: sorted tables of fixed records, then a search by halves | `src/lng/lng.c`, `lng_words_settled` and `lng_words_has` |
+| the program: one cell of fixed records, each with the place of its first part and of the next one | arto, `entry_listing.c`, `entry_listing` |
+| the state of the names in a scope: a cell of the temporary tier, which goes back at the end of the scope | tabvla, `src/cli/code/symbols.c` |
+| the questions: a text that grows, on the movable tier | `src/lng/lng.c`, `lng_note_line` |
 | the words of the reader: one sorted table of fixed records with a count, then a search by halves | `src/lng/lng.c`, `lng_words_settled` and `lng_words_has` |
 | the search of a sorted table by halves | arto, `ui/arto/arto.c`, `platform_sorted_found` |
 | a temporary cell that goes back before the call returns | tabvla, `src/cli/code/symbols.c` |
@@ -272,6 +275,14 @@ The reader calls itself for a value in another one, and `LNG_DEPTH_MAX` is the b
 `lng_value.c` gives each expression of C its types. C converts the two sides of an operator to one type (C11 6.3.1.8), and each such step is a record of its own. Each record of an expression stands after its parts, and so the maker walks the records and calls itself nowhere. C can have no value there, or the tables can lack the expression. The maker then gives the question of the Lean code, with the same words. The order counts here, since a person reads the first question in the order of the source.
 
 `harness.py same values` compares the value of each expression, once for an author whose signed sums wrap and once for one whose sums do not. The types need the names of a source, and the statements will give them. Until then, a random table gives a type, a rule and a shape to each name. The random values use each name as what it is, and one in twenty as something else. Each question thus comes up.
+
+`lng_statement.c` reads the statements, and `lng_unit.c` reads the functions, the variables outside them and the main program. One record holds what the reader knows of a name. That is its type, whether its scope is open, and whether it has a value for every input. A scope saves that state at its start and gives it back at its end. After a branch, a name has a value where each side that reaches its end gives one.
+
+`lng_form.c` holds the forms of the statements. A row of the dirty table has a defect and the form that takes its place. The program writes the tokens of that form over those of the defect, and then it reads the statement again.
+
+A statement that the tables do not hold is a question, and the reader goes on after it. A person thus gets all questions of a source at once. `LNG_BLOCKS_MAX` is the bound of the blocks in each other.
+
+`harness.py same programs` compares the program of each source of C, or its questions. Half of its random sources have no fault, and the others have some. The exact cases of `lng_check_test.sh` run there too.
 
 ## Open
 

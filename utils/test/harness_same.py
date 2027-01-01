@@ -8,6 +8,8 @@
 
     harness.py same values [--count N] [--seed S]        the value of each expression of C with its types, or its question
 
+    harness.py same programs [--count N] [--seed S]      the program of each source of C, or its questions
+
 The two programs read the same sources, and each must print the same bytes. A difference is a fault of the C program. The
 sources are those of the examples and each kind of random program of harness_moves.py. Random texts break a reader of
 tokens, and random values break a reader of expressions. Where build/sets has the public sets, they run too.
@@ -185,6 +187,299 @@ def typed(count, seed):
         yield "typed_%d_%d" % (seed, at), "c", "".join("%s;\n" % line for line in [one(dice.randrange(1, 5)) for _ in range(12)] + rare)
 
 
+NAMED = {"uint32_t": "%u", "int32_t": "%d", "uint64_t": "%llu", "int64_t": "%lld", "unsigned": "%u", "int": "%d", "unsigned int": "%u", "unsigned long long": "%llu", "long long": "%lld"}
+WORDS = ["", "", "", "", "const ", "register ", "const register "]
+NOTES = ["// a note", "/* a note */", "/* two\n   lines */", "//", "/**/"]
+
+
+class Unit:
+    """One random source of C with a use for each statement that the transpiler reads. In a source with faults, one name or shape
+    in some twenty is wrong, and each question thus comes up. The other sources have a program."""
+
+    def __init__(self, dice, clean):
+        self.dice = dice
+        self.clean = clean
+        self.types = {}
+        self.constants = set()
+        self.scopes = [{}]
+        self.functions = {}
+        self.count = 0
+
+    def rare(self, part):
+        return self.dice.random() * part < 1.0
+
+    def odd(self, part=20):
+        """1 in `part` in a source with faults."""
+        return self.rare(part) and not self.clean
+
+    def fresh(self):
+        self.count += 1
+        if self.clean:
+            return "x%d" % self.count
+        if self.odd():
+            return self.dice.choice(["x1", "_x", "print", "len", "INT_X", "ValueError", "sinf", "id", "x2"])
+        return self.dice.choice(["x%d" % self.count, "x%d" % self.count, "x%d" % self.dice.randrange(1, 6)])
+
+    def known(self, array=False, given=False):
+        """A name in scope: a variable or an array. With `given`, a statement gives it a value."""
+        found = [name for scope in self.scopes for name, (_, sizes) in scope.items() if bool(sizes) == array and not (given and self.clean and name in self.constants)]
+        return self.dice.choice(found) if found and not self.odd() else self.dice.choice(["x1", "x2", "x9", "a1", "f1"])
+
+    def shape(self, name):
+        return next((scope[name] for scope in reversed(self.scopes) if name in scope), ("int", []))
+
+    def element(self, given=False):
+        name = self.known(array=True, given=given)
+        sizes = self.shape(name)[1] or ["2"]
+        return name + "".join("[%s]" % (self.value(0) if self.odd(4) else self.dice.choice(["0", "1", "1u"])) for _ in sizes[:len(sizes) - self.odd()])
+
+    def value(self, depth):
+        dice, less = self.dice, lambda: self.value(depth - 1)
+        pick = dice.random()
+        if depth <= 0 or pick < 0.3:
+            return dice.choice([self.known(), self.known(), "%d" % dice.randrange(9), "%du" % dice.randrange(99), "7ull", "-3", "0"])
+        if pick < 0.6:
+            return "(%s %s %s)" % (less(), dice.choice(["+", "-", "*", "/", "%", "&", "|", "^", "<<", ">>", "<", "==", "&&", "||"]), less())
+        if pick < 0.68:
+            return dice.choice(["-", "~", "!"]) + "(%s)" % less()
+        if pick < 0.76:
+            return "(%s)%s" % (dice.choice(list(NAMED)), self.value(0))
+        if pick < 0.86:
+            return self.element()
+        if pick < 0.90:
+            name = self.known(given=True)
+            return dice.choice(["(%s ? %s : %s)" % (less(), less(), less()), "%s++" % name, "--%s" % name, "(%s = %s)" % (name, less()), "(%s += %s)" % (name, less())])
+        return self.call(depth - 1)
+
+    def call(self, depth, value=True):
+        if self.clean:
+            # a function whose arrays are there, and one with an answer where something reads it
+            arrays = {kind: name for scope in self.scopes for name, (kind, sizes) in scope.items() if len(sizes) == 1}
+            found = [name for name, (answer, kinds) in sorted(self.types.items()) if (answer != "void" or not value) and all(not array or kind in arrays for kind, array in kinds)]
+            if not found:
+                return "(%s)" % self.value(0) if value else "%s = 5" % self.known(given=True)
+            name = self.dice.choice(found)
+            return "%s(%s)" % (name, ", ".join(arrays[kind] if array else self.value(depth) for kind, array in self.types[name][1]))
+        name = self.dice.choice(sorted(self.functions)) if self.functions and not self.odd() else self.dice.choice(["f1", "f9"])
+        parameters = self.functions.get(name, [0])
+        arguments = [self.known(array=True) if sizes else self.value(depth) for sizes in parameters]
+        return "%s(%s)" % (name, ", ".join(arguments[:len(arguments) - self.odd()]))
+
+    def group(self, sizes):
+        """First values in braces for the sizes, some of them left out, and some rows with no braces of their own."""
+        dice = self.dice
+        if len(sizes) == 1 or self.odd(5):
+            return "{%s}" % ", ".join(dice.choice(["0", "0", "1", "2u", "-1", "3" if self.clean else self.value(0)]) for _ in range(dice.randrange(int(sizes[0]) + 1 + self.odd(8))))
+        rows = [self.group(sizes[1:]) for _ in range(dice.randrange(int(sizes[0]) + 1 + self.odd(8)))]
+        return "{%s%s}" % (", ".join(rows), dice.choice(["", "", ","]) if rows or self.odd(4) else "")
+
+    def array(self, words):
+        dice, name = self.dice, self.fresh()
+        kind = dice.choice(list(NAMED))
+        sizes = [str(dice.randrange(1, 4)) for _ in range(dice.choice([1, 1, 2, 3]))]
+        first = " = " + self.group(sizes) if dice.random() < 0.6 or "const" in words else ""
+        shown = list(sizes)
+        if self.clean and self.rare(5) and first.strip(" ={},"):
+            shown[0] = ""
+        elif self.clean and self.rare(5) and "const" not in words:
+            shown[0], first = "(int)%s + 1" % self.known(), dice.choice(["", " = {0}"])
+        if "const" in words:
+            self.constants.add(name)
+        if self.odd(4):
+            shown[0] = dice.choice(["", "", "0", "-1", "4ull", self.known(), self.known() + " + 1"])
+        self.scopes[-1][name] = (kind, sizes)
+        return "%s%s %s%s%s;" % (words, kind, name, "".join("[%s]" % size for size in shown), first)
+
+    def declared(self):
+        dice, words = self.dice, self.dice.choice(WORDS)
+        if dice.random() < 0.3:
+            return self.array(words)
+        kind, parts = dice.choice(list(NAMED)), []
+        for _ in range(dice.choice([1, 1, 1, 2, 3])):
+            name = self.fresh()
+            parts.append(name + (" = " + self.value(2) if dice.random() < 0.7 or "const" in words or self.clean else ""))
+            self.scopes[-1][name] = (kind, [])
+            if "const" in words:
+                self.constants.add(name)
+        return "%s%s %s;" % (words, kind, ", ".join(parts))
+
+    def out(self):
+        dice, name = self.dice, self.known()
+        form = NAMED[self.shape(name)[0]] if not self.odd(6) else dice.choice(["%u", "%lld", "%i", "%x"])
+        given = self.known(given=True)
+        if self.clean:
+            return dice.choice(['printf("%s\\n", %s);' % (form, name), 'printf("%s\\n", %s);' % (form, name), 'printf("%%d\\n", %s < 3);' % name, 'printf("%%i\\n", (int)%s + 1);' % name,
+                                'printf("%%i\\n", (int)(%s += 2));' % given, 'printf("%%i\\n", %s ? -(int)%s : (int32_t)%s);' % (name, name, self.element()), 'printf("some\\ttext\\n");',
+                                'puts("a line");', 'fputs("a \\"text\\"", stdout);', 'fprintf(stdout, "x");'])
+        return dice.choice(['printf("%s\\n", %s);' % (form, name), 'printf("%s\\n", %s);' % (form, name), 'printf("%%d\\n", %s < 3);' % name, 'printf("%%i\\n", %s + 1);' % name,
+                            'printf("%%i\\n", (%s += 2));' % name, 'printf("%%i\\n", %s ? -%s : f1(%s, 2)[0]);' % (name, name, name), 'printf("some\\ttext\\n");', 'printf("100%\\n");', 'puts("a line");',
+                            'fputs("a \\"text\\"", stdout);', 'fputs("what??", stdout);', 'fprintf(stdout, "x");', 'printf("%d %d\\n", 1, 2);'])
+
+    def simple(self):
+        dice, pick = self.dice, self.dice.random()
+        operators = ["+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>="]
+        if pick < 0.30:
+            return self.declared()
+        name, other = self.known(given=True), self.known(given=True)
+        if pick < 0.52:
+            return dice.choice(["%s = %s;" % (name, self.value(2)), "%s %s %s;" % (name, dice.choice(operators), self.value(1)), "%s = %s = %s;" % (name, other, self.value(1)),
+                                dice.choice(["%s++;", "%s--;", "++%s;", "--%s;"]) % name, "%s = %s = %s = %s;" % (name, self.element(given=True), other, self.value(0))])
+        if pick < 0.66:
+            item, second = self.element(given=True), self.element(given=True)
+            return dice.choice(["%s = %s;" % (item, self.value(1)), "%s %s %s;" % (item, dice.choice(operators), self.value(1)), "%s++;" % item, "--%s;" % item, "%s = %s = 3;" % (item, second)])
+        if pick < 0.82:
+            return self.out()
+        if pick < 0.90:
+            return self.call(1, value=False) + ";"
+        if self.clean:
+            own = [name for scope in self.scopes for name, (_, sizes) in scope.items() if sizes and name[0] == "x" and name not in self.constants]
+            return dice.choice([self.filled(own), "exit(%s);" % self.value(0), "abort();", ";"])
+        name = self.known(array=True)
+        return dice.choice(["memset(%s, %s, sizeof(%s));" % (name, dice.choice(["0", "255", "-1", "300", "x1"]), name if not self.odd() else "a1"), "exit(%s);" % self.value(0), "abort();", ";", "exit();",
+                            "memset(%s, 0, 4);" % name, "%s;" % self.value(1), "goto end;"])
+
+    def filled(self, own):
+        """A fill of one of the arrays `own`, or an empty statement."""
+        name = self.dice.choice(own) if own else ""
+        return "memset(%s, %s, sizeof(%s));" % (name, self.dice.choice(["0", "255", "-1", "300"]), name) if own else ";"
+
+    def block(self, depth, looping, answers):
+        self.scopes.append({})
+        lines = [line for _ in range(self.dice.choice([0, 1, 2, 3])) for line in self.statement(depth, looping, answers)]
+        self.scopes.pop()
+        return ["{"] + ["    " + line for line in lines] + ["}"]
+
+    def body(self, depth, looping, answers):
+        """A block, or one statement alone, which has a scope too."""
+        if self.dice.random() < 0.75:
+            return self.block(depth, looping, answers)
+        self.scopes.append({})
+        lines = ["    " + line for line in self.statement(0, looping, answers)]
+        self.scopes.pop()
+        return lines
+
+    def statement(self, depth, looping, answers):
+        dice, pick = self.dice, self.dice.random()
+        before = [dice.choice(NOTES)] if self.rare(7) else []
+        after = " " + dice.choice(NOTES) if self.rare(7) else ""
+        if depth <= 0 or pick < 0.55:
+            jumps = ["return%s;" % (" " + self.value(1) if answers or self.odd() else "")] + (["break;", "continue;"] if looping or self.odd() else [])
+            return before + [(dice.choice(jumps) if self.rare(9) else self.simple()) + after]
+        if pick < 0.68:
+            lines = ["if (%s)%s" % (self.value(2), after)] + self.body(depth - 1, looping, answers)
+            for _ in range(dice.choice([0, 0, 1, 2])):
+                lines += ["else if (%s)" % self.value(1)] + self.body(depth - 1, looping, answers)
+            return before + lines + (["else"] + self.body(depth - 1, looping, answers) if dice.random() < 0.4 else [])
+        if pick < 0.76:
+            return before + ["while (%s)" % dice.choice([self.value(2), "1", "0"])] + self.body(depth - 1, True, answers)
+        if pick < 0.94:
+            self.scopes.append({})
+            name = self.fresh()
+            kind = dice.choice(list(NAMED))
+            first = dice.choice(["%s %s = 0" % (kind, name), "%s %s = 0, %sb = 1" % (kind, name, name), "%s = 1" % self.known(), "", "%s = 1, %s = 2" % (self.known(), self.known()), "%s %s" % (kind, name),
+                                 "const %s %s = 1" % (kind, name), "register %s %s = 3" % (kind, name)] + ["%s %s = 0" % (kind, name)] * 6)
+            self.scopes[-1][name] = (kind, [])
+            if self.clean:
+                first = dice.choice(["%s %s = 0" % (kind, name), "%s %s = 0, %sb = 1" % (kind, name, name), "register %s %s = 3" % (kind, name)])
+            step = dice.choice(["%s++" % name, "%s++" % name, "%s += 2" % name, "", "%s++, %s--" % (name, self.known(given=True)), self.call(0, value=False)] + ["break"] * (not self.clean))
+            lines = ["for (%s; %s; %s)%s" % (first, dice.choice(["%s < 3" % name, "%s < 3" % name, "", self.value(1), "1"]), step, after)] + self.body(depth - 1, True, answers)
+            self.scopes.pop()
+            return before + lines
+        return before + self.block(depth - 1, looping, answers)
+
+    def parameter(self, at):
+        dice = self.dice
+        name = "p%d" % at if not self.odd(30) else "p0"
+        kind, words = dice.choice(list(NAMED)), dice.choice(["", "", "", "const ", "register "])
+        if "const" in words:
+            self.constants.add(name)
+        else:
+            self.constants.discard(name)
+        if dice.random() < 0.65:
+            self.scopes[-1][name] = (kind, [])
+            return "%s%s %s" % (words, kind, name), 0
+        self.scopes[-1][name] = (kind, ["3"])
+        return "%s%s %s" % (words, kind, dice.choice(["*%s", "*const %s", "%s[]", "%s[3]", "%s[0]", "%s[x1]", "(*%s)[3]", "%s[][3]", "%s[2][3]", "%s[2][0]", "*%s[2]"][:4 if self.clean or not self.odd(3) else 11]) % name), 1
+
+    def function(self, at):
+        dice = self.dice
+        name = "f%d" % at if not self.odd() else dice.choice(["f1", "sin", "main", "len", "strlenf"])
+        self.scopes.append({})
+        made = [self.parameter(one) for one in range(dice.randrange(4))]
+        answer = dice.choice(["void"] + list(NAMED))
+        words = dice.choice(["", "", "", "static ", "extern ", "static inline ", "extern inline "] + ["inline ", "const static "] * (not self.clean))
+        shown = ", ".join(one for one, _ in made) or dice.choice(["void", ""])
+        head = "%s%s %s(%s)" % (words, answer, name, shown)
+        self.functions[name] = [sizes for _, sizes in made]
+        lines = ([dice.choice(NOTES)] if self.rare(3) else []) + ([head + ";"] if self.rare(5) else [])
+        inner = self.started() + [line for _ in range(dice.randrange(1, 5)) for line in self.statement(2, False, answer != "void")]
+        kinds = {one: (kind, bool(sizes)) for one, (kind, sizes) in self.scopes[-1].items()}
+        end = ["    return %s;" % self.value(1)] if answer != "void" and not self.odd(12) else []
+        self.scopes.pop()
+        self.types[name] = (answer, [kinds["p%d" % one] for one in range(len(made)) if "p%d" % one in kinds])
+        return lines + ([head] if not self.odd(15) else [head + ";"]) + (["{"] + ["    " + line for line in inner] + end + ["}"] if not self.odd(15) else [])
+
+    def started(self):
+        """The first declarations of a function without faults: a variable and an array that the others can use."""
+        if not self.clean:
+            return []
+        names = [self.fresh(), self.fresh()]
+        kinds = [self.dice.choice(list(NAMED)) for _ in names]
+        self.scopes[-1].update({names[0]: (kinds[0], []), names[1]: (kinds[1], ["3"])})
+        return ["%s %s = 4;" % (kinds[0], names[0]), "%s %s[3] = {1, 2};" % (kinds[1], names[1])]
+
+    def outside(self):
+        dice, name = self.dice, self.fresh()
+        kind, words = dice.choice(list(NAMED)), dice.choice(["", "", "static ", "const ", "static const ", "extern "])
+        words = words.replace("extern ", "") if self.clean else words
+        if "const" in words:
+            self.constants.add(name)
+        self.scopes[0][name] = (kind, [])
+        made = dice.choice((["%s"] if "const" not in words else []) + ["%s = 3", "%s = -(2 + 1)"] + ["%s = x1", "%s, x7 = 2", "%s = 1, %s"] * (not self.clean)).replace("%s", name)
+        if dice.random() < 0.35:
+            sizes = [str(dice.randrange(1, 4)) for _ in range(dice.choice([1, 2]))]
+            self.scopes[0][name] = (kind, sizes)
+            made = name + "".join("[%s]" % size for size in sizes) + dice.choice([" = " + self.group(sizes)] + ([] if self.clean else ["", " = {x1}", " = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10}"]))
+        return ["%s%s %s;%s" % (words, kind, made, " " + dice.choice(NOTES) if self.rare(6) else "")]
+
+    def source(self):
+        dice = self.dice
+        lines = ([dice.choice(NOTES)] + dice.choice([[], [""]]) if self.rare(3) else []) + ["#include <stdio.h>", "#include <stdint.h>"] + (["#include <math.h>"] if self.rare(4) else [])
+        lines += ["#define X 1"] if self.odd() else []
+        for at in range(1, dice.randrange(2, 5)):
+            lines += [""] + (self.outside() if dice.random() < 0.45 else self.function(at))
+        for _ in range(1 + self.odd(25)):
+            self.scopes.append({})
+            inner = self.started() + [line for _ in range(dice.randrange(1, 7)) for line in self.statement(3, False, True)]
+            self.scopes.pop()
+            lines += ["", dice.choice(["int main(void)", "int main(void)", "int main()", "main()"]), "{"] + ["    " + line for line in inner] + dice.choice([["    return 0;"], [], ["    return 1;"]]) + ["}"]
+        lines += [dice.choice(NOTES)] if self.rare(4) else []
+        lines += self.outside() if self.odd(6) else []
+        return "\n".join(lines) + "\n"
+
+
+def units(count, seed):
+    """Random whole sources of C. Each second one has no fault. One in four of the others then lacks a token, or has one twice."""
+    for at in range(count):
+        dice = random.Random("units %d %d" % (seed, at))
+        clean = at % 2 == 0
+        made = Unit(dice, clean).source()
+        if dice.random() < 0.25 and not clean:
+            parts = re.findall(r"\w+|\s+|[^\w\s]", made)
+            place = dice.randrange(len(parts))
+            parts[place] = dice.choice(["", parts[place] * 2, dice.choice(["{", "}", ";", "(", ")", ",", "int", "else"])])
+            made = "".join(parts)
+        yield "units_%d_%d" % (seed, at), "c", made
+
+
+def exact():
+    """The whole sources of the exact cases in lng_check_test.sh. Each one is the first word of a call of `ran`."""
+    script = (TOP / "utils" / "test" / "src" / "lng" / "lng_check_test.sh").read_text(encoding="utf-8")
+    signs = {"n": "\n", "t": "\t", "\\": "\\", "047": "'"}
+    for at, found in enumerate(re.finditer(r"^ran '([^']*)' '", script, re.M)):
+        yield "exact_%d" % at, "c", re.sub(r"\\(047|.)", lambda sign: signs[sign.group(1)], found.group(1))
+
+
 def names(paths, place, seed):
     """The path of a random table of names for the sources at `paths`. A name before a parenthesis is a function with as many
     parameters as its first call has arguments. A name before a bracket is an array, and each other one is a variable. One
@@ -237,7 +532,7 @@ def sources(count, seed):
         found[harness_lng.SUFFIXES[path.suffix]].append(path)
     moves = harness_moves
     made = [moves.fuzz(count, seed), moves.fuzzpy(count, seed), moves.fuzzint(count, seed), moves.fuzzarray(count, seed), moves.fuzznote(count, seed),
-            moves.fuzzstep(count, seed), moves.fuzzfile(count, seed), moves.fuzzwide(count, seed), moves.fuzzedge(count, seed), moves.stops(), texts(count * 5, seed), values(count * 5, seed), typed(count * 5, seed)]
+            moves.fuzzstep(count, seed), moves.fuzzfile(count, seed), moves.fuzzwide(count, seed), moves.fuzzedge(count, seed), moves.stops(), texts(count * 5, seed), values(count * 5, seed), typed(count * 5, seed), units(count * 10, seed), exact()]
     sets = TOP / "build" / "sets"
     made += [run() for name, run in (("torture", moves.torture), ("transcoder", moves.transcoder), ("sygus", moves.delight)) if (sets / name).is_dir()]
     for name, language, text in itertools.chain(*made):
@@ -261,6 +556,8 @@ def cmd_same(a):
     if pair is None:
         return 2
     jobs = [(language, paths[at:at + RUN]) for language, paths in sources(a.count, a.seed).items() for at in range(0, len(paths), RUN)]
+    if a.command == "programs":
+        jobs = [(language, paths) for language, paths in jobs if language == "c"]
     if a.command == "values":
         # the rules of these values are those of C, and each run has a table of names of its own
         jobs = [(language, paths, names(paths, at, a.seed)) for at, (language, paths) in enumerate(jobs) if language == "c"]
@@ -282,7 +579,8 @@ def register(sub):
     group = sub.add_parser("same", help="the C program of the transpiler against its oracle in Lean")
     same = group.add_subparsers(dest="command", required=True)
     for name, said_ in (("tokens", "the comments and the tokens of each source"), ("expressions", "the expression that starts at each token of each source"),
-                        ("values", "the value of each expression of C with its types, or its question")):
+                        ("values", "the value of each expression of C with its types, or its question"),
+                        ("programs", "the program of each source of C, or its questions")):
         p = same.add_parser(name, help=said_)
         p.add_argument("--count", type=int, default=100, help="how many random programs of each kind")
         p.add_argument("--seed", type=int, default=1, help="the seed, which gives the same programs each time")

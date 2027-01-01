@@ -817,11 +817,11 @@ partial def Raw.shown : Raw → String
   | .bin "before" left (.name "+") => left.shown ++ partOf false "step_add"
   | .bin "before" left (.name "-") => left.shown ++ partOf false "step_sub"
   | .bin "before" left right => said true "before" [("left", left.shown), ("right", right.shown)]
-  | .bin "= as a value" left right => said false "set_value" [("left", left.shown), ("right", right.shown)]
   | .bin "fmod i" left right => remainderText .int ++ "(" ++ left.shown ++ ", " ++ right.shown ++ ")"
   | .bin "fmod q" left right => remainderText .long ++ "(" ++ left.shown ++ ", " ++ right.shown ++ ")"
   | .bin mark left right =>
-    if mark.startsWith "." then left.shown ++ mark ++ "(" ++ right.shown ++ ")"
+    if mark.endsWith " as a value" then "(" ++ left.shown ++ " " ++ (mark.splitOn " ").headD "" ++ " " ++ right.shown ++ ")"
+    else if mark.startsWith "." then left.shown ++ mark ++ "(" ++ right.shown ++ ")"
     else left.side ++ " " ++ mark ++ " " ++ right.side
   | .un "abs" left => said true "size" [("left", left.shown)]
   | .un "int" left => said true "as_int" [("left", left.shown)]
@@ -843,7 +843,7 @@ partial def Raw.shown : Raw → String
 
 partial def Raw.side : Raw → String
   | .bin mark left right =>
-    if mark.startsWith "." || ["fmod i", "fmod q", ":=", "before", "= as a value"].contains mark then (Raw.bin mark left right).shown else "(" ++ (Raw.bin mark left right).shown ++ ")"
+    if mark.startsWith "." || mark.endsWith " as a value" || ["fmod i", "fmod q", ":=", "before"].contains mark then (Raw.bin mark left right).shown else "(" ++ (Raw.bin mark left right).shown ++ ")"
   | .pick block test yes no => "(" ++ (Raw.pick block test yes no).shown ++ ")"
   | .un mark left =>
     if (["length", "abs", "int", "ctypes.c_int32", "ctypes.c_int64", "struct i", "struct q", "yield"] ++ classNames.map (·.2)).contains mark || mark.startsWith "." || mark.startsWith countStart then (Raw.un mark left).shown

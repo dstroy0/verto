@@ -92,30 +92,62 @@ extern "C"
         const char *text;
         embed_word length;
     } LngSpan;
+    // what a name can be beside a variable: no array, an array, or an array that is an argument
     typedef enum
     {
-        LNG_NAME_VARIABLE = 0,
-        LNG_NAME_ARRAY,
-        LNG_NAME_PARAMETER // An array that is an argument. It does not know its first size, which is 0.
-    } LngNameKind;
-    // a name of a source: a variable or an array
+        LNG_ARRAY_NONE = 0,
+        LNG_ARRAY_OWN,
+        LNG_ARRAY_PARAMETER // It does not know its first size, which is 0.
+    } LngArrayKind;
+// the bridge words of a declaration at max
+#define LNG_MARKS_WORDS 8u
+    // the bridge words before a declaration, in the order of the source, each one as its place in the list of them
+    typedef struct
+    {
+        unsigned char word[LNG_MARKS_WORDS];
+        unsigned int count;
+    } LngMarks;
+    // A name of a source with what the reader knows of it at a place. It can be a variable and an array in two scopes,
+    // and a function beside them
     typedef struct
     {
         LngSpan name;
-        LngNameKind kind;
-        unsigned int type;
-        int valued;   // 1 where a line before gave the variable a value.
-        int constant; // 1 where its value does not change.
-        int foreign;  // 1 where it belongs to another function.
+        unsigned int type; // The type of the variable, where `valued` is 1.
+        int valued;        // 1 where the function has a variable with this name.
+        int seen;          // 1 where its scope is open.
+        int sure;          // 1 where it has a value for every input.
+        int constant;      // 1 where its value does not change.
+        int foreign;       // 1 where it belongs to another function.
+        int stale;         // 1 where C declares it again with no value.
+        int bound;         // 1 where it belongs to one block alone.
+        LngMarks marks;    // The words of its declaration.
+        LngArrayKind array;
+        unsigned int array_type;
         unsigned int sizes;
-        unsigned long long size[LNG_SIZES_MAX];
+        unsigned long long size[LNG_SIZES_MAX]; // 0 where a size is no constant.
+        unsigned int function;                  // The place of the function with this name, or LNG_NO_NODE.
+        unsigned int visit;                     // The last walk over the names of a value that met it.
+        int held;                               // 1 where a function before has a variable or an array with this name.
+        int held_main;                          // The same of the main program.
+        int defined;                            // 1 where a function with this name has its body.
     } LngName;
+    // how the author writes an array that a function takes: as a pointer, with no first size, or with one
+    typedef enum
+    {
+        LNG_SHAPE_POINTER = 0,
+        LNG_SHAPE_BARE,
+        LNG_SHAPE_SIZED
+    } LngShape;
     // a parameter of a function. An array has one size at least, and the first is 0
     typedef struct
     {
+        LngSpan name;
         unsigned int type;
         unsigned int sizes;
         unsigned long long size[LNG_SIZES_MAX];
+        LngMarks marks;
+        LngShape shape;
+        unsigned long long sized; // The first size where the author writes one.
     } LngParameter;
     // a function: its name, the type of its answer, and the run of its parameters
     typedef struct
@@ -125,15 +157,17 @@ extern "C"
         unsigned int type;
         unsigned int first;
         unsigned int parameters;
+        LngMarks marks;
     } LngFunction;
-    // the names that an expression can use. The names and the functions each stand in the order of their bytes
+    // the names that an expression can use, in the order of their bytes, and the functions that they name
     typedef struct
     {
-        const LngName *name;
+        LngName *name;
         unsigned int names;
-        const LngFunction *function;
+        LngFunction *function;
         unsigned int functions;
-        const LngParameter *parameter;
+        LngParameter *parameter;
+        unsigned int parameters;
     } LngNames;
     typedef enum
     {
@@ -151,8 +185,9 @@ extern "C"
         LNG_VALUE_ELEMENT,
         LNG_VALUE_ARRAY, // An array as an argument.
         LNG_VALUE_LENGTH,
-        LNG_VALUE_SET, // An assignment, which gives the value too.
-        LNG_VALUE_STEP // A step of 1, which gives the value before it.
+        LNG_VALUE_SET,  // An assignment, which gives the value too.
+        LNG_VALUE_STEP, // A step of 1, which gives the value before it.
+        LNG_VALUE_ZEROS // As many zeros as its number says, among the first values of an array.
     } LngValueKind;
     // A value. `first` is its first part, `next` is the next part of the value `up`, and `parts` counts its parts
     typedef struct
@@ -201,6 +236,7 @@ extern "C"
         const LngSource *source;
         const LngNode *node;
         int wraps; // 1 where the author says that a signed sum wraps.
+        int alone; // 1 where nothing reads the value, and a call can thus have no answer.
         LngValue *value;
         unsigned int room;
         unsigned int values;
@@ -212,6 +248,34 @@ extern "C"
     // The value of the expression whose last record is `node`. 1 with its last value into `value`, or 0 with its first
     // question in `maker->question`
     int lng_value_made(LngMaker *maker, unsigned int node, unsigned int *value);
+    // the record of the name `name`, or EMBED_NULL
+    LngName *lng_name_found(const LngNames *names, LngSpan name);
+    // the value `at` in the type `type`
+    unsigned int lng_value_cast(LngMaker *maker, unsigned int type, unsigned int at);
+    // the operator `op` of C on two values, after the conversions of C11 6.3.1.8
+    unsigned int lng_value_joined(LngMaker *maker, unsigned int op, unsigned int left, unsigned int right);
+    // the value `at` as a condition. A value there is true where it is not 0
+    unsigned int lng_value_tested(LngMaker *maker, unsigned int at);
+    // the count of a shift, as a number of its own type where it is one
+    void lng_value_counted(LngMaker *maker, unsigned int at);
+    // one more number of the type `type`
+    unsigned int lng_value_number(LngMaker *maker, unsigned int type, unsigned long long number);
+    // the variable `name` of the type `type` as one more value
+    unsigned int lng_value_variable(LngMaker *maker, unsigned int type, LngSpan name);
+    // `count` zeros of the type `type`, as one more value
+    unsigned int lng_value_zeros(LngMaker *maker, unsigned int type, unsigned long long count);
+    // the value `at` with all its parts again, in records of its own
+    unsigned int lng_value_copied(LngMaker *maker, unsigned int at);
+    // the type of a value. A comparison holds the type of its two sides, and its own value is a signed word, 0 or 1
+    unsigned int lng_value_type(const LngValue *value);
+    // the type that C gives two values of an operator (C11 6.3.1.8)
+    unsigned int lng_type_common(unsigned int left, unsigned int right);
+    // the places of the type `type`, 32 or 64
+    unsigned int lng_type_places(unsigned int type);
+    // 1 where the number `value` is below 0
+    int lng_number_below(const LngValue *value);
+    // what the mark of `length` bytes at `text` means, or zeros where no row has it
+    LngMeaning lng_mark_meaning(const LngMeanings *meanings, LngSpan mark);
     // the question `question` put on `line`
     void lng_question_put(VerbaLinea *line, const LngQuestion *question);
     // the order of two records that each start with a LngSpan, by the bytes of their names

@@ -342,7 +342,7 @@ Each choice copies code that is there:
 
 {\small
 \setlength{\tabcolsep}{6pt}
-\begin{longtable}{>{\RaggedRight\arraybackslash}p{\dimexpr0.4867\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.5133\linewidth-2\tabcolsep\relax}}
+\begin{longtable}{>{\RaggedRight\arraybackslash}p{\dimexpr0.4964\linewidth-2\tabcolsep\relax}>{\RaggedRight\arraybackslash}p{\dimexpr0.5036\linewidth-2\tabcolsep\relax}}
 \toprule
 choice & the file that it copies \\
 \midrule
@@ -353,6 +353,9 @@ a source goes into one cell at the size of its file & base, \texttt{qry\_\allowb
 the tokens and the comments: a count, one cell of fixed records, a fill, and a refusal past it & arto, \texttt{entry\_\allowbreak{}listing.\allowbreak{}c}, \texttt{entry\_\allowbreak{}listing} \\
 the values: one cell at the most that the records of an expression make, and a refusal past it & arto, \texttt{entry\_\allowbreak{}listing.\allowbreak{}c}, \texttt{entry\_\allowbreak{}listing} \\
 what each mark means, and the names of a source: sorted tables of fixed records, then a search by halves & \texttt{src/\allowbreak{}lng/\allowbreak{}lng.\allowbreak{}c}, \texttt{lng\_\allowbreak{}words\_\allowbreak{}settled} and \texttt{lng\_\allowbreak{}words\_\allowbreak{}has} \\
+the program: one cell of fixed records, each with the place of its first part and of the next one & arto, \texttt{entry\_\allowbreak{}listing.\allowbreak{}c}, \texttt{entry\_\allowbreak{}listing} \\
+the state of the names in a scope: a cell of the temporary tier, which goes back at the end of the scope & tabvla, \texttt{src/\allowbreak{}cli/\allowbreak{}code/\allowbreak{}symbols.\allowbreak{}c} \\
+the questions: a text that grows, on the movable tier & \texttt{src/\allowbreak{}lng/\allowbreak{}lng.\allowbreak{}c}, \texttt{lng\_\allowbreak{}note\_\allowbreak{}line} \\
 the words of the reader: one sorted table of fixed records with a count, then a search by halves & \texttt{src/\allowbreak{}lng/\allowbreak{}lng.\allowbreak{}c}, \texttt{lng\_\allowbreak{}words\_\allowbreak{}settled} and \texttt{lng\_\allowbreak{}words\_\allowbreak{}has} \\
 the search of a sorted table by halves & arto, \texttt{ui/\allowbreak{}arto/\allowbreak{}arto.\allowbreak{}c}, \texttt{platform\_\allowbreak{}sorted\_\allowbreak{}found} \\
 a temporary cell that goes back before the call returns & tabvla, \texttt{src/\allowbreak{}cli/\allowbreak{}code/\allowbreak{}symbols.\allowbreak{}c} \\
@@ -394,6 +397,14 @@ The reader calls itself for a value in another one, and \texttt{LNG\_\allowbreak
 \texttt{lng\_\allowbreak{}value.\allowbreak{}c} gives each expression of C its types. C converts the two sides of an operator to one type (C11 6.3.1.8), and each such step is a record of its own. Each record of an expression stands after its parts, and so the maker walks the records and calls itself nowhere. C can have no value there, or the tables can lack the expression. The maker then gives the question of the Lean code, with the same words. The order counts here, since a person reads the first question in the order of the source.
 
 \texttt{harness.\allowbreak{}py same values} compares the value of each expression, once for an author whose signed sums wrap and once for one whose sums do not. The types need the names of a source, and the statements will give them. Until then, a random table gives a type, a rule and a shape to each name. The random values use each name as what it is, and one in twenty as something else. Each question thus comes up.
+
+\texttt{lng\_\allowbreak{}statement.\allowbreak{}c} reads the statements, and \texttt{lng\_\allowbreak{}unit.\allowbreak{}c} reads the functions, the variables outside them and the main program. One record holds what the reader knows of a name. That is its type, whether its scope is open, and whether it has a value for every input. A scope saves that state at its start and gives it back at its end. After a branch, a name has a value where each side that reaches its end gives one.
+
+\texttt{lng\_\allowbreak{}form.\allowbreak{}c} holds the forms of the statements. A row of the dirty table has a defect and the form that takes its place. The program writes the tokens of that form over those of the defect, and then it reads the statement again.
+
+A statement that the tables do not hold is a question, and the reader goes on after it. A person thus gets all questions of a source at once. \texttt{LNG\_\allowbreak{}BLOCKS\_\allowbreak{}MAX} is the bound of the blocks in each other.
+
+\texttt{harness.\allowbreak{}py same programs} compares the program of each source of C, or its questions. Half of its random sources have no fault, and the others have some. The exact cases of \texttt{lng\_\allowbreak{}check\_\allowbreak{}test.\allowbreak{}sh} run there too.
 
 \section{\texorpdfstring{Open}{Open}}
 

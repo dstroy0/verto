@@ -9,6 +9,7 @@
 // catch.
 #include "../../../../src/lng/lng_expression.h"
 #include "../../../../src/lng/lng_internal.h"
+#include "../../../../src/lng/lng_statement_internal.h"
 #include "../../../../src/lng/lng_value.h"
 #include "compute/transpiler/transpiler_ladder/transpiler_ladder_calls.h"
 #include "platform/platform.h"
@@ -755,6 +756,25 @@ static int refusal_run(const char *name)
         (void)lng_expression_read(&reader, &at);
         LngMaker maker = {.meanings = &s_meanings, .names = &names, .source = &source, .node = node};
         (void)lng_value_made(&maker, at, &at);
+    }
+    if (lng_same(name, "mend"))
+    {
+        // a defect at the first token of a stream, and a form with more tokens than it
+        static LngForms s_forms;
+        LngSource source;
+        LngNode node[8];
+        unsigned int at = 0u;
+        lng_forms_read("src/lng", "c", &s_forms);
+        lng_text_read("puts(\"a\");", &s_forms.grammar.signs, &source);
+        LngReader reader = {.grammar = &s_forms.grammar, .source = &source, .node = node, .room = 8u};
+        (void)lng_form_mended(&s_forms, &reader, &source, &at);
+    }
+    if (lng_same(name, "statements"))
+    {
+        // a reader with no room for a statement
+        static LngProgram s_program;
+        LngRead read = {.program = &s_program};
+        (void)run_new(&read, LNG_STATEMENT_STOP, 0u, (LngSpan){"", 0u}, LNG_NO_NODE);
     }
     if (lng_same(name, "suffixes"))
     {

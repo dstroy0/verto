@@ -109,7 +109,7 @@ static void grammar_type_add(LngGrammar *grammar, const char *text, unsigned int
     *name = (LngTypeName){.words = tokens.tokens, .type = type};
     for (unsigned int at = 0u; at < tokens.tokens; at += 1u)
     {
-        lng_word_set(&name->word[at], &tokens.code[tokens.token[at].start], tokens.token[at].length);
+        lng_word_set(&name->word[at], tokens.token[at].text, tokens.token[at].length);
     }
     grammar->type_names += 1u;
     lng_source_free(&tokens);
@@ -298,19 +298,11 @@ static const LngToken *reader_token(const LngReader *reader, unsigned int ahead)
     return (at < reader->source->tokens) ? &reader->source->token[at] : EMBED_NULL;
 }
 
-// 1 where the `length` bytes at `bytes` are the terminated word `word`
-static int reader_bytes_are(const char *bytes, embed_word length, const char *word)
-{
-    return (lng_length(word) == length) &&
-           (EMBED_CALL(memor.cmp, MemoriaCfg, .src = bytes, .other = word, .bytes = length) == 0);
-}
-
 // 1 where the token `ahead` places after the next one is the mark `mark`
 static int reader_mark_is(const LngReader *reader, unsigned int ahead, const char *mark)
 {
     const LngToken *const token = reader_token(reader, ahead);
-    return (token != EMBED_NULL) && (token->kind == LNG_TOKEN_MARK) &&
-           reader_bytes_are(&reader->source->code[token->start], token->length, mark);
+    return (token != EMBED_NULL) && (token->kind == LNG_TOKEN_MARK) && lng_bytes_are(token->text, token->length, mark);
 }
 
 // 1 where the token `ahead` places after the next one has the kind `kind`
@@ -342,7 +334,7 @@ static const LngRole *reader_role(const LngReader *reader, unsigned int roles)
     {
         return EMBED_NULL;
     }
-    const LngRole *const role = grammar_role(reader->grammar, &reader->source->code[token->start], token->length);
+    const LngRole *const role = grammar_role(reader->grammar, token->text, token->length);
     return ((role != EMBED_NULL) && ((role->roles & roles) != 0u)) ? role : EMBED_NULL;
 }
 
@@ -404,7 +396,7 @@ static unsigned int number_digit(char digit)
 static int reader_number(LngReader *reader, unsigned int token, unsigned int *node)
 {
     const LngToken *const number = &reader->source->token[token];
-    const char *const text = &reader->source->code[number->start];
+    const char *const text = number->text;
     embed_word length = number->length;
     int no_sign = reader->grammar->signs.block;
     int wide = 0;
@@ -577,11 +569,11 @@ static int form_token_is(const LngReader *reader, const LngForm *form, const Lng
     {
         return 0;
     }
-    const char *const text = &reader->source->code[own->start];
-    const char *const wanted = &form->text.code[token->start];
+    const char *const text = own->text;
+    const char *const wanted = token->text;
     if (token->kind == LNG_TOKEN_TEXT)
     {
-        return reader_bytes_are(text, own->length, reader->grammar->letter[form->type].text);
+        return lng_bytes_are(text, own->length, reader->grammar->letter[form->type].text);
     }
     return (own->length == token->length) &&
            (EMBED_CALL(memor.cmp, MemoriaCfg, .src = text, .other = wanted, .bytes = token->length) == 0);
@@ -634,8 +626,7 @@ static int form_name_again(const LngReader *reader, unsigned int other)
     const LngToken *const token = reader_token(reader, 0u);
     const LngToken *const before = &reader->source->token[other];
     return (token->length == before->length) &&
-           (EMBED_CALL(memor.cmp, MemoriaCfg, .src = &reader->source->code[token->start],
-                       .other = &reader->source->code[before->start], .bytes = token->length) == 0);
+           (EMBED_CALL(memor.cmp, MemoriaCfg, .src = token->text, .other = before->text, .bytes = token->length) == 0);
 }
 
 // The form `form` read at the next token, with its values into `gaps`. The reader stands past the form where it is
@@ -647,9 +638,9 @@ static LngFormEnd form_walk(LngReader *reader, const LngForm *form, LngGaps *gap
     for (unsigned int at = 0u; at < form->text.tokens; at += 1u)
     {
         const LngToken *const token = &form->text.token[at];
-        const char *const word = &form->text.code[token->start];
-        const int left = (token->kind == LNG_TOKEN_NAME) && reader_bytes_are(word, token->length, "left");
-        const int right = (token->kind == LNG_TOKEN_NAME) && reader_bytes_are(word, token->length, "right");
+        const char *const word = token->text;
+        const int left = (token->kind == LNG_TOKEN_NAME) && lng_bytes_are(word, token->length, "left");
+        const int right = (token->kind == LNG_TOKEN_NAME) && lng_bytes_are(word, token->length, "right");
         const int other = (rule->other != 0u) && (at == rule->other);
         LngFormEnd end = FORM_READ;
         if (differs && (at >= rule->sure))
@@ -689,7 +680,7 @@ static LngFormEnd form_walk(LngReader *reader, const LngForm *form, LngGaps *gap
 static int form_comma_before(const LngReader *reader)
 {
     const LngToken *const token = &reader->source->token[reader->at - 2u];
-    return (token->kind == LNG_TOKEN_MARK) && reader_bytes_are(&reader->source->code[token->start], token->length, ",");
+    return (token->kind == LNG_TOKEN_MARK) && lng_bytes_are(token->text, token->length, ",");
 }
 
 // The form `form` at the next token as a record in `node`, with the values in the parentheses after it. Where the form
@@ -745,8 +736,7 @@ static LngFormEnd reader_form(LngReader *reader, const LngForm *form, unsigned i
 
 // ---- operands ----
 
-// 1 where the name of a type stands at the next token, with the type into `type` and the reader past it
-static int reader_type(LngReader *reader, unsigned int *type)
+int lng_type_read(LngReader *reader, unsigned int *type)
 {
     for (unsigned int name = 0u; name < reader->grammar->type_names; name += 1u)
     {
@@ -756,7 +746,7 @@ static int reader_type(LngReader *reader, unsigned int *type)
         {
             const LngToken *const token = reader_token(reader, same);
             if ((token == EMBED_NULL) || (token->kind == LNG_TOKEN_TEXT) ||
-                !reader_bytes_are(&reader->source->code[token->start], token->length, known->word[same].text))
+                !lng_bytes_are(token->text, token->length, known->word[same].text))
             {
                 break;
             }
@@ -778,7 +768,7 @@ static int reader_group(LngReader *reader, unsigned int *node)
     const unsigned int start = reader->at;
     unsigned int type = 0u;
     reader->at += 1u;
-    const int cast = !reader->grammar->signs.block && reader_type(reader, &type);
+    const int cast = !reader->grammar->signs.block && lng_type_read(reader, &type);
     if (cast && reader_mark_is(reader, 0u, ")"))
     {
         unsigned int value = 0u;
@@ -829,8 +819,7 @@ static int reader_named(LngReader *reader, unsigned int *node)
     return 1;
 }
 
-// an operand with nothing after it: a name, a number, a call, a value under a mark, or an expression in parentheses
-static int reader_single(LngReader *reader, unsigned int *node)
+int lng_single_read(LngReader *reader, unsigned int *node)
 {
     LngFormEnd end = FORM_OTHER;
     // The form of a length is the last one. An element and a word before a value come before it
@@ -899,7 +888,7 @@ static int reader_links(LngReader *reader, unsigned int *node)
 static int reader_operand(LngReader *reader, unsigned int *node)
 {
     reader_deeper(reader);
-    int read = reader_single(reader, node);
+    int read = lng_single_read(reader, node);
     if (read && reader->grammar->signs.block)
     {
         read = reader_links(reader, node);

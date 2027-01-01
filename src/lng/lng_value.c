@@ -170,8 +170,8 @@ static void meaning_length_read(const LngTable *texts, const LngSigns *signs, Ln
     {
         lng_refused("the form of a length is no word with a value, a mark, and that word again");
     }
-    lng_word_set(&meanings->size, &form.code[form.token[0].start], form.token[0].length);
-    lng_word_set(&meanings->per, &form.code[form.token[4].start], form.token[4].length);
+    lng_word_set(&meanings->size, form.token[0].text, form.token[0].length);
+    lng_word_set(&meanings->per, form.token[4].text, form.token[4].length);
     lng_source_free(&form);
 }
 
@@ -263,15 +263,77 @@ static unsigned int value_named(LngMaker *maker, LngValueKind kind, unsigned int
     return made;
 }
 
-// one more number of the type `type`
-static unsigned int value_number(LngMaker *maker, unsigned int type, unsigned long long number)
+unsigned int lng_value_number(LngMaker *maker, unsigned int type, unsigned long long number)
 {
     const unsigned int made = value_new(maker, LNG_VALUE_NUMBER, type);
     maker->value[made].number = number;
     return made;
 }
 
+unsigned int lng_value_variable(LngMaker *maker, unsigned int type, LngSpan name)
+{
+    return value_named(maker, LNG_VALUE_VARIABLE, type, name);
+}
+
+unsigned int lng_value_zeros(LngMaker *maker, unsigned int type, unsigned long long count)
+{
+    const unsigned int made = value_new(maker, LNG_VALUE_ZEROS, type);
+    maker->value[made].number = count;
+    return made;
+}
+
+// one more record with what the value `at` has beside its parts, under the value `up`
+static unsigned int value_again(LngMaker *maker, unsigned int at, unsigned int up)
+{
+    const LngValue one = maker->value[at];
+    const unsigned int made = value_new(maker, one.kind, one.type);
+    LngValue *const again = &maker->value[made];
+    again->op = one.op;
+    again->parts = one.parts;
+    again->name = one.name;
+    again->number = one.number;
+    again->up = up;
+    return made;
+}
+
+unsigned int lng_value_copied(LngMaker *maker, unsigned int at)
+{
+    const unsigned int root = value_again(maker, at, LNG_NO_NODE);
+    unsigned int from = at;
+    unsigned int to = root;
+    for (;;)
+    {
+        // each part goes under its value, and the walk goes up where a value has no next one
+        if (maker->value[from].first != LNG_NO_NODE)
+        {
+            from = maker->value[from].first;
+            const unsigned int part = value_again(maker, from, to);
+            maker->value[to].first = part;
+            to = part;
+            continue;
+        }
+        while ((from != at) && (maker->value[from].next == LNG_NO_NODE))
+        {
+            from = maker->value[from].up;
+            to = maker->value[to].up;
+        }
+        if (from == at)
+        {
+            return root;
+        }
+        from = maker->value[from].next;
+        const unsigned int part = value_again(maker, from, maker->value[to].up);
+        maker->value[to].next = part;
+        to = part;
+    }
+}
+
 // ---- types ----
+
+unsigned int lng_type_places(unsigned int type)
+{
+    return s_type[type].places;
+}
 
 // 1 where the value is 0 or 1 by what it is
 static int value_condition(const LngValue *value)
@@ -280,8 +342,7 @@ static int value_condition(const LngValue *value)
            (value->kind == LNG_VALUE_EITHER);
 }
 
-// The type of a value. A comparison holds the type of its two sides, and its own value is a signed word, 0 or 1
-static unsigned int value_type(const LngValue *value)
+unsigned int lng_value_type(const LngValue *value)
 {
     return (value->kind == LNG_VALUE_COMPARE) ? (unsigned int)LNG_TYPE_SIGNED_WORD : value->type;
 }
@@ -298,8 +359,7 @@ static unsigned long long number_wrapped(unsigned int type, unsigned long long n
     return s_type[type].sign ? ((low ^ 0x80000000ULL) - 0x80000000ULL) : low;
 }
 
-// 1 where the number `value` is below 0
-static int number_below(const LngValue *value)
+int lng_number_below(const LngValue *value)
 {
     return s_type[value->type].sign && ((value->number >> 63u) != 0ULL);
 }
@@ -308,7 +368,7 @@ static int number_below(const LngValue *value)
 // places where they hold it
 static unsigned int number_natural(const LngValue *value)
 {
-    if (number_below(value))
+    if (lng_number_below(value))
     {
         return (value->number >= 0xffffffff80000000ULL) ? LNG_TYPE_SIGNED_WORD : LNG_TYPE_SIGNED_WIDE;
     }
@@ -317,17 +377,17 @@ static unsigned int number_natural(const LngValue *value)
 
 // The type that C gives two values of an operator (C11 6.3.1.8). The type with more places comes first. Where the
 // places are the same, the type with no sign comes first
-static unsigned int type_common(unsigned int left, unsigned int right)
+unsigned int lng_type_common(unsigned int left, unsigned int right)
 {
     return (s_type[right].rank <= s_type[left].rank) ? left : right;
 }
 
 // The value `at` in the type `type`. A number takes its new type in its own record. A value that goes to a type of as
 // many places or more, and back, is itself. A comparison is 0 or 1 in each type, and so only its last cast stays
-static unsigned int value_cast(LngMaker *maker, unsigned int type, unsigned int at)
+unsigned int lng_value_cast(LngMaker *maker, unsigned int type, unsigned int at)
 {
     LngValue *const value = &maker->value[at];
-    if (value_type(value) == type)
+    if (lng_value_type(value) == type)
     {
         return at;
     }
@@ -341,7 +401,7 @@ static unsigned int value_cast(LngMaker *maker, unsigned int type, unsigned int 
     {
         const unsigned int inner = value->first;
         const int condition = value_condition(&maker->value[inner]);
-        if ((value_type(&maker->value[inner]) == type) &&
+        if ((lng_value_type(&maker->value[inner]) == type) &&
             (condition || (s_type[type].places <= s_type[value->type].places)))
         {
             return inner;
@@ -356,8 +416,7 @@ static unsigned int value_cast(LngMaker *maker, unsigned int type, unsigned int 
 
 // ---- operators ----
 
-// the value `at` as a condition. A value there is true where it is not 0
-static unsigned int value_tested(LngMaker *maker, unsigned int at)
+unsigned int lng_value_tested(LngMaker *maker, unsigned int at)
 {
     LngValue *const value = &maker->value[at];
     if (value_condition(value))
@@ -369,7 +428,7 @@ static unsigned int value_tested(LngMaker *maker, unsigned int at)
         value->type = number_natural(value);
     }
     const unsigned int type = value->type;
-    const unsigned int zero = value_number(maker, type, 0ULL);
+    const unsigned int zero = lng_value_number(maker, type, 0ULL);
     return value_over(maker, LNG_VALUE_COMPARE, type, LNG_COMPARE_OTHER, at, zero);
 }
 
@@ -397,40 +456,46 @@ static unsigned int value_binary(LngMaker *maker, unsigned int op, unsigned int 
     }
     // the low places of the operator on two values with no sign
     const unsigned int plain = s_type[type].plain;
-    const unsigned int one = value_cast(maker, plain, left);
-    const unsigned int other = value_cast(maker, plain, right);
+    const unsigned int one = lng_value_cast(maker, plain, left);
+    const unsigned int other = lng_value_cast(maker, plain, right);
     const unsigned int made = value_over(maker, LNG_VALUE_BINARY, plain, op, one, other);
     return value_over(maker, LNG_VALUE_CAST, type, 0u, made, LNG_NO_NODE);
 }
 
-// The operator `op` of C on two values, after the conversions of C11 6.3.1.8. A shift has the type of its left side.
 // The count of a shift that is below 0 is a word past the places of each type, and neither has a value
-static unsigned int value_joined(LngMaker *maker, unsigned int op, unsigned int left, unsigned int right)
+void lng_value_counted(LngMaker *maker, unsigned int at)
 {
-    const unsigned int left_type = value_type(&maker->value[left]);
+    LngValue *const count = &maker->value[at];
+    if (count->kind == LNG_VALUE_NUMBER)
+    {
+        const unsigned int type = lng_number_below(count) ? LNG_TYPE_WORD : number_natural(count);
+        count->number = number_wrapped(type, count->number);
+        count->type = type;
+    }
+}
+
+// a shift has the type of its left side, and each other operator has the common type of its two sides
+unsigned int lng_value_joined(LngMaker *maker, unsigned int op, unsigned int left, unsigned int right)
+{
+    const unsigned int left_type = lng_value_type(&maker->value[left]);
     if ((op == LNG_BINARY_LEFT) || (op == LNG_BINARY_RIGHT))
     {
-        LngValue *const count = &maker->value[right];
-        if (count->kind == LNG_VALUE_NUMBER)
-        {
-            const unsigned int type = number_below(count) ? LNG_TYPE_WORD : number_natural(count);
-            count->number = number_wrapped(type, count->number);
-            count->type = type;
-        }
+        lng_value_counted(maker, right);
         return value_over(maker, LNG_VALUE_BINARY, left_type, op, left, right);
     }
-    const unsigned int type = type_common(left_type, value_type(&maker->value[right]));
-    const unsigned int one = value_cast(maker, type, left);
-    const unsigned int other = value_cast(maker, type, right);
+    const unsigned int type = lng_type_common(left_type, lng_value_type(&maker->value[right]));
+    const unsigned int one = lng_value_cast(maker, type, left);
+    const unsigned int other = lng_value_cast(maker, type, right);
     return value_binary(maker, op, type, one, other);
 }
 
 // the comparison `op` of two values in their common type
 static unsigned int value_compared(LngMaker *maker, unsigned int op, unsigned int left, unsigned int right)
 {
-    const unsigned int type = type_common(value_type(&maker->value[left]), value_type(&maker->value[right]));
-    const unsigned int one = value_cast(maker, type, left);
-    const unsigned int other = value_cast(maker, type, right);
+    const unsigned int type =
+        lng_type_common(lng_value_type(&maker->value[left]), lng_value_type(&maker->value[right]));
+    const unsigned int one = lng_value_cast(maker, type, left);
+    const unsigned int other = lng_value_cast(maker, type, right);
     return value_over(maker, LNG_VALUE_COMPARE, type, op, one, other);
 }
 
@@ -438,11 +503,11 @@ static unsigned int value_compared(LngMaker *maker, unsigned int op, unsigned in
 static unsigned int value_unary(LngMaker *maker, unsigned int op, unsigned int at)
 {
     LngValue *const value = &maker->value[at];
-    const unsigned int type = value_type(value);
+    const unsigned int type = lng_value_type(value);
     const int negative = op == LNG_UNARY_NEGATIVE;
     if (negative && (value->kind == LNG_VALUE_NUMBER))
     {
-        if (s_type[type].sign && !number_below(value))
+        if (s_type[type].sign && !lng_number_below(value))
         {
             value->number = 0ULL - value->number;
             return at;
@@ -452,7 +517,7 @@ static unsigned int value_unary(LngMaker *maker, unsigned int op, unsigned int a
     if (negative && maker->wraps && s_type[type].sign)
     {
         const unsigned int plain = s_type[type].plain;
-        const unsigned int one = value_cast(maker, plain, at);
+        const unsigned int one = lng_value_cast(maker, plain, at);
         const unsigned int made = value_over(maker, LNG_VALUE_UNARY, plain, op, one, LNG_NO_NODE);
         return value_over(maker, LNG_VALUE_CAST, type, 0u, made, LNG_NO_NODE);
     }
@@ -462,7 +527,7 @@ static unsigned int value_unary(LngMaker *maker, unsigned int op, unsigned int a
 // the value `at` given to the variable `name` of the type `type`, as a value
 static unsigned int value_set(LngMaker *maker, unsigned int type, LngSpan name, unsigned int at)
 {
-    const unsigned int given = value_cast(maker, type, at);
+    const unsigned int given = lng_value_cast(maker, type, at);
     const unsigned int made = value_over(maker, LNG_VALUE_SET, type, 0u, given, LNG_NO_NODE);
     maker->value[made].name = name;
     return made;
@@ -505,36 +570,38 @@ static LngTurn maker_unheld(LngMaker *maker)
 static LngSpan node_span(const LngMaker *maker, const LngNode *node)
 {
     const LngToken *const token = &maker->source->token[node->token];
-    return (LngSpan){.text = &maker->source->code[token->start], .length = token->length};
+    return (LngSpan){.text = token->text, .length = token->length};
 }
 
-// what the names have for `name`, or EMBED_NULL
-static const LngName *name_found(const LngMaker *maker, LngSpan name)
+LngName *lng_name_found(const LngNames *names, LngSpan name)
 {
-    return (const LngName *)platform_sorted_found(&name, maker->names->name, maker->names->names, EMBED_SIZEOF(LngName),
-                                                  lng_span_order);
+    return (LngName *)platform_sorted_found(&name, names->name, names->names, EMBED_SIZEOF(LngName), lng_span_order);
 }
 
-// what the names have for the array `name`, or EMBED_NULL
+// what the names have for the array `name` where it is in scope, or EMBED_NULL
 static const LngName *array_found(const LngMaker *maker, LngSpan name)
 {
-    const LngName *const known = name_found(maker, name);
-    return ((known != EMBED_NULL) && (known->kind != LNG_NAME_VARIABLE)) ? known : EMBED_NULL;
+    const LngName *const known = lng_name_found(maker->names, name);
+    return ((known != EMBED_NULL) && (known->array != LNG_ARRAY_NONE) && known->seen) ? known : EMBED_NULL;
+}
+
+LngMeaning lng_mark_meaning(const LngMeanings *meanings, LngSpan mark)
+{
+    const LngMeaning *const known = (const LngMeaning *)platform_sorted_found(
+        &mark, meanings->meaning, meanings->meanings, EMBED_SIZEOF(LngMeaning), meaning_key_order);
+    return (known != EMBED_NULL) ? *known : (LngMeaning){0};
 }
 
 // what the mark of the record `node` means, or zeros where no row has it
 static LngMeaning node_meaning(const LngMaker *maker, const LngNode *node)
 {
-    const LngSpan mark = node_span(maker, node);
-    const LngMeaning *const known = (const LngMeaning *)platform_sorted_found(
-        &mark, maker->meanings->meaning, maker->meanings->meanings, EMBED_SIZEOF(LngMeaning), meaning_key_order);
-    return (known != EMBED_NULL) ? *known : (LngMeaning){0};
+    return lng_mark_meaning(maker->meanings, node_span(maker, node));
 }
 
 // the type of the variable `name`, which an expression changes, into `type`. TURN_MADE, or its question
 static LngTurn name_changes(LngMaker *maker, LngSpan name, unsigned int *type)
 {
-    const LngName *const known = name_found(maker, name);
+    const LngName *const known = lng_name_found(maker->names, name);
     if ((known != EMBED_NULL) && known->constant)
     {
         return maker_asks(maker, LNG_ASKS_CONSTANT, name, 0u);
@@ -543,7 +610,7 @@ static LngTurn name_changes(LngMaker *maker, LngSpan name, unsigned int *type)
     {
         return maker_asks(maker, LNG_ASKS_FOREIGN, name, 0u);
     }
-    if ((known != EMBED_NULL) && (known->kind != LNG_NAME_VARIABLE))
+    if (array_found(maker, name) != EMBED_NULL)
     {
         return maker_asks(maker, LNG_ASKS_ARRAY_AS_VALUE, name, 0u);
     }
@@ -587,7 +654,7 @@ static LngTurn length_made(LngMaker *maker, const LngNode *node, unsigned int *m
     {
         return maker_asks(maker, LNG_ASKS_NO_ARRAY, name, 0u);
     }
-    if ((lng_span_order(&name, &other) != 0) || (held->kind == LNG_NAME_PARAMETER))
+    if ((lng_span_order(&name, &other) != 0) || (held->array == LNG_ARRAY_PARAMETER))
     {
         return maker_unheld(maker);
     }
@@ -609,7 +676,7 @@ static LngTurn argument_array(LngMaker *maker, const LngNode *node, const LngPar
     {
         return maker_asks(maker, LNG_ASKS_VALUE_AS_ARRAY, name, 0u);
     }
-    int same = (held->type == wanted->type) && (held->sizes == wanted->sizes);
+    int same = (held->array_type == wanted->type) && (held->sizes == wanted->sizes);
     for (unsigned int at = 1u; same && (at < held->sizes); at += 1u)
     {
         same = held->size[at] == wanted->size[at];
@@ -618,7 +685,7 @@ static LngTurn argument_array(LngMaker *maker, const LngNode *node, const LngPar
     {
         return maker_asks(maker, LNG_ASKS_ARRAY_TYPE, name, 0u);
     }
-    *made = value_named(maker, LNG_VALUE_ARRAY, held->type, name);
+    *made = value_named(maker, LNG_VALUE_ARRAY, held->array_type, name);
     return TURN_MADE;
 }
 
@@ -626,8 +693,8 @@ static LngTurn argument_array(LngMaker *maker, const LngNode *node, const LngPar
 static LngTurn name_made(LngMaker *maker, const LngNode *node, unsigned int *made)
 {
     const LngSpan name = node_span(maker, node);
-    const LngName *const known = name_found(maker, name);
-    if ((known != EMBED_NULL) && (known->kind != LNG_NAME_VARIABLE))
+    const LngName *const known = lng_name_found(maker->names, name);
+    if (array_found(maker, name) != EMBED_NULL)
     {
         return maker_asks(maker, LNG_ASKS_ARRAY_AS_VALUE, name, 0u);
     }
@@ -676,8 +743,8 @@ static LngTurn step_before(LngMaker *maker, const LngNode *node, unsigned int op
         return TURN_ASKS;
     }
     const unsigned int before = value_named(maker, LNG_VALUE_VARIABLE, type, name);
-    const unsigned int one = value_number(maker, LNG_TYPE_SIGNED_WORD, 1ULL);
-    *made = value_set(maker, type, name, value_joined(maker, op, before, one));
+    const unsigned int one = lng_value_number(maker, LNG_TYPE_SIGNED_WORD, 1ULL);
+    *made = value_set(maker, type, name, lng_value_joined(maker, op, before, one));
     return TURN_MADE;
 }
 
@@ -685,18 +752,17 @@ static LngTurn step_before(LngMaker *maker, const LngNode *node, unsigned int op
 static LngTurn call_begun(LngMaker *maker, const LngNode *node, LngStep *step)
 {
     const LngSpan name = node_span(maker, node);
-    const LngFunction *const known = (const LngFunction *)platform_sorted_found(
-        &name, maker->names->function, maker->names->functions, EMBED_SIZEOF(LngFunction), lng_span_order);
-    if (known == EMBED_NULL)
+    const LngName *const word = lng_name_found(maker->names, name);
+    if ((word == EMBED_NULL) || (word->function == LNG_NO_NODE))
     {
         return maker_asks(maker, LNG_ASKS_FUNCTION, name, 0u);
     }
+    const LngFunction *const known = &maker->names->function[word->function];
     if (known->parameters != node->parts)
     {
         return maker_asks(maker, LNG_ASKS_ARGUMENTS, name, node->parts);
     }
-    // the place is below the count of the functions, which an unsigned int holds
-    step->function = (unsigned int)(known - maker->names->function);
+    step->function = word->function;
     return TURN_PARTS;
 }
 
@@ -726,7 +792,7 @@ static LngTurn node_begun(LngMaker *maker, LngStep *step, unsigned int node)
     case LNG_NODE_NAME:
         return name_made(maker, one, made);
     case LNG_NODE_NUMBER:
-        *made = value_number(maker, one->type, one->value);
+        *made = lng_value_number(maker, one->type, one->value);
         return TURN_MADE;
     case LNG_NODE_STEP:
         return step_after(maker, one, made);
@@ -768,12 +834,12 @@ static LngTurn element_ended(LngMaker *maker, const LngStep *step, const LngNode
     }
     for (unsigned int at = node->first; at != LNG_NO_NODE; at = maker->node[at].next)
     {
-        if (s_type[value_type(&maker->value[step[at].made])].places == 64u)
+        if (s_type[lng_value_type(&maker->value[step[at].made])].places == 64u)
         {
             return maker_asks(maker, LNG_ASKS_WIDE_INDEX, name, 0u);
         }
     }
-    maker->value[made].type = held->type;
+    maker->value[made].type = held->array_type;
     return TURN_MADE;
 }
 
@@ -786,7 +852,7 @@ static void parts_linked(LngMaker *maker, const LngStep *step, unsigned int node
     {
         const LngParameter *const wanted = step_parameter(maker, step, at);
         const unsigned int type = (wanted != EMBED_NULL) ? wanted->type : LNG_TYPE_WORD;
-        const unsigned int part = value_cast(maker, type, step[at].made);
+        const unsigned int part = lng_value_cast(maker, type, step[at].made);
         maker->value[part].up = made;
         maker->value[part].next = LNG_NO_NODE;
         if (last == LNG_NO_NODE)
@@ -816,7 +882,8 @@ static LngTurn list_ended(LngMaker *maker, LngStep *step, unsigned int node)
     if (call)
     {
         const LngFunction *const known = &maker->names->function[step[node].function];
-        if (!known->answers)
+        // a statement can call a function with no answer, since nothing reads the value there
+        if (!known->answers && !(maker->alone && (step[node].up == LNG_NO_NODE)))
         {
             return maker_asks(maker, LNG_ASKS_NO_ANSWER, name, 0u);
         }
@@ -836,7 +903,7 @@ static LngTurn between_ended(LngMaker *maker, const LngNode *node, unsigned int 
     switch (meaning.between)
     {
     case LNG_MEANS_BINARY:
-        *made = value_joined(maker, meaning.between_op, left, right);
+        *made = lng_value_joined(maker, meaning.between_op, left, right);
         return TURN_MADE;
     case LNG_MEANS_COMPARE:
         *made = value_compared(maker, meaning.between_op, left, right);
@@ -844,8 +911,8 @@ static LngTurn between_ended(LngMaker *maker, const LngNode *node, unsigned int 
     case LNG_MEANS_BOTH:
     case LNG_MEANS_EITHER: {
         const LngValueKind kind = (meaning.between == LNG_MEANS_BOTH) ? LNG_VALUE_BOTH : LNG_VALUE_EITHER;
-        const unsigned int one = value_tested(maker, left);
-        const unsigned int other = value_tested(maker, right);
+        const unsigned int one = lng_value_tested(maker, left);
+        const unsigned int other = lng_value_tested(maker, right);
         *made = value_over(maker, kind, LNG_TYPE_SIGNED_WORD, 0u, one, other);
         return TURN_MADE;
     }
@@ -853,7 +920,8 @@ static LngTurn between_ended(LngMaker *maker, const LngNode *node, unsigned int 
         *made = value_set(maker, variable->type, variable->name, right);
         return TURN_MADE;
     case LNG_MEANS_CHANGE:
-        *made = value_set(maker, variable->type, variable->name, value_joined(maker, meaning.between_op, left, right));
+        *made =
+            value_set(maker, variable->type, variable->name, lng_value_joined(maker, meaning.between_op, left, right));
         return TURN_MADE;
     default:
         return maker_unheld(maker);
@@ -882,10 +950,10 @@ static LngTurn before_ended(LngMaker *maker, const LngNode *node, unsigned int a
 // the turn of a choice after its test and its two values, which take their common type
 static unsigned int pick_ended(LngMaker *maker, unsigned int test, unsigned int yes, unsigned int no)
 {
-    const unsigned int tested = value_tested(maker, test);
-    const unsigned int type = type_common(value_type(&maker->value[yes]), value_type(&maker->value[no]));
-    const unsigned int one = value_cast(maker, type, yes);
-    const unsigned int other = value_cast(maker, type, no);
+    const unsigned int tested = lng_value_tested(maker, test);
+    const unsigned int type = lng_type_common(lng_value_type(&maker->value[yes]), lng_value_type(&maker->value[no]));
+    const unsigned int one = lng_value_cast(maker, type, yes);
+    const unsigned int other = lng_value_cast(maker, type, no);
     const unsigned int made = value_over(maker, LNG_VALUE_PICK, type, 0u, tested, one);
     maker->value[one].next = other;
     maker->value[other].up = made;
@@ -906,7 +974,7 @@ static LngTurn node_ended(LngMaker *maker, LngStep *step, unsigned int node)
     const unsigned int first = step[one->first].made;
     if (one->kind == LNG_NODE_CAST)
     {
-        *made = value_cast(maker, one->type, first);
+        *made = lng_value_cast(maker, one->type, first);
         return TURN_MADE;
     }
     if (one->kind == LNG_NODE_UNARY)

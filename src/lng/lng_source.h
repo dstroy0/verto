@@ -40,12 +40,12 @@ extern "C"
         LNG_TOKEN_MARK,
         LNG_TOKEN_LINE // A line that starts with `#`. Its spaces are no part of what it says.
     } LngTokenKind;
-    // a token: its kind, its line from 1, and its place in the code
+    // a token: its kind, its line from 1, and its bytes, which lie in the code of a source or in the text of a form
     typedef struct
     {
         LngTokenKind kind;
         unsigned int line;
-        embed_word start;
+        const char *text;
         embed_word length;
     } LngToken;
     // A comment: its first and its last line, its margin and its place in the text of the source
@@ -90,11 +90,13 @@ extern "C"
     void lng_source_read(const char *path, const LngSigns *signs, LngSource *source);
     // The tokens of the terminated text `text` into `source`, as those of a form of a table. The text has no comment
     void lng_text_read(const char *text, const LngSigns *signs, LngSource *source);
+    // 1 where the `length` bytes at `bytes` are the terminated word `word`
+    int lng_bytes_are(const char *bytes, embed_word length, const char *word);
     // the cells of `source` given back, and the source zeros again
     void lng_source_free(LngSource *source);
-    // The value of the token `token` of `source` put on `line`. A text has each of its escapes read, and a line has no
+    // The value of the token `token` put on `line`. A text has each of its escapes read, and a line has no
     // space. Each other one goes as it stands
-    void lng_token_put(VerbaLinea *line, const LngSource *source, const LngToken *token);
+    void lng_token_put(VerbaLinea *line, const LngToken *token);
 #ifdef __cplusplus
 }
 #endif

@@ -125,6 +125,11 @@ extern "C"
     // The expression at the token `reader->at`. 1 with its last record into `node` and `reader->at` past its tokens, or
     // 0 where the tokens have no reading
     int lng_expression_read(LngReader *reader, unsigned int *node);
+    // An operand with nothing after it: a name, a number, a call, a value under a mark, or an expression in
+    // parentheses. 1 with its last record into `node`, or 0 where the tokens have no reading
+    int lng_single_read(LngReader *reader, unsigned int *node);
+    // 1 where the name of a type stands at the next token, with the type into `type` and the reader past it
+    int lng_type_read(LngReader *reader, unsigned int *type);
     // the name of the form that the rule `rule` reads
     const char *lng_rule_name(unsigned int rule);
     // the end of the name of each part that the type `type` has

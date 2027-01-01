@@ -65,3 +65,6 @@ jobs:
 
       - name: The value of each expression of C, or its question
         run: python utils/test/harness.py same values --count 60
+
+      - name: The program of each source of C, or its questions
+        run: python utils/test/harness.py same programs --count 60

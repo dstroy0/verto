@@ -2234,3 +2234,9 @@ number	source
 0x08b9	deps/export/utils/test/includes/graphics/font/test_font_limits/unity_runner.c
 0x08ba	deps/export/utils/test/includes/platform/posix/linux/test_linux_picker/test_linux_picker.c
 0x08bb	deps/export/utils/test/includes/platform/posix/linux/test_linux_picker/unity_runner.c
+0x08bc	src/lng/lng_form.c
+0x08bd	src/lng/lng_form.h
+0x08be	src/lng/lng_statement.c
+0x08bf	src/lng/lng_statement.h
+0x08c0	src/lng/lng_statement_internal.h
+0x08c1	src/lng/lng_unit.c

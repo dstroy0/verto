@@ -49,7 +49,7 @@ ARCHIVE="$LNG/.lake/build/lib/Lng_LngLift.a"
 # EXACT_TYPES_PLATFORM_PROGRAM holds flags, sources and libraries in one list. Each flag goes to every compile, each
 # source becomes an object, and each library goes to the link
 flags=(-I "$LEAN_PREFIX/include")
-sources=("$HERE/lng_check_test.c" "$HERE/lng_check_faults.c" "$TOP/src/lng/lng.c" "$TOP/src/lng/lng_lift.c" "$TOP/src/lng/lng_check.c" "$TOP/src/lng/lng_source.c" "$TOP/src/lng/lng_value.c" "$TOP/src/lng/lng_expression.c" "$TOP/src/lng/lng_move.c" "${FILE_DEFS_FORMATS[@]}")
+sources=("$HERE/lng_check_test.c" "$HERE/lng_check_faults.c" "$TOP/src/lng/lng.c" "$TOP/src/lng/lng_lift.c" "$TOP/src/lng/lng_check.c" "$TOP/src/lng/lng_source.c" "$TOP/src/lng/lng_unit.c" "$TOP/src/lng/lng_statement.c" "$TOP/src/lng/lng_form.c" "$TOP/src/lng/lng_value.c" "$TOP/src/lng/lng_expression.c" "$TOP/src/lng/lng_move.c" "${FILE_DEFS_FORMATS[@]}")
 libraries=()
 program=("${EXACT_TYPES_PLATFORM_PROGRAM[@]}")
 at=0
@@ -486,6 +486,328 @@ expected - 2 "the words are: tokens" "$MOVER" values src/lng c "$MOVED/names"
 expected - 2 "the maker of values has the rules of C" "$MOVER" values src/lng python "$MOVED/names" "$MOVED/input"
 expected - 2 "an expression makes more values than its cell holds" "$PROGRAM" values
 
+# The program of a whole source, or its questions. The whole answer must be the same
+ran() {
+    local wanted got
+    wanted="$(printf '%b' "$2")"
+    printf '%b' "$1" > "$MOVED/input"
+    got="$("$MOVER" programs src/lng c "$MOVED/input" 2>&1)"
+    if [ "${got//$'\r'/}" != "$wanted" ]; then
+        echo "FAIL programs: $1"
+        diff <(echo "$wanted") <(echo "${got//$'\r'/}") | head -6
+        failures=$((failures + 1))
+    fi
+}
+ran '' 'question\tline 1: c has no symbol for a source with no main\nend'
+ran ';' 'question\tline 1: c has no symbol for a source with no main\nend'
+ran 'int main(void){}' 'statics\nmain\nend'
+ran 'main(){return 0;}' 'statics\nmain\nend'
+ran 'int main(){return 1;}' 'statics\nmain\n1\tquit\t d:signed_word:1\nend'
+ran 'int main(void){return 0;return 0;}' 'statics\nmain\n1\tquit\t d:signed_word:0\nend'
+ran 'int main(void){}int main(void){}' 'question\tline 1: c has no symbol for a second main\nend'
+ran 'int main(void){' 'question\tline 1: c has no symbol for a block that does not close\nend'
+ran 'int main(void){int a=1;' 'question\tline 1: c has no symbol for a block that does not close\nend'
+ran '#include <stdio.h>\n#include <math.h>\n#define X 1\nint main(void){}' 'question\tline 3: c has no symbol for #defineX1\nend'
+ran '// a\n// b\n\n// c\nint main(void){}// d\n// e\n' 'remark\t0\t a\nremark\t0\t b\nstatics\nmain\n1\tnote\t0\t0\t c\n1\tnote\t0\t0\t d\n1\tnote\t0\t0\t e\nend'
+ran '// a\n#include <stdio.h>\n/* b */ int main(void){}' 'remark\t0\t a\nstatics\nmain\n1\tnote\t0\t1\t b \nend'
+ran '// a\nint main(void){}' 'statics\nmain\n1\tnote\t0\t0\t a\nend'
+ran '// a\n\nint main(void){}' 'remark\t0\t a\nstatics\nmain\nend'
+ran '// a\n// b\nint main(void){}\n// c' 'statics\nmain\n1\tnote\t0\t0\t a\n1\tnote\t0\t0\t b\n1\tnote\t0\t0\t c\nend'
+ran '/* only */' 'question\tline 1: c has no symbol for a source with no main\nend'
+ran 'int main(void)\n{ // a\n    // b\n    int x = 1; // c\n    ; // d\n    // e\n} // f\n' 'statics\nmain\n1\tnote\t0\t0\t a\n1\tnote\t0\t0\t b\n1\tset\tsigned_word\tx\t d:signed_word:1\n1\tnote\t1\t0\t c\n1\tnote\t0\t0\t d\n1\tnote\t0\t0\t e\n1\tnote\t0\t0\t f\nend'
+ran 'int main(void){int x=1;\nif (x) // a\n{x=2;} // b\nelse // c\nx=3; // d\n/* e */ }' 'statics\nmain\n1\tset\tsigned_word\tx\t d:signed_word:1\n1\tbranch\t v:signed_word:x d:signed_word:0 c:ne:signed_word\n1\tyes\n2\tnote\t1\t0\t a\n2\tset\tsigned_word\tx\t d:signed_word:2\n1\tno\n2\tnote\t1\t0\t b\n2\tnote\t0\t0\t c\n2\tset\tsigned_word\tx\t d:signed_word:3\n2\tnote\t1\t0\t d\n1\tnote\t0\t1\t e \nend'
+ran 'int main(void)\n{\n    int x = 1;\n    { x = 2; } // a\n    while (x) { } // b\n}' 'statics\nmain\n1\tset\tsigned_word\tx\t d:signed_word:1\n1\tbranch\t\n1\tyes\n2\tset\tsigned_word\tx\t d:signed_word:2\n1\tno\n1\tnote\t0\t0\t a\n1\tloop\t v:signed_word:x d:signed_word:0 c:ne:signed_word\n1\tbody\n1\tnote\t0\t0\t b\nend'
+ran 'int a;int b=3,c;static const unsigned d=-(2+1);int main(void){a=b+c+d;}' 'statics\n1\tbind\tsigned_word\ta\t d:signed_word:0\n1\tbind\tsigned_word\tb\t d:signed_word:3\n1\tbind\tsigned_word\tc\t d:signed_word:0\n1\tmarks\tfile_unit\tdeclare_constant\n1\tbind\tword\td\t d:signed_word:2 d:signed_word:1 b:add:signed_word u:neg:signed_word t:word\nmain\n1\tset\tsigned_word\ta\t v:signed_word:b v:signed_word:c b:add:signed_word t:word v:word:d b:add:word t:signed_word\nend'
+ran 'int a[2][3]={{1},{2,3}};int b[]={1,0};int c[4];int d[2]={a[0]};int main(void){}' 'question\tline 1: c has no symbol for a with 1 indexes\nend'
+ran 'int a;int a;long long a;int main(void){}' 'question\tline 1: c has no symbol for a second a where the first is in scope\nend'
+ran 'int print;int a=b;int c=1+f();extern int d;extern int e[2];int f=;int main(void){}' 'question\tline 1: c has no symbol for print, which is no name of a variable in each language\nquestion\tline 1: c has no symbol for b, which no declaration in scope gives\nquestion\tline 1: c has no symbol for the function f\nquestion\tline 1: c has no symbol for extern int d ;\nquestion\tline 1: c has no symbol for extern int e [ 2 ] ;\nquestion\tline 1: c has no symbol for int f = ;\nend'
+ran 'int f(int a){int b=a;return b;}int a;int b;int main(void){int c=1;c=2;}int c;' 'question\tline 1: c has no symbol for a second a where another one has its name\nquestion\tline 1: c has no symbol for a second b where another one has its name\nquestion\tline 1: c has no symbol for a second c where another one has its name\nend'
+ran 'const int a=1;int main(void){a=2;}' 'question\tline 1: c has no symbol for a second value of a, which is const\nend'
+ran 'int a, 3;int main(void){}' 'question\tline 1: c has no symbol for int a , 3 ;\nend'
+ran 'int a = 1' 'question\tline 1: c has no symbol for int a = 1\nend'
+ran 'int ;int main(void){}' 'question\tline 1: c has no symbol for int ;\nend'
+ran 'typedef int x;int main(void){}' 'question\tline 1: c has no symbol for typedef int x ;\nend'
+ran '// a\nint a; // b\n// c\nint main(void){}' 'statics\n1\tnote\t0\t0\t a\n1\tbind\tsigned_word\ta\t d:signed_word:0\n1\tnote\t1\t0\t b\nmain\n1\tnote\t0\t0\t c\nend'
+ran 'int a[2]={1,2,3};int main(void){}' 'question\tline 1: c has no symbol for more first values than a has places\nend'
+ran 'int n=2;int a[n];int main(void){}' 'question\tline 1: c has no symbol for int a [ n ] ;\nend'
+ran '// k\nint a[0];int main(void){}' 'question\tline 2: c has no symbol for a, an array with a size below 1 or on 64 places\nend'
+ran 'struct s a;int main(void){}' 'question\tline 1: c has no symbol for struct s a ;\nend'
+ran 'int a = 1 2;int main(void){}' 'question\tline 1: c has no symbol for int a = 1 2 ;\nend'
+ran '// k\nint a b;\nint main(void){}' 'question\tline 2: c has no symbol for int a b ;\nend'
+ran 'int f(void){return 1;}void g(){}int h(int a,unsigned b){return a+b;}int main(void){int x=h(f(),2);g();}' 'statics\nfunction\tsigned_word\tf\n1\tanswer\t d:signed_word:1\nfunction\tnone\tg\nfunction\tsigned_word\th\nparameter\tsigned_word\ta\tvalue\t\nparameter\tword\tb\tvalue\t\n1\tanswer\t v:signed_word:a t:word v:word:b b:add:word t:signed_word\nmain\n1\tset\tsigned_word\tx\t f:signed_word:f:0 d:word:2 f:signed_word:h:2\n1\tact\tg\t\nend'
+ran 'int f(int *a,int b[],int c[3],int (*d)[3],int e[][2],int g[4][5],int *const h){return a[0]+d[0][1];}int main(void){}' 'statics\nfunction\tsigned_word\tf\nparameter\tsigned_word\ta\tpointer\t\nparameter\tsigned_word\tb\tbare\t\nparameter\tsigned_word\tc\tsized 3\t\nparameter\tsigned_word\td\tpointer\t3\nparameter\tsigned_word\te\tbare\t2\nparameter\tsigned_word\tg\tsized 4\t5\nparameter\tsigned_word\th\tpointer\t\taddress_constant\n1\tanswer\t d:word:0 i:signed_word:a:1 d:word:0 d:word:1 i:signed_word:d:2 b:add:signed_word\nmain\nend'
+ran 'int f(int *a[2]){return 1;}int main(void){}' 'question\tline 1: c has no symbol for int f ( int * a [ 2 ] ) { return 1 ; }\nend'
+ran 'int f(int a[0]){return 1;}int main(void){}' 'question\tline 1: c has no symbol for int f ( int a [ 0 ] ) { return 1 ; }\nend'
+ran 'int f(int a[2][0]){return 1;}int main(void){}' 'question\tline 1: c has no symbol for int f ( int a [ 2 ] [ 0 ] ) { return 1 ; }\nend'
+ran 'int f(int a[n]){return 1;}int main(void){}' 'question\tline 1: c has no symbol for int f ( int a [ n ] ) { return 1 ; }\nend'
+ran 'int f(int a[2][n]){return 1;}int main(void){}' 'question\tline 1: c has no symbol for int f ( int a [ 2 ] [ n ] ) { return 1 ; }\nend'
+ran 'int f(int a[){return 1;}int main(void){}' 'question\tline 1: c has no symbol for int f ( int a [ ) { return 1 ; }\nend'
+ran 'int f(int a;){return 1;}int main(void){}' 'question\tline 1: c has no symbol for int f ( int a ; ) { return 1 ; }\nend'
+ran 'int f(x a){return 1;}int main(void){}' 'question\tline 1: c has no symbol for int f ( x a ) { return 1 ; }\nend'
+ran 'int f(int a,){return a;}int main(void){}' 'statics\nfunction\tsigned_word\tf\nparameter\tsigned_word\ta\tvalue\t\n1\tanswer\t v:signed_word:a\nmain\nend'
+ran 'int f(int);int f(int a){return a;}int main(void){}' 'statics\nfunction\tsigned_word\tf\nparameter\tsigned_word\ta\tvalue\t\n1\tanswer\t v:signed_word:a\nmain\nend'
+ran 'static int f(int a);int f(int a){return a;}inline static int g(void){return 1;}int main(void){}' 'statics\nfunction\tsigned_word\tf\tfile_unit\nparameter\tsigned_word\ta\tvalue\t\n1\tanswer\t v:signed_word:a\nfunction\tsigned_word\tg\tunit_copy\tfile_unit\n1\tanswer\t d:signed_word:1\nmain\nend'
+ran 'inline int f(void){return 1;}int main(void){}' 'question\tline 1: c has no symbol for f, an inline function with no definition for the other files\nend'
+ran 'extern inline int f(void){return 1;}int main(void){}' 'statics\nfunction\tsigned_word\tf\tglobal_unit\tunit_copy\n1\tanswer\t d:signed_word:1\nmain\nend'
+ran 'int f(int a,int a){return a;}int g(int){return 1;}int main(void){}' 'question\tline 1: c has no symbol for two parameters of f with one name\nquestion\tline 1: c has no symbol for , which is no name of a variable in each language\nend'
+ran 'int a;int f(int a){return a;}int main(void){}' 'question\tline 1: c has no symbol for a second a where the first is in scope\nend'
+ran 'int f(void){return 1;}int f(void){return 2;}int main(void){}' 'question\tline 1: c has no symbol for a second function f\nend'
+ran 'int sin(int a){return a;}int sinf(int a){return a;}int xf(void){return 1;}int xl(void){return 1;}int main(void){}' 'question\tline 1: c has no symbol for sin, which is no name of a function in each language\nquestion\tline 1: c has no symbol for sinf, which is no name of a function in each language\nend'
+ran 'int f(int a){if(a)return 1;}int g(int a){if(a)return 1;else return 2;}int h(void){while(1){}}int k(void){while(1){break;}}int l(void){for(;;){}}int m(void){for(;1;){continue;}}int main(void){}' 'question\tline 1: c has no symbol for a path of f that gives no answer\nquestion\tline 1: c has no symbol for a path of k that gives no answer\nend'
+ran 'void abort(void);void exit(int a);void memset(int a);int main(void){abort();}' 'statics\nmain\n1\tabort\nend'
+ran 'int main(int a);int main(void){}' 'question\tline 1: c has no symbol for main, which is no name of a variable in each language\nend'
+ran 'int f(int a) return a;int main(void){}' 'question\tline 1: c has no symbol for int f ( int a ) return a ;\nend'
+ran 'int f(const int a,const int *b){a=1;b[0]=2;return a;}int main(void){}' 'question\tline 1: c has no symbol for a second value of a, which is const\nquestion\tline 1: c has no symbol for a second value of b, which is const\nend'
+ran '// a\n/* b */\nint f(void)\n{\n    return 1; // c\n} // d\nint main(void){}' 'statics\nfunction\tsigned_word\tf\nremark\t0\t a\nremark\t1\t b \n1\tanswer\t d:signed_word:1\n1\tnote\t1\t0\t c\n1\tnote\t0\t0\t d\nmain\nend'
+ran 'void f(void){return 1;}int g(void){return;}void h(void){return;}int main(void){return;}' 'question\tline 1: c has no symbol for return 1 ;\nquestion\tline 1: c has no symbol for return ;\nquestion\tline 1: c has no symbol for return ;\nend'
+ran 'f(void){return 1;}int main(void){}' 'question\tline 1: c has no symbol for f ( void ) { return 1 ; }\nend'
+ran 'int id(int a){return a;}int len(void){return 1;}int f(int print,int INT_A,int _a){return 1;}int main(void){}' 'question\tline 1: c has no symbol for print, which is no name of a variable in each language\nquestion\tline 1: c has no symbol for INT_A, which is no name of a variable in each language\nquestion\tline 1: c has no symbol for _a, which is no name of a variable in each language\nend'
+ran 'int main(void){int a=1,b,c=a;unsigned d=a;register int e=2;const long long f=3;register const int g=4;a=b;}' 'statics\nmain\n1\tset\tsigned_word\ta\t d:signed_word:1\n1\tdeclare\tsigned_word\tb\n1\tset\tsigned_word\tc\t v:signed_word:a\n1\tset\tword\td\t v:signed_word:a t:word\n1\tmarks\tdeclare_temporary\n1\tdeclare\tsigned_word\te\n1\tset\tsigned_word\te\t d:signed_word:2\n1\tmarks\tdeclare_constant\n1\tbind\tsigned_wide\tf\t d:signed_wide:3\n1\tmarks\tdeclare_temporary\tdeclare_constant\n1\tbind\tsigned_word\tg\t d:signed_word:4\n1\tset\tsigned_word\ta\t v:signed_word:b\nend'
+ran 'int main(void){int a;a=1;int a;}' 'question\tline 1: c has no symbol for a second a where the first is in scope\nend'
+ran 'int main(void){int a=1;{int a=2;{int a;a=3;}}int b=a;}' 'question\tline 1: c has no symbol for a second a where the first is in scope\nquestion\tline 1: c has no symbol for a second a where the first is in scope\nend'
+ran 'int main(void){{int a=1;}{int a=2;}{unsigned a=3;}int a;}' 'question\tline 1: c has no symbol for a second a of another type\nend'
+ran 'int main(void){{int a;a=1;}{int a;a=a;}int b=a;}' 'question\tline 1: c has no symbol for a, which has no value on each path to here\nquestion\tline 1: c has no symbol for a, which no declaration in scope gives\nend'
+ran 'int main(void){{const int a=1;}{const int a=2;a=3;}const int b=a;}' 'question\tline 1: c has no symbol for a second value of a, which is const\nquestion\tline 1: c has no symbol for a, which no declaration in scope gives\nend'
+ran 'int main(void){const int a;}' 'question\tline 1: c has no symbol for const int a ;\nend'
+ran 'int main(void){const int print=1;}' 'question\tline 1: c has no symbol for print, which is no name of a new const here\nend'
+ran 'int main(void){int print=1;int print2;}' 'question\tline 1: c has no symbol for print, which is no name of a variable in each language\nend'
+ran 'int main(void){int print;}' 'question\tline 1: c has no symbol for print, which is no name of a variable in each language\nend'
+ran 'int main(void){{int print=1;}}' 'question\tline 1: c has no symbol for print, which is no name of a variable in each language\nend'
+ran 'int main(void){{register int a=1;}{register int b;}{int b;}}' 'question\tline 1: c has no symbol for a second b with other words before its type\nend'
+ran 'int main(void){register int a;{int a=1;}}' 'question\tline 1: c has no symbol for a second a where the first is in scope\nend'
+ran 'int main(void){int a=1,}' 'question\tline 1: c has no symbol for int a = 1 ,\nend'
+ran 'int main(void){int a 1;}' 'question\tline 1: c has no symbol for int a 1 ;\nend'
+ran 'int main(void){int a=;}' 'question\tline 1: c has no symbol for int a = ;\nend'
+ran 'int main(void){int 3;}' 'question\tline 1: c has no symbol for int 3 ;\nend'
+ran 'int main(void){int id;id=id;}' 'question\tline 1: c has no symbol for id, which has no value on each path to here\nend'
+ran 'int main(void){int id=1;id=id;}' 'statics\nmain\n1\tset\tsigned_word\tid\t d:signed_word:1\n1\tset\tsigned_word\tid\t v:signed_word:id\nend'
+ran 'int main(void){for(int i=0;i<3;i++){int a;a=a;}}' 'question\tline 1: c has no symbol for a, which has no value on each path to here\nend'
+ran 'int main(void){int ValueError;int xException=xException;}' 'question\tline 1: c has no symbol for xException, which no declaration in scope gives\nend'
+ran 'int main(void){int a[3]={1,0,0};int b[2][2]={{1},2,3};int c[2][2]={1,{2}};int d[2]={{1}};}' 'question\tline 1: c has no symbol for int c [ 2 ] [ 2 ] = { 1 , { 2 } }\nquestion\tline 1: c has no symbol for int d [ 2 ] = { { 1 } }\nend'
+ran 'int main(void){int a[2][2]={{1,2,3}};}' 'question\tline 1: c has no symbol for int a [ 2 ] [ 2 ] = { { 1 , 2 , 3 } }\nend'
+ran 'int main(void){int a[2]={1,2,3};}' 'question\tline 1: c has no symbol for more first values than a has places\nend'
+ran 'int main(void){int a[]={};}' 'question\tline 1: c has no symbol for int a [ ] = { }\nend'
+ran 'int main(void){int a[]={1,2,};int b[][2]={{1},{2},};int c[][2]={1,2,3};}' 'statics\nmain\n1\tarray\tsigned_word\ta\t d:signed_word:2\t d:signed_word:1 d:signed_word:2\n1\tarray\tsigned_word\tb\t d:signed_word:2 d:signed_word:2\t d:signed_word:1 d:signed_word:0 d:signed_word:2\n1\tarray\tsigned_word\tc\t d:signed_word:2 d:signed_word:2\t d:signed_word:1 d:signed_word:2 d:signed_word:3\nend'
+ran 'int main(void){int n=2;int a[n];int b[n]={0};int c[n]={1};int d[2][n];}' 'question\tline 1: c has no symbol for int c [ n ] = { 1 }\nend'
+ran 'int main(void){int n=2;int a[2][n]={{1}};}' 'question\tline 1: c has no symbol for int a [ 2 ] [ n ] = { { 1 } }\nend'
+ran 'int main(void){int a[0];}' 'question\tline 1: c has no symbol for a, an array with a size below 1 or on 64 places\nend'
+ran 'int main(void){int a[-1];}' 'question\tline 1: c has no symbol for a, an array with a size below 1 or on 64 places\nend'
+ran 'int main(void){int a[2ull];}' 'question\tline 1: c has no symbol for a, an array with a size below 1 or on 64 places\nend'
+ran 'int main(void){int a[1u];a[0]=1;}' 'statics\nmain\n1\tarray\tsigned_word\ta\t d:signed_word:1\t\n1\tstore\tsigned_word\ta\t d:word:0\t d:signed_word:1\nend'
+ran 'int main(void){int a[2];int a;}' 'question\tline 1: c has no symbol for a second a where the first is in scope\nend'
+ran 'int main(void){int a;{int a[2];}}' 'question\tline 1: c has no symbol for a second a where the first is in scope\nend'
+ran 'int main(void){{int a[2];}{int a[3];}{unsigned a[2];}}' 'question\tline 1: c has no symbol for a second a of another type\nend'
+ran 'int main(void){const int a[2];}' 'question\tline 1: c has no symbol for const int a [ 2 ] ;\nend'
+ran 'int main(void){const int a[2]={1};a[0]=2;}' 'question\tline 1: c has no symbol for a second value of a, which is const\nend'
+ran 'int main(void){int print[2];}' 'question\tline 1: c has no symbol for print, which is no name of a variable in each language\nend'
+ran 'int main(void){int a[;}' 'question\tline 1: c has no symbol for int a [ ;\nend'
+ran 'int main(void){int a[2;}' 'question\tline 1: c has no symbol for int a [ 2 ;\nend'
+ran 'int main(void){int a[2]=1;}' 'question\tline 1: c has no symbol for int a [ 2 ] = 1 ;\nend'
+ran 'int main(void){int a[2]={1 2};}' 'question\tline 1: c has no symbol for int a [ 2 ] = { 1 2 }\nend'
+ran 'int main(void){int a[2]={b};}' 'question\tline 1: c has no symbol for b, which no declaration in scope gives\nend'
+ran 'int main(void){int a[b];}' 'question\tline 1: c has no symbol for b, which no declaration in scope gives\nend'
+ran 'int main(void){int a[2]={1}' 'question\tline 1: c has no symbol for int a [ 2 ] = { 1 }\nquestion\tline 1: c has no symbol for a block that does not close\nend'
+ran 'int main(void){int a[][3];}' 'statics\nmain\n1\tarray\tsigned_word\ta\t d:signed_word:3\t\nend'
+ran 'int main(void){int a[2][3]={{0},{0}};int b[2]={0,-0};}' 'statics\nmain\n1\tarray\tsigned_word\ta\t d:signed_word:2 d:signed_word:3\t d:signed_word:0\n1\tarray\tsigned_word\tb\t d:signed_word:2\t d:signed_word:0\nend'
+ran 'int main(void){int a=1;unsigned b=2;a=b=3;b=a=b;a+=b;b+=a;b<<=a;b+=1ull;b>>=-1;a-=1;a++;--b;}' 'statics\nmain\n1\tset\tsigned_word\ta\t d:signed_word:1\n1\tset\tword\tb\t d:word:2\n1\tset\tword\tb\t d:word:3\n1\tset\tsigned_word\ta\t d:signed_word:3\n1\tset\tsigned_word\ta\t v:word:b t:signed_word\n1\tset\tword\tb\t v:signed_word:a t:word\n1\tset\tsigned_word\ta\t v:signed_word:a t:word v:word:b b:add:word t:signed_word\n1\tupdate\tadd\tb\t v:signed_word:a t:word\n1\tupdate\tshl\tb\t v:signed_word:a\n1\tset\tword\tb\t v:word:b t:wide d:wide:1 b:add:wide t:word\n1\tupdate\tshr\tb\t d:word:4294967295\n1\tset\tsigned_word\ta\t v:signed_word:a d:signed_word:1 b:sub:signed_word\n1\tset\tsigned_word\ta\t v:signed_word:a d:signed_word:1 b:add:signed_word\n1\tupdate\tsub\tb\t d:word:1\nend'
+ran 'int main(void){long long a[2]={1};int b=0;a[b]=1;a[b]+=2;a[0]++;--a[1];b=a[0]=a[1]=b;a[b++]=1;a[b++]+=1;a[b++]=a[0]=2;}' 'question\tline 1: c has no symbol for a [ b ++ ] += 1 ;\nquestion\tline 1: c has no symbol for a [ b ++ ] = a [ 0 ] = 2 ;\nend'
+ran 'int main(void){a=1;}' 'question\tline 1: c has no symbol for a, which no declaration in scope gives\nend'
+ran 'int main(void){a++;}' 'question\tline 1: c has no symbol for a, which no declaration in scope gives\nend'
+ran 'int main(void){a[0]=1;}' 'question\tline 1: c has no symbol for a, which is no array here\nend'
+ran 'int main(void){int a[2];a=1;}' 'question\tline 1: c has no symbol for a = 1 ;\nend'
+ran 'int main(void){int a[2];a++;}' 'statics\nmain\n1\tarray\tsigned_word\ta\t d:signed_word:2\t\n1\tupdate\tadd\ta\t d:word:1\nend'
+ran 'int main(void){int a=1;a=b;}' 'question\tline 1: c has no symbol for b, which no declaration in scope gives\nend'
+ran 'int main(void){int a=1;a=;}' 'question\tline 1: c has no symbol for a = ;\nend'
+ran 'int main(void){int a=1;a+=;}' 'question\tline 1: c has no symbol for a += ;\nend'
+ran 'int main(void){int a=1;a+=2}' 'question\tline 1: c has no symbol for a += 2\nend'
+ran 'int main(void){int a=1;a 2;}' 'question\tline 1: c has no symbol for a 2 ;\nend'
+ran 'int main(void){int a=1;-a=2;}' 'question\tline 1: c has no symbol for - a = 2 ;\nend'
+ran 'int main(void){int a=1;(a+1)=2;}' 'question\tline 1: c has no symbol for ( a + 1 ) = 2 ;\nend'
+ran 'int main(void){int a=1;(a+1)++;}' 'question\tline 1: c has no symbol for ( a + 1 ) ++ ;\nend'
+ran 'int main(void){int a=1;a==2;}' 'question\tline 1: c has no symbol for a == 2 ;\nend'
+ran 'int main(void){int a=1;a=b=2;}' 'question\tline 1: c has no symbol for b, which no declaration in scope gives\nend'
+ran 'int main(void){const int a=1;a++;++a;a+=1;}' 'question\tline 1: c has no symbol for a second value of a, which is const\nquestion\tline 1: c has no symbol for a second value of a, which is const\nquestion\tline 1: c has no symbol for a second value of a, which is const\nend'
+ran 'int main(void){int a=1;++}' 'question\tline 1: c has no symbol for ++\nend'
+ran 'int main(void){int a}' 'question\tline 1: c has no symbol for int a\nend'
+ran 'int main(void){unsigned a=1;a=a++;}' 'statics\nmain\n1\tset\tword\ta\t d:word:1\n1\tset\tword\ta\t s:add:word:a\nend'
+ran 'int main(void){unsigned a=1;++a 1;}' 'question\tline 1: c has no symbol for ++ a 1 ;\nend'
+ran 'int main(void){unsigned a=1;a+=b;}' 'question\tline 1: c has no symbol for b, which no declaration in scope gives\nend'
+ran 'int main(void){int a[2]={1};a[c]=1;}' 'question\tline 1: c has no symbol for c, which no declaration in scope gives\nend'
+ran 'int main(void){long long a=1;int b=1;b=a=5000000000;}' 'statics\nmain\n1\tset\tsigned_wide\ta\t d:signed_wide:1\n1\tset\tsigned_word\tb\t d:signed_word:1\n1\tset\tsigned_wide\ta\t d:signed_wide:5000000000\n1\tset\tsigned_word\tb\t d:signed_word:705032704\nend'
+ran 'int main(void){int a=1;unsigned b=2;long long c=3;unsigned long long d=4;printf("%d\\n",a);printf("%u\\n",b);printf("%lld\\n",c);printf("%llu\\n",d);printf("%d\\n",b);printf("%d\\n",c);}' 'question\tline 1: c has no symbol for a value of 64 places where the text has a form for 32\nend'
+ran 'int main(void){fputs("a\\"b\\\\c\\t",stdout);fputs("??",stdout);fputs("",stdout);}' 'question\tline 1: c has no symbol for a text with ??, which C can read as one character\nend'
+ran 'int main(void){printf("a\\n");puts("b");printf("50%");printf("%i\\n",1);fprintf(stdout,"c");}' 'question\tline 1: c has no symbol for printf ( "50%" ) ;\nend'
+ran 'int main(void){int a[2]={1};int i=0;printf("%i\\n",-(a[0]+1)*2);printf("%i\\n",(int)(i++?a[i]:(i=2)));printf("%i\\n",(i+=2));printf("%i\\n",f(i,2));printf("%i\\n",f());}' 'question\tline 1: c has no symbol for the function f\nquestion\tline 1: c has no symbol for the function f\nend'
+ran 'int main(void){printf("%d\\n",x);}' 'question\tline 1: c has no symbol for x, which no declaration in scope gives\nend'
+ran 'int main(void){printf("%d %d\\n",1,2);}' 'question\tline 1: c has no symbol for printf ( "%d %d\\\\n" , 1 , 2 ) ;\nend'
+ran 'int main(void){int a=1;printf("%i\\n",(uint32_t)~a);printf("%i\\n",!a);}' 'statics\nmain\n1\tset\tsigned_word\ta\t d:signed_word:1\n1\tout\t v:signed_word:a u:not:signed_word\n1\tout\t v:signed_word:a !\nend'
+ran 'void f(int a){}int g(void){return 1;}int main(void){f(1);g();f(g());f(x);h();f();1;exit(1);abort();exit();exit(1,2);abort(1);}' 'question\tline 1: c has no symbol for x, which no declaration in scope gives\nquestion\tline 1: c has no symbol for the function h\nquestion\tline 1: c has no symbol for f with 0 arguments\nquestion\tline 1: c has no symbol for 1 ;\nquestion\tline 1: c has no symbol for the function exit\nquestion\tline 1: c has no symbol for the function exit\nquestion\tline 1: c has no symbol for the function abort\nend'
+ran 'int main(void){int a[2]={1};memset(a,0,sizeof(a));memset(a,-1,sizeof(a));memset(a,300,sizeof(a));memset(a,1+1,sizeof(a));memset(a,0,8);memset(a,0);}' 'question\tline 1: c has no symbol for memset ( a , 1 + 1 , sizeof ( a ) ) ;\nquestion\tline 1: c has no symbol for the function memset\nquestion\tline 1: c has no symbol for the function memset\nend'
+ran 'int main(void){int a[2];int b[2];memset(a,0,sizeof(b));memset(a,-a,sizeof(a));memset(a,0,sizeof(a,b));memset(a,0,sizeof(1));memset(1,0,sizeof(a));memset(a,0,f(a));memset(c,0,sizeof(c));}' 'question\tline 1: c has no symbol for memset ( a , 0 , sizeof ( b ) ) ;\nquestion\tline 1: c has no symbol for memset ( a , - a , sizeof ( a ) ) ;\nquestion\tline 1: c has no symbol for the function memset\nquestion\tline 1: c has no symbol for the function memset\nquestion\tline 1: c has no symbol for the function memset\nquestion\tline 1: c has no symbol for the function memset\nquestion\tline 1: c has no symbol for memset ( c , 0 , sizeof ( c ) ) ;\nend'
+ran 'void f(int *a){memset(a,0,sizeof(a));}int main(void){const int a[2]={1};memset(a,0,sizeof(a));}' 'question\tline 1: c has no symbol for memset ( a , 0 , sizeof ( a ) ) ;\nquestion\tline 1: c has no symbol for memset ( a , 0 , sizeof ( a ) ) ;\nend'
+ran 'int main(void){break;}' 'question\tline 1: c has no symbol for break ;\nend'
+ran 'int main(void){continue;}' 'question\tline 1: c has no symbol for continue ;\nend'
+ran 'int main(void){while(1){break;continue;return 2;break}}' 'question\tline 1: c has no symbol for break\nend'
+ran 'int main(void){return 1}' 'question\tline 1: c has no symbol for return 1\nend'
+ran 'int main(void){return x;}' 'question\tline 1: c has no symbol for x, which no declaration in scope gives\nend'
+ran 'int main(void){goto a;}' 'question\tline 1: c has no symbol for goto a ;\nend'
+ran 'int main(void){f(1}' 'question\tline 1: c has no symbol for f ( 1 }\nquestion\tline 1: c has no symbol for a block that does not close\nend'
+ran 'int main(void){exit(x);}' 'question\tline 1: c has no symbol for x, which no declaration in scope gives\nend'
+ran 'int main(void){{int a[2];}memset(a,0,sizeof(a));}' 'question\tline 1: c has no symbol for memset ( a , 0 , sizeof ( a ) ) ;\nend'
+ran 'int main(void){int a=1;if(a)a=2;if(a){a=3;}else a=4;if(a)a=5;else if(a>1)a=6;else{a=7;}}' 'statics\nmain\n1\tset\tsigned_word\ta\t d:signed_word:1\n1\tbranch\t v:signed_word:a d:signed_word:0 c:ne:signed_word\n1\tyes\n2\tset\tsigned_word\ta\t d:signed_word:2\n1\tno\n1\tbranch\t v:signed_word:a d:signed_word:0 c:ne:signed_word\n1\tyes\n2\tset\tsigned_word\ta\t d:signed_word:3\n1\tno\n2\tset\tsigned_word\ta\t d:signed_word:4\n1\tbranch\t v:signed_word:a d:signed_word:0 c:ne:signed_word\n1\tyes\n2\tset\tsigned_word\ta\t d:signed_word:5\n1\tno\n2\tbranch\t v:signed_word:a d:signed_word:1 c:gt:signed_word\n2\tyes\n3\tset\tsigned_word\ta\t d:signed_word:6\n2\tno\n3\tset\tsigned_word\ta\t d:signed_word:7\nend'
+ran 'int main(void){int a;if(1){int b=2;a=b;}else{unsigned c;c=1;a=c;}int d=a;}' 'statics\nmain\n1\tdeclare\tsigned_word\ta\n1\tdeclare\tword\tc\n1\tbranch\t d:word:1 d:word:0 c:ne:word\n1\tyes\n2\tbind\tsigned_word\tb\t d:signed_word:2\n2\tset\tsigned_word\ta\t v:signed_word:b\n1\tno\n2\tset\tword\tc\t d:word:1\n2\tset\tsigned_word\ta\t v:word:c t:signed_word\n1\tset\tsigned_word\td\t v:signed_word:a\nend'
+ran 'int main(void){if(x){}else{y=1;}}' 'question\tline 1: c has no symbol for x, which no declaration in scope gives\nend'
+ran 'int main(void){if(1}' 'question\tline 1: c has no symbol for if ( 1 }\nquestion\tline 1: c has no symbol for a block that does not close\nend'
+ran 'int main(void){if 1;}' 'question\tline 1: c has no symbol for if 1 ;\nend'
+ran 'int main(void){if(1){int a;}{int a;a=1;}}' 'statics\nmain\n1\tdeclare\tsigned_word\ta\n1\tbranch\t d:word:1 d:word:0 c:ne:word\n1\tyes\n1\tno\n1\tbranch\t\n1\tyes\n2\tset\tsigned_word\ta\t d:signed_word:1\n1\tno\nend'
+ran 'int main(void){int i;for(i=0;i<3;i++){}for(int j=0,k=1;j<k;j++,k--){j=k;}for(;;){break;}for(register int j=0;;){}}' 'statics\nmain\n1\tdeclare\tsigned_word\ti\n1\tfor\t v:signed_word:i d:signed_word:3 c:lt:signed_word\n1\tfirst\n2\tset\tsigned_word\ti\t d:signed_word:0\n1\tstep\n2\tset\tsigned_word\ti\t v:signed_word:i d:signed_word:1 b:add:signed_word\n1\tbody\n1\tfor\t v:signed_word:j v:signed_word:k c:lt:signed_word\n1\tfirst\n2\tbind\tsigned_word\tj\t d:signed_word:0\n2\tbind\tsigned_word\tk\t d:signed_word:1\n1\tstep\n2\tset\tsigned_word\tj\t v:signed_word:j d:signed_word:1 b:add:signed_word\n2\tset\tsigned_word\tk\t v:signed_word:k d:signed_word:1 b:sub:signed_word\n1\tbody\n2\tset\tsigned_word\tj\t v:signed_word:k\n1\tfor\t\n1\tfirst\n1\tstep\n1\tbody\n2\tstop\n1\tfor\t\n1\tfirst\n2\tmarks\tdeclare_temporary\n2\tbind\tsigned_word\tj\t d:signed_word:0\n1\tstep\n1\tbody\nend'
+ran 'int main(void){for(const int i=0;;){}}' 'question\tline 1: c has no symbol for for ( const int i = 0 ; ; ) { }\nend'
+ran 'int main(void){for(int i;;){}}' 'question\tline 1: c has no symbol for for ( int i ; ; ) { }\nend'
+ran 'int main(void){for(int i=0,;;){}}' 'question\tline 1: c has no symbol for for ( int i = 0 , ; ; ) { }\nend'
+ran 'int main(void){for(int i=x;;){}}' 'question\tline 1: c has no symbol for x, which no declaration in scope gives\nend'
+ran 'int main(void){for(int 3=0;;){}}' 'question\tline 1: c has no symbol for for ( int 3 = 0 ; ; ) { }\nend'
+ran 'int main(void){for(int i 0;;){}}' 'question\tline 1: c has no symbol for for ( int i 0 ; ; ) { }\nend'
+ran 'int main(void){for(;;;){}}' 'question\tline 1: c has no symbol for for ( ; ; ; ) { }\nend'
+ran 'int main(void){for(;){}}' 'question\tline 1: c has no symbol for for ( ; ) { }\nend'
+ran 'int main(void){for(;x;){}}' 'question\tline 1: c has no symbol for x, which no declaration in scope gives\nend'
+ran 'int main(void){for(;1 2;){}}' 'question\tline 1: c has no symbol for for ( ; 1 2 ; ) { }\nend'
+ran 'int main(void){for(;;break){}}' 'question\tline 1: c has no symbol for for ( ; ; break ) { }\nend'
+ran 'int main(void){for(;;i++,){}}' 'question\tline 1: c has no symbol for i, which no declaration in scope gives\nend'
+ran 'int main(void){for(int i=0 1;;){}}' 'question\tline 1: c has no symbol for for ( int i = 0 1 ; ; ) { }\nend'
+ran 'int main(void){for(;;}' 'question\tline 1: c has no symbol for for ( ; ; }\nquestion\tline 1: c has no symbol for a block that does not close\nend'
+ran 'int main(void){int i=1;for(int i=0;;){}}' 'question\tline 1: c has no symbol for a second i where the first is in scope\nend'
+ran 'int main(void){for((1);(1);(1)){}}' 'question\tline 1: c has no symbol for for ( ( 1 ) ; ( 1 ) ; ( 1 ) ) { }\nend'
+ran 'int main(void){for(i=0,;;){}}' 'question\tline 1: c has no symbol for i, which no declaration in scope gives\nend'
+ran 'int main(void){int i=0;for(i=0,i=1;i<(2);i=f((1),2)){}}' 'question\tline 1: c has no symbol for the function f\nend'
+ran 'int main(void){int a;while(1){a=1;}int id;while(0)id=1;id=id;while(1!=0){}while(2>1){}while(1!=2){}while(0!=0){}}' 'question\tline 1: c has no symbol for id, which has no value on each path to here\nend'
+ran 'int main(void){int id;if(1){id=1;}else{return 1;}int b=id;}' 'statics\nmain\n1\tdeclare\tsigned_word\tid\n1\tbranch\t d:word:1 d:word:0 c:ne:word\n1\tyes\n2\tset\tsigned_word\tid\t d:signed_word:1\n1\tno\n2\tquit\t d:signed_word:1\n1\tset\tsigned_word\tb\t v:signed_word:id\nend'
+ran 'int main(void){int id;if(1){return 1;}else{id=1;}int b=id;}' 'statics\nmain\n1\tdeclare\tsigned_word\tid\n1\tbranch\t d:word:1 d:word:0 c:ne:word\n1\tyes\n2\tquit\t d:signed_word:1\n1\tno\n2\tset\tsigned_word\tid\t d:signed_word:1\n1\tset\tsigned_word\tb\t v:signed_word:id\nend'
+ran 'int main(void){int id;if(1){id=1;}else{id=2;}int b=id;}' 'statics\nmain\n1\tdeclare\tsigned_word\tid\n1\tbranch\t d:word:1 d:word:0 c:ne:word\n1\tyes\n2\tset\tsigned_word\tid\t d:signed_word:1\n1\tno\n2\tset\tsigned_word\tid\t d:signed_word:2\n1\tset\tsigned_word\tb\t v:signed_word:id\nend'
+ran 'int main(void){int id;if(1){id=1;}int b=id;}' 'question\tline 1: c has no symbol for id, which has no value on each path to here\nend'
+ran 'int main(void){int a=1;{a=2;{}}{int b=3;return b;}}' 'statics\nmain\n1\tset\tsigned_word\ta\t d:signed_word:1\n1\tbranch\t\n1\tyes\n2\tset\tsigned_word\ta\t d:signed_word:2\n2\tbranch\t\n2\tyes\n2\tno\n1\tno\n1\tbranch\t\n1\tyes\n2\tbind\tsigned_word\tb\t d:signed_word:3\n2\tquit\t v:signed_word:b\n1\tno\nend'
+ran 'int main(void){x y;z;}' 'question\tline 1: c has no symbol for x y ;\nquestion\tline 1: c has no symbol for z ;\nend'
+ran 'int main(void){x{y;}else z;w;}' 'question\tline 1: c has no symbol for x { y ; } else z ;\nquestion\tline 1: c has no symbol for w ;\nend'
+ran 'int main(void){if(x){a;}else{b;}int c=1;}' 'question\tline 1: c has no symbol for x, which no declaration in scope gives\nend'
+ran 'int main(void){int long x;x=1;}' 'question\tline 1: c has no symbol for int long x ;\nquestion\tline 1: c has no symbol for x, which no declaration in scope gives\nend'
+ran 'int main(void){(int x;x=1;}' 'question\tline 1: c has no symbol for ( int x ; x = 1 ; }\nquestion\tline 1: c has no symbol for a block that does not close\nend'
+ran 'int main(void){while(x)y=1;}' 'question\tline 1: c has no symbol for x, which no declaration in scope gives\nend'
+ran 'int main(void){while(1}' 'question\tline 1: c has no symbol for while ( 1 }\nquestion\tline 1: c has no symbol for a block that does not close\nend'
+ran 'int main(void){case 1:;}}' 'question\tline 1: c has no symbol for case 1 : ;\nquestion\tline 1: c has no symbol for \nend'
+ran 'int main(void){}}int a;' 'question\tline 1: c has no symbol for \nend'
+ran 'int main(void){a b c d e f g h i j k l m n o p q r s t u v w x y z;}' 'question\tline 1: c has no symbol for a b c d e f g h i j k l m n o p q r s t u v w x\nend'
+ran 'int main(void){"text" x;}' 'question\tline 1: c has no symbol for "text" x ;\nend'
+ran 'int main(void){int a=1;while(a){if(a)break;else continue;}for(;;){if(a){return 1;}else{while(1){break;}}}}' 'statics\nmain\n1\tset\tsigned_word\ta\t d:signed_word:1\n1\tloop\t v:signed_word:a d:signed_word:0 c:ne:signed_word\n1\tbody\n2\tbranch\t v:signed_word:a d:signed_word:0 c:ne:signed_word\n2\tyes\n3\tstop\n2\tno\n3\tnext\n1\tfor\t\n1\tfirst\n1\tstep\n1\tbody\n2\tbranch\t v:signed_word:a d:signed_word:0 c:ne:signed_word\n2\tyes\n3\tquit\t d:signed_word:1\n2\tno\n3\tloop\t d:word:1 d:word:0 c:ne:word\n3\tbody\n4\tstop\nend'
+ran 'int main(void)\n{\n    int a = 1;\n    /* b */ a = 2;\n    a = 3;\n}' 'statics\nmain\n1\tset\tsigned_word\ta\t d:signed_word:1\n1\tnote\t0\t1\t b \n1\tset\tsigned_word\ta\t d:signed_word:2\n1\tset\tsigned_word\ta\t d:signed_word:3\nend'
+ran 'int main(void){{int a;a=1;}if(1)const int a=2;{int a;a=3;}}' 'statics\nmain\n1\tdeclare\tsigned_word\ta\n1\tbranch\t\n1\tyes\n2\tset\tsigned_word\ta\t d:signed_word:1\n1\tno\n1\tbranch\t d:word:1 d:word:0 c:ne:word\n1\tyes\n2\tmarks\tdeclare_constant\n2\tbind\tsigned_word\ta\t d:signed_word:2\n1\tno\n1\tbranch\t\n1\tyes\n2\tset\tsigned_word\ta\t d:signed_word:3\n1\tno\nend'
+ran 'int f(void){for(;;){break;}}int main(void){}' 'question\tline 1: c has no symbol for a path of f that gives no answer\nend'
+ran 'int f(void){while(1){continue;break;}}int main(void){}' 'statics\nfunction\tsigned_word\tf\n1\tloop\t d:word:1 d:word:0 c:ne:word\n1\tbody\n2\tnext\n2\tstop\nmain\nend'
+ran 'int main(void){for(x=1;;;){}}' 'question\tline 1: c has no symbol for for ( x = 1 ; ; ; ) { }\nend'
+ran 'int main(void)\n{\n    int x = 1;\n    if (x) { x = 2; /* a */ }\n    x = 3;\n}' 'statics\nmain\n1\tset\tsigned_word\tx\t d:signed_word:1\n1\tbranch\t v:signed_word:x d:signed_word:0 c:ne:signed_word\n1\tyes\n2\tset\tsigned_word\tx\t d:signed_word:2\n2\tnote\t1\t1\t a \n1\tno\n1\tset\tsigned_word\tx\t d:signed_word:3\nend'
+ran 'int main(void){int a[2]={1};int i=1;printf("%i\\n",-(a[0]+1)*2);printf("%i\\n",(i<2)==(i>0?1:0));printf("%i\\n",a[(i+1)&1]);printf("%i\\n",~(int)(i-1));}' 'statics\nmain\n1\tarray\tsigned_word\ta\t d:signed_word:2\t d:signed_word:1\n1\tset\tsigned_word\ti\t d:signed_word:1\n1\tout\t d:word:0 i:signed_word:a:1 d:signed_word:1 b:add:signed_word u:neg:signed_word d:signed_word:2 b:mul:signed_word\n1\tout\t v:signed_word:i d:signed_word:2 c:lt:signed_word v:signed_word:i d:signed_word:0 c:gt:signed_word d:signed_word:1 d:signed_word:0 p:signed_word c:eq:signed_word\n1\tout\t v:signed_word:i d:signed_word:1 b:add:signed_word d:signed_word:1 b:bitand:signed_word t:word i:signed_word:a:1\n1\tout\t v:signed_word:i d:signed_word:1 b:sub:signed_word u:not:signed_word\nend'
+ran 'int main(void){int xError;xError=xError;int xWarnings;xWarnings=xWarnings;}' 'question\tline 1: c has no symbol for xError, which has no value on each path to here\nend'
+ran 'int main(void){fputs(' 'question\tline 1: c has no symbol for fputs (\nquestion\tline 1: c has no symbol for a block that does not close\nend'
+ran 'int main(void){fputs(x,stdout);}' 'question\tline 1: c has no symbol for the function fputs\nend'
+ran 'int main(void){int m[1][2]={1};printf("%i\\n",m[0][1]);fputs("a\\tb\\\\",stdout);memset(m,1,sizeof(m));}' 'statics\nmain\n1\tarray\tsigned_word\tm\t d:signed_word:1 d:signed_word:2\t d:signed_word:1\n1\tout\t d:word:0 d:word:1 i:signed_word:m:2\n1\ttext\ta\\tb\\\\\n1\tclear\tsigned_word\tm\t1\nend'
+ran 'int f(int a[2][3][4]){return a[0][1][2];}int main(void){}' 'statics\nfunction\tsigned_word\tf\nparameter\tsigned_word\ta\tsized 2\t3 4\n1\tanswer\t d:word:0 d:word:1 d:word:2 i:signed_word:a:3\nmain\nend'
+ran 'int main(void){if(1)' 'question\tline 1: c has no symbol for \nquestion\tline 1: c has no symbol for a block that does not close\nend'
+ran 'int main(void){int' 'question\tline 1: c has no symbol for int\nquestion\tline 1: c has no symbol for a block that does not close\nend'
+ran 'int main(void' 'question\tline 1: c has no symbol for int main ( void\nend'
+ran 'int main(void){) x;}' 'question\tline 1: c has no symbol for ) x ;\nend'
+ran 'int main(void){const int a=1;{int b=a;}}' 'statics\nmain\n1\tmarks\tdeclare_constant\n1\tbind\tsigned_word\ta\t d:signed_word:1\n1\tbranch\t\n1\tyes\n2\tbind\tsigned_word\tb\t v:signed_word:a\n1\tno\nend'
+ran 'int f(void){int a;int b=a;return b;}int main(void){}' 'statics\nfunction\tsigned_word\tf\n1\tdeclare\tsigned_word\ta\n1\tset\tsigned_word\tb\t v:signed_word:a\n1\tanswer\t v:signed_word:b\nmain\nend'
+ran 'int main(void){int x;while(1){break;x=1;}while(1){return 1;break;}}' 'statics\nmain\n1\tdeclare\tsigned_word\tx\n1\tloop\t d:word:1 d:word:0 c:ne:word\n1\tbody\n2\tstop\n2\tset\tsigned_word\tx\t d:signed_word:1\n1\tloop\t d:word:1 d:word:0 c:ne:word\n1\tbody\n2\tquit\t d:signed_word:1\n2\tstop\nend'
+ran 'int main(void){int a=x+y;}' 'question\tline 1: c has no symbol for x, which no declaration in scope gives\nquestion\tline 1: c has no symbol for y, which no declaration in scope gives\nend'
+ran 'int main(void){int a=1++;}' 'question\tline 1: c has no symbol for int a = 1 ++ ;\nend'
+ran 'int main(void){a+=1;}' 'question\tline 1: c has no symbol for a, which no declaration in scope gives\nend'
+ran 'int main(void){int a[2][2000000000][2000000000][2000000000]={1};}' 'statics\nmain\n1\tarray\tsigned_word\ta\t d:signed_word:2 d:signed_word:2000000000 d:signed_word:2000000000 d:signed_word:2000000000\t d:signed_word:1\nend'
+ran 'int main(void){int a[2]={+};}' 'question\tline 1: c has no symbol for int a [ 2 ] = { + }\nend'
+ran 'int main(void){int b=1;int a[2]={b};int c[2][2]={{1,2},{3}};}' 'statics\nmain\n1\tset\tsigned_word\tb\t d:signed_word:1\n1\tarray\tsigned_word\ta\t d:signed_word:2\t v:signed_word:b\n1\tarray\tsigned_word\tc\t d:signed_word:2 d:signed_word:2\t d:signed_word:1 d:signed_word:2 d:signed_word:3\nend'
+ran 'int main(void){{int a;a=1;}{int a[2];}}' 'question\tline 1: c has no symbol for a second a of another type\nend'
+ran 'int main(void){int a[];}' 'question\tline 1: c has no symbol for int a [ ] ;\nend'
+ran 'int main(void){for(int i=0;;){break;}for(unsigned i=0;;){break;}}' 'question\tline 1: c has no symbol for a second i of another type\nend'
+ran 'int main(void){{int a[2];}for(int a=0;;){}}' 'question\tline 1: c has no symbol for a second a of another type\nend'
+ran 'int main(void){{int a;a=1;}{int a=2;}}' 'statics\nmain\n1\tdeclare\tsigned_word\ta\n1\tbranch\t\n1\tyes\n2\tset\tsigned_word\ta\t d:signed_word:1\n1\tno\n1\tbranch\t\n1\tyes\n2\tset\tsigned_word\ta\t d:signed_word:2\n1\tno\nend'
+ran 'int main(void){{register int a;a=1;}register int a=2;}' 'statics\nmain\n1\tmarks\tdeclare_temporary\n1\tdeclare\tsigned_word\ta\n1\tbranch\t\n1\tyes\n2\tset\tsigned_word\ta\t d:signed_word:1\n1\tno\n1\tset\tsigned_word\ta\t d:signed_word:2\nend'
+ran 'int main(void){{register int a;a=1;}{register int a=2;}}' 'statics\nmain\n1\tmarks\tdeclare_temporary\n1\tdeclare\tsigned_word\ta\n1\tbranch\t\n1\tyes\n2\tset\tsigned_word\ta\t d:signed_word:1\n1\tno\n1\tbranch\t\n1\tyes\n2\tset\tsigned_word\ta\t d:signed_word:2\n1\tno\nend'
+ran 'int main(void){{int a;a=1;}{int a;a=1;}{int a;a=1;}}' 'statics\nmain\n1\tdeclare\tsigned_word\ta\n1\tbranch\t\n1\tyes\n2\tset\tsigned_word\ta\t d:signed_word:1\n1\tno\n1\tbranch\t\n1\tyes\n2\tset\tsigned_word\ta\t d:signed_word:1\n1\tno\n1\tbranch\t\n1\tyes\n2\tset\tsigned_word\ta\t d:signed_word:1\n1\tno\nend'
+ran 'int main(void){{int a[2];}{int a=1;}}' 'question\tline 1: c has no symbol for a second a of another type\nend'
+ran 'int main(void){1=2;}' 'question\tline 1: c has no symbol for 1 = 2 ;\nend'
+ran 'int f(int print){print=2;return print;}int main(void){}' 'question\tline 1: c has no symbol for print, which is no name of a variable in each language\nquestion\tline 1: c has no symbol for print, which is no name of a variable in each language\nend'
+ran 'int main(void){for(;;){int a;a++;}}' 'question\tline 1: c has no symbol for a, which has no value on each path to here\nend'
+ran 'int main(void){int a=1;a=1 2;}' 'question\tline 1: c has no symbol for a = 1 2 ;\nend'
+ran 'int f(int print){int a=1;a=print=2;return a;}int main(void){}' 'question\tline 1: c has no symbol for print, which is no name of a variable in each language\nquestion\tline 1: c has no symbol for print, which is no name of a variable in each language\nend'
+ran 'int main(void){if(1)x' 'question\tline 1: c has no symbol for x\nquestion\tline 1: c has no symbol for a block that does not close\nend'
+ran 'int main(void){int a[2]={1};a[0]+=;}' 'question\tline 1: c has no symbol for a [ 0 ] += ;\nend'
+ran 'int main(void){int a[2]={1};a[0]+=x;}' 'question\tline 1: c has no symbol for x, which no declaration in scope gives\nend'
+ran 'int main(void){int a[2]={1};memset(a,~1,sizeof(a));}' 'question\tline 1: c has no symbol for memset ( a , ~ 1 , sizeof ( a ) ) ;\nend'
+ran 'int main(void){int a[2]={1};memset(a,-a[0],sizeof(a));}' 'question\tline 1: c has no symbol for memset ( a , - a [ 0 ] , sizeof ( a ) ) ;\nend'
+ran 'int main(void){return 1 2;}' 'question\tline 1: c has no symbol for return 1 2 ;\nend'
+ran 'int main(void){return +;}' 'question\tline 1: c has no symbol for return + ;\nend'
+ran 'int main(void){int a=1;while(!a){}while(a&&1){}while(1!=a){}}' 'statics\nmain\n1\tset\tsigned_word\ta\t d:signed_word:1\n1\tloop\t v:signed_word:a !\n1\tbody\n1\tloop\t v:signed_word:a d:signed_word:0 c:ne:signed_word d:word:1 d:word:0 c:ne:word &\n1\tbody\n1\tloop\t d:signed_word:1 v:signed_word:a c:ne:signed_word\n1\tbody\nend'
+ran 'int main(void){int a=1;while(1){if(a){}else break;}}' 'statics\nmain\n1\tset\tsigned_word\ta\t d:signed_word:1\n1\tloop\t d:word:1 d:word:0 c:ne:word\n1\tbody\n2\tbranch\t v:signed_word:a d:signed_word:0 c:ne:signed_word\n2\tyes\n2\tno\n3\tstop\nend'
+ran 'int main(void){for(;+;){}}' 'question\tline 1: c has no symbol for for ( ; + ; ) { }\nend'
+ran 'int main(void){for(){}}' 'question\tline 1: c has no symbol for for ( ) { }\nend'
+ran 'int main(void){for(;;' 'question\tline 1: c has no symbol for \nquestion\tline 1: c has no symbol for a block that does not close\nend'
+ran 'int main(void){for(;;)' 'question\tline 1: c has no symbol for \nquestion\tline 1: c has no symbol for a block that does not close\nend'
+ran 'int main(void){if(){}}' 'question\tline 1: c has no symbol for if ( ) { }\nend'
+ran 'int f(int a[1 2]){return 1;}int main(void){}' 'question\tline 1: c has no symbol for int f ( int a [ 1 2 ] ) { return 1 ; }\nend'
+ran 'int f(int (a)){return 1;}int main(void){}' 'question\tline 1: c has no symbol for int f ( int ( a ) ) { return 1 ; }\nend'
+ran 'int f(int (*3)){return 1;}int main(void){}' 'question\tline 1: c has no symbol for int f ( int ( * 3 ) ) { return 1 ; }\nend'
+ran 'int f(int (*a){return 1;}int main(void){}' 'question\tline 1: c has no symbol for int f ( int ( * a ) { return 1 ; } int main ( void ) { }\nend'
+ran 'int f(int a,int a,int a){return a;}int main(void){}' 'question\tline 1: c has no symbol for two parameters of f with one name\nend'
+ran 'const int a[1]={1};int f(int a){return a;}int main(void){}' 'question\tline 1: c has no symbol for a second a where the first is in scope\nquestion\tline 1: c has no symbol for a, an array where a value belongs\nend'
+ran 'int print(int a){return a;}int main(void){}' 'question\tline 1: c has no symbol for print, which is no name of a function in each language\nend'
+ran 'int a[2] 3;int main(void){}' 'question\tline 1: c has no symbol for int a [ 2 ] 3 ;\nend'
+ran 'static int a[2]={1};static const int c[1]={1};int main(void){}' 'statics\n1\tmarks\tfile_unit\n1\tarray\tsigned_word\ta\t d:signed_word:2\t d:signed_word:1\n1\tmarks\tfile_unit\tdeclare_constant\n1\tarray\tsigned_word\tc\t d:signed_word:1\t d:signed_word:1\nmain\nend'
+ran 'int b=1;int a[2]={b};int main(void){}' 'question\tline 1: c has no symbol for int a [ 2 ] = { b }\nend'
+ran 'int a[2];int a;int main(void){}' 'question\tline 1: c has no symbol for a second a where the first is in scope\nend'
+ran 'int a;int a=2;int main(void){}' 'question\tline 1: c has no symbol for a second a where the first is in scope\nend'
+ran 'int b=1;int a=b;int main(void){}' 'question\tline 1: c has no symbol for a first value of a that a run would have to find\nend'
+ran 'int 3, a;int main(void){}' 'question\tline 1: c has no symbol for int 3 , a ;\nend'
+ran 'int main(void);' 'question\tline 1: c has no symbol for main, which is no name of a variable in each language\nend'
+ran 'static int f(void);static int f(void){return 1;}int main(void){}' 'statics\nfunction\tsigned_word\tf\tfile_unit\n1\tanswer\t d:signed_word:1\nmain\nend'
+ran 'void x;int main(void){}' 'question\tline 1: c has no symbol for void x ;\nend'
+ran 'int main(void){int a[2][2]={1};a[0][1]+=1;a[1][0]++;}' 'statics\nmain\n1\tarray\tsigned_word\ta\t d:signed_word:2 d:signed_word:2\t d:signed_word:1\n1\tstore\tsigned_word\ta\t d:word:0 d:word:1\t d:word:0 d:word:1 i:signed_word:a:2 d:signed_word:1 b:add:signed_word\n1\tstore\tsigned_word\ta\t d:word:1 d:word:0\t d:word:1 d:word:0 i:signed_word:a:2 d:signed_word:1 b:add:signed_word\nend'
+ran 'int main(void){{int a[2];}int b=a[0];}' 'question\tline 1: c has no symbol for a, which is no array here\nend'
+ran 'void g(void){}int f(int a){return a;}int main(void){f(g());}' 'question\tline 1: c has no symbol for the answer of g, which gives none\nend'
+ran 'int a, b, 3;int main(void){b=1;}' 'question\tline 1: c has no symbol for int a , b , 3 ;\nquestion\tline 1: c has no symbol for b, which no declaration in scope gives\nend'
+ran 'void memset(int a);int main(void){memset(1);}' 'question\tline 1: c has no symbol for the function memset\nend'
+ran 'int main(void){int a=1;}int f(void){return a;}' 'question\tline 1: c has no symbol for a, which no declaration in scope gives\nend'
+ran 'int main(void){int x;while(1){x=1;break;}while(1){x=2;continue;x=3;}}' 'statics\nmain\n1\tdeclare\tsigned_word\tx\n1\tloop\t d:word:1 d:word:0 c:ne:word\n1\tbody\n2\tset\tsigned_word\tx\t d:signed_word:1\n2\tstop\n1\tloop\t d:word:1 d:word:0 c:ne:word\n1\tbody\n2\tset\tsigned_word\tx\t d:signed_word:2\n2\tnext\n2\tset\tsigned_word\tx\t d:signed_word:3\nend'
+ran 'int main(void){int a=1;int b=x+a;}' 'question\tline 1: c has no symbol for x, which no declaration in scope gives\nend'
+ran 'int main(void){int a[2]={1};memset(a,!1,sizeof(a));}' 'question\tline 1: c has no symbol for memset ( a , ! 1 , sizeof ( a ) ) ;\nend'
+ran 'int f(int (*a;)){return 1;}int main(void){}' 'question\tline 1: c has no symbol for int f ( int ( * a ; ) ) { return 1 ; }\nend'
+# a name past the bound of a word
+printf 'int main(void){int %s=1;}' "$(printf 'a%.0s' $(seq 5000))" > "$MOVED/blocks"
+expected - 0 "aaaa	 d:signed_word:1" "$MOVER" programs src/lng c "$MOVED/blocks"
+# blocks in each other up to the bound, and one more
+blocks() {
+    printf 'int main(void)'
+    printf '{%.0s' $(seq "$1")
+    printf '}%.0s' $(seq "$1")
+}
+blocks 4000 > "$MOVED/blocks"
+expected - 0 "main" "$MOVER" programs src/lng c "$MOVED/blocks"
+blocks 4002 > "$MOVED/blocks"
+expected - 2 "a block goes deeper than LNG_BLOCKS_MAX" "$MOVER" programs src/lng c "$MOVED/blocks"
+# the statements that hold others, each up to the same bound
+printf 'int main(void){%s;}' "$(printf 'if(1){}else %.0s' $(seq 3900))" > "$MOVED/blocks"
+expected - 0 "main" "$MOVER" programs src/lng c "$MOVED/blocks"
+printf 'int main(void){%s;}' "$(printf 'for(;;)while(1)%.0s' $(seq 1900))" > "$MOVED/blocks"
+expected - 0 "main" "$MOVER" programs src/lng c "$MOVED/blocks"
+printf 'int main(void){%s;}' "$(printf 'while(1)%.0s' $(seq 4001))" > "$MOVED/blocks"
+expected - 2 "a block goes deeper than LNG_BLOCKS_MAX" "$MOVER" programs src/lng c "$MOVED/blocks"
+printf 'int main(void){int a[1][1][1][1][1][1][1][1][1];}' > "$MOVED/blocks"
+expected - 2 "an array has more than LNG_SIZES_MAX sizes" "$MOVER" programs src/lng c "$MOVED/blocks"
+printf 'int main(void){int a[1][1][1][1][1][1][1][1][1][1]={1};}' > "$MOVED/blocks"
+expected - 2 "an array has more than LNG_SIZES_MAX sizes" "$MOVER" programs src/lng c "$MOVED/blocks"
+printf 'void f(int a[1][1][1][1][1][1][1][1][1]){}int main(void){}' > "$MOVED/blocks"
+expected - 2 "an array has more than LNG_SIZES_MAX sizes" "$MOVER" programs src/lng c "$MOVED/blocks"
+printf 'int main(void){const const const const const const const const const int a=1;}' > "$MOVED/blocks"
+expected - 2 "a declaration has more than LNG_MARKS_WORDS words before its type" "$MOVER" programs src/lng c "$MOVED/blocks"
+expected - 2 "the stream of the tokens has no room for a form" "$PROGRAM" mend
+expected - 2 "a source has more statements than its cell holds" "$PROGRAM" statements
+
 printf 'abcd' > "$MOVED/input"
 expected - 2 "the words are: tokens" "$MOVER"
 expected - 2 "the words are: tokens" "$MOVER" moves src/lng c "$MOVED/input"
@@ -539,6 +861,39 @@ tables no_meaning && cell c_text.tsv prefix text '- ~ ! ++ -- @' && printf '<>\t
 printf '@i u<>i +i' > "$MOVED/input"
 expected - 0 "$(printf 'question\t0\t0\t\nquestion\t0\t1\t')" "$MOVER" values src/lng c "$MOVED/names" "$MOVED/input"
 expected - 0 "$(printf 'question\t2\t0\t\nquestion\t2\t1\t')" "$MOVER" values src/lng c "$MOVED/names" "$MOVED/input"
+printf 'abcd' > "$MOVED/input"
+# the forms of the statements, from tables with one fault
+formed() { expected - 2 "$1" "$MOVER" programs src/lng c "$MOVED/input"; }
+tables many_defects && for at in $(seq 64); do printf 'a%s;\t=\tb;\t\t\t\t\t\n' "$at" >> src/lng/c_dirty.tsv; done
+formed "the dirty table has more than LNG_DEFECTS_MAX defects with a form"
+tables many_heads && for at in $(seq 16); do printf 'main%s()\tmain\t\t\t\t\t\t\n' "$at" >> src/lng/c_dirty.tsv; done
+formed "the tables pass LNG_HEADS_MAX or LNG_LINES_MAX"
+tables many_lines && for at in $(seq 32); do printf '#include <x%s.h>\tmain\t\t\t\t\t\t\n' "$at" >> src/lng/c_dirty.tsv; done
+formed "the tables pass LNG_HEADS_MAX or LNG_LINES_MAX"
+# an assignment whose probe reads no answer, and a cast with no gap
+tables no_answer && cell c_lng.tsv '+=' probe 'left += right;' && cell c_text.tsv to_signed_word text '(int32_t)'
+printf 'int main(void){int b=1;b+=2;printf("%%i\\n",(int)b);}' > "$MOVED/input"
+expected - 0 "1	set	signed_word	b	 v:signed_word:b d:signed_word:2 b:add:signed_word" "$MOVER" programs src/lng c "$MOVED/input"
+# the answers of an author, and a form whose name stands twice
+tables answers && sed -i 's/\tsigned_past\tstop\t/\tsigned_past\twrap\t/' src/lng/c_dirty.tsv &&
+    printf 'inline\t\t\t\tinline_alone\textern\t\t\nleft left left;\t=\tleft = 0;\t\t\t\t\t\ngone(right);\t=\tb = right;\t\t\t\t\t\nsay();\t=\tfputs("a", stdout);\t\t\t\t\t\nagain(right);\t=\tagain(right);\t\t\t\t\t\nmore left left;\t=\tmore left left;\t\t\t\t\t\nleft right;\t=\tleft = right;\t\t\t\t\t\n' >> src/lng/c_dirty.tsv
+printf 'inline int f(int a){return a+1;}int main(void){int b=1;int c=2;f(b)[0] 3;b 3;}' > "$MOVED/input"
+expected - 0 "question	line 1: c has no symbol for f" "$MOVER" programs src/lng c "$MOVED/input"
+printf 'inline int f(int a){return a+1;}int main(void){int b=1;b 3;}' > "$MOVED/input"
+expected - 0 "1	answer	 v:signed_word:a t:word d:word:1 b:add:word t:signed_word" "$MOVER" programs src/lng c "$MOVED/input"
+expected - 0 "1	set	signed_word	b	 d:signed_word:3" "$MOVER" programs src/lng c "$MOVED/input"
+expected - 0 "function	signed_word	f	global_unit	unit_copy" "$MOVER" programs src/lng c "$MOVED/input"
+printf 'int main(void){int b=1;gone(7);b b b;}' > "$MOVED/input"
+expected - 0 "1	set	signed_word	b	 d:signed_word:7
+1	set	signed_word	b	 d:signed_word:0" "$MOVER" programs src/lng c "$MOVED/input"
+printf 'int main(void){say();}' > "$MOVED/input"
+expected - 0 "1	text	a" "$MOVER" programs src/lng c "$MOVED/input"
+# a form that is its own defect takes the place of itself up to a bound
+printf 'int main(void){again(1);more b b;}' > "$MOVED/input"
+expected - 0 "question	line 1: c has no symbol for the function again
+question	line 1: c has no symbol for more b b ;" "$MOVER" programs src/lng c "$MOVED/input"
+printf 'int main(void){int b=1;int c=2;b c b;}' > "$MOVED/input"
+expected - 0 "question	line 1: c has no symbol for b c b ;" "$MOVER" programs src/lng c "$MOVED/input"
 printf 'abcd' > "$MOVED/input"
 echo "$failures failures of the programs"
 [ "$failures" -eq 0 ]

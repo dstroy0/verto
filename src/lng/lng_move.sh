@@ -10,5 +10,5 @@ set -u
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$HERE/lng_program.sh"
-lng_program_built lng_move lng_move.c lng_value.c lng_expression.c lng_source.c lng.c || exit 2
+lng_program_built lng_move lng_move.c lng_unit.c lng_statement.c lng_form.c lng_value.c lng_expression.c lng_source.c lng.c || exit 2
 [ "$#" -eq 0 ] || "$LNG_BINARY" "$@"
