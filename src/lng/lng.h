@@ -183,7 +183,8 @@ extern "C"
     void lng_files_ending(const char *const *folders, unsigned int searched, const char *const *suffixes,
                           unsigned int count, LngPaths *found);
     // The target of the file at `path`: its name without its folders and its extension, into `target`. The target of
-    // src/lng/python_lng.tsv is `python_lng`. `capacity` bytes include its end
+    // src/lng/python_lng.tsv is `python_lng`. `capacity` bytes include its end, and the run ends where the target
+    // passes them
     void lng_target_of(const char *path, char *target, embed_word capacity);
     // A target table, src/lng/<target>_lng.tsv, gives the symbols of one language. Each row names the transpiler word
     // its symbol bridges to. The `anchor` column of the transpiler table gives the bridge word's ladder anchor. The

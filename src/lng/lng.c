@@ -1909,9 +1909,12 @@ void lng_target_of(const char *path, char *target, embed_word capacity)
     const char *const dot =
         EMBED_CALL(cellul.chr, CatenaFinitaCfg, .src = name, .cap = PLATFORM_TEXT_TO_TERMINATOR, .byte = '.');
     const embed_word length = (dot != EMBED_NULL) ? (embed_word)(dot - name) : lng_length(name);
-    const embed_word retained = (length < capacity) ? length : (capacity - 1u);
-    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = target, .src = name, .bytes = retained);
-    target[retained] = '\0';
+    if (length >= capacity)
+    {
+        lng_refused("the target of a file passes the room for it");
+    }
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = target, .src = name, .bytes = length);
+    target[length] = '\0';
 }
 
 // the first row of the transpiler's own words in `transpiler` whose word is `word`, or the table's count of rows where

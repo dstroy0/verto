@@ -4,3 +4,4 @@
 # unread ceiling: 0
 src/lng/lng.c	lng_cells_split	copy	line	1	bounded	367f3f49ec92eb8d	a static function, whose one caller takes the cell at the sum of the length and 1 of each line that it gives
 src/lng/lng_source.c	lng_text_read	source->code	text	1	bounded	912448d5958d3664	the cell of source->code is taken at the length of the text and 1, before the copy
+src/lng/lng.c	lng_target_of	target	name	1	bounded	7ae8b7ada3ffc6bc	the check above ends the run where the name and its end pass the room of the target

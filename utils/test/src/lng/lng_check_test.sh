@@ -151,6 +151,7 @@ expected() {
 expected - 2 "the pool gave no cell" "$PROGRAM" pool
 expected - 2 "a word passes LNG_WORD_BYTES" "$PROGRAM" word
 expected - 2 "a text passes the bound of its record" "$PROGRAM" record
+expected - 2 "the target of a file passes the room for it" "$PROGRAM" target
 expected - 2 "passes LNG_FEW_MAX words" "$PROGRAM" few
 expected - 2 "a walk seeks more than 8 suffixes" "$PROGRAM" suffixes
 expected text 2 "the pool gave no cell for the notes" "$PROGRAM" text

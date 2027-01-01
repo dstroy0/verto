@@ -715,6 +715,11 @@ static int refusal_run(const char *name)
         mmgr_line_put(&line, "a long text");
         lng_word_kept(&line);
     }
+    if (lng_same(name, "target"))
+    {
+        char small[4];
+        lng_target_of("openqasm2_0.tsv", small, EMBED_SIZEOF(small));
+    }
     if (lng_same(name, "few"))
     {
         LngFew few = {0};
@@ -1141,9 +1146,9 @@ int program_main(int argc, char **argv)
         lng_target_of("table\\sm_86.tsv", target, EMBED_SIZEOF(target));
         static const char *const s_part[1] = {"sm_86"};
         expect_texts("the target of a path with back slashes", got, 1u, s_part, 1u);
-        lng_target_of("openqasm2_0.tsv", target, 4u);
-        static const char *const s_cut[1] = {"ope"};
-        expect_texts("the target cut to its capacity", got, 1u, s_cut, 1u);
+        lng_target_of("ope.tsv", target, 4u);
+        static const char *const s_whole[1] = {"ope"};
+        expect_texts("the target that fills its room", got, 1u, s_whole, 1u);
     }
 
     {
