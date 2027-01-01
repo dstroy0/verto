@@ -21,21 +21,23 @@ TOP = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))
 DEPS = [os.path.join(TOP, "deps", name) for name in sorted(os.listdir(os.path.join(TOP, "deps")))]
 PARTS = [TOP] + [folder for folder in DEPS if os.path.isdir(os.path.join(folder, "includes"))]
 MMGR = os.path.join(TOP, "deps", "mmgr")
-FOLDERS = [os.path.join(folder, "includes") for folder in PARTS] + [
-    TOP, os.path.join(TOP, "src", "cu"), os.path.join(MMGR, "include"), os.path.join(MMGR, "src"), os.path.join(TOP, "deps", "embedded_types", "include"),
-    # the sources of orior name the exact integer of export with no folder
-    os.path.join(TOP, "deps", "export", "includes", "base", "exact_types", "integers")]
+# The folders that an include names a header from. The sources of orior name the exact integer of export with no folder. A
+# repository has some of these folders, and the compiler gets those alone
+FOLDERS = [folder for folder in [os.path.join(part, "includes") for part in PARTS] + [
+    TOP, os.path.join(TOP, "src", "cu"), os.path.join(TOP, "deps", "orior", "src", "cu"), os.path.join(MMGR, "include"),
+    os.path.join(MMGR, "src"), os.path.join(TOP, "deps", "embedded_types", "include"),
+    os.path.join(TOP, "deps", "export", "includes", "base", "exact_types", "integers")] if os.path.isdir(folder)]
 WORDS = ["-std=c11", "-O2", "-w", "-DMMGR_ENABLE_DMA=0", "-DMMGR_ENABLE_EXTRAM=0", "-DMMGR_ALIGN_BYTES=32",
          "-DMMGR_ENABLE_HW_MEM_CAPACITY_CB=1", "-DMMGR_CARCER_OWNERS=1024u"]
-# the sources that need words or a kit that this check does not have
-OTHER_KITS = ("_avx2.c", "bar0_driver.c", "lng_lift.c", "tables_intercept.c")
-# The scan of the engine for each vector unit: the processor it is for, and the words that its build gives it. The check
-# compiles it for that processor alone
-UNITS = {"scan_avx512.c": ("x86_64", ["-mavx512f", "-mavx512bw"]), "scan_neon.c": ("aarch64", []),
-         "scan_sve.c": ("aarch64", ["-march=armv8.2-a+sve"])}
 # the names that each program gives: its entry, what its build bundles, its owners and its settings
 GIVEN = re.compile(r"program_main|bundled_\w+|platform_place_\w+")
-
+# the sources that need words or a kit that this check does not have
+OTHER_KITS = ("_avx2.c", "bar0_driver.c", "lng_lift.c", "tables_intercept.c")
+# The scan of the engine for each vector unit: the processor that it is for, and the words that its build gives it. The
+# check compiles it for that processor alone
+UNITS = {"scan_avx512.c": ("x86_64", ["-mavx512f", "-mavx512bw"]), "scan_neon.c": ("aarch64", []),
+         "scan_sve.c": ("aarch64", ["-march=armv8.2-a+sve"])}
+# a comment of either kind, in which a word before a bracket declares nothing
 COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/", re.S)
 
 # The calls of macOS that its sources make through libSystem. A header of these parts uses each word for a call of its own
@@ -48,8 +50,8 @@ def this_machine():
 
 
 def sources(target):
-    """Every C source of the parts, less the tests of MMgr. A source of another system compiles to an empty object. A scan
-    for a vector unit of another processor is not in the list."""
+    """Every C source of the parts, less the tests of MMgr. A source of another system compiles to an empty object. A source
+    of another kit, and a scan for a vector unit of another processor, are not in the list."""
     found = []
     for folder in [os.path.join(part, name) for part in PARTS for name in ("includes", "src", "ui")] + [os.path.join(MMGR, "src")]:
         for at, _, names in os.walk(folder):
@@ -59,7 +61,6 @@ def sources(target):
 
 
 def declared():
-    """Each word before a parenthesis in the headers of the parts. The words of a comment declare nothing."""
     names = set()
     for part in PARTS:
         for at, _, files in os.walk(os.path.join(part, "includes")):
